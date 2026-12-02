@@ -373,6 +373,14 @@ export function previewFocusCardHover(state: GameState, playerIndex: number, foc
 	};
 }
 
+function cloneCoord(coord: HexCoord): HexCoord {
+	return { q: coord.q, r: coord.r };
+}
+
+function clonePath(path: readonly HexCoord[]): HexCoord[] {
+	return path.map(cloneCoord);
+}
+
 export interface DraftUnitAction {
 	unitId?: string;
 	deployAt?: HexCoord;
@@ -1200,68 +1208,87 @@ export class ActionDraft {
 		const tok = this.spendTokens > 0 ? { spendTokens: this.spendTokens } : {};
 
 		switch (focus) {
-			case "culture":
+			case "culture": {
+				const targets = $state.snapshot(this.cultureTargets).map(cloneCoord);
+				const moveFrom = this.cultureMoveFrom ? cloneCoord($state.snapshot(this.cultureMoveFrom)) : null;
+				const moveTo = this.cultureMoveTo ? cloneCoord($state.snapshot(this.cultureMoveTo)) : null;
+				const replaceTarget = this.cultureReplaceTarget ? cloneCoord($state.snapshot(this.cultureReplaceTarget)) : null;
 				return {
 					type: "playCulture",
-					targets: this.cultureTargets,
-					...(this.cultureMoveFrom && this.cultureMoveTo
-						? { moveFrom: this.cultureMoveFrom, moveTo: this.cultureMoveTo }
-						: {}),
-					...(this.cultureReplaceTarget ? { replaceTarget: this.cultureReplaceTarget } : {}),
+					targets,
+					...(moveFrom && moveTo ? { moveFrom, moveTo } : {}),
+					...(replaceTarget ? { replaceTarget } : {}),
 					...tok,
 				};
-			case "economy":
+			}
+			case "economy": {
+				const actions = $state.snapshot(this.caravanActions);
+				const dipType = this.tradeDiplomacyType;
 				return {
 					type: "playEconomy",
-					caravanActions: this.caravanActions.map((a) => ({
+					caravanActions: actions.map((a) => ({
 						...(a.unitId ? { caravanId: a.unitId } : {}),
-						...(a.deployAt ? { deployAt: a.deployAt } : {}),
-						path: a.path,
-						tradeDiplomacyType: this.tradeDiplomacyType,
+						...(a.deployAt ? { deployAt: cloneCoord(a.deployAt) } : {}),
+						path: clonePath(a.path),
+						tradeDiplomacyType: dipType,
 					})),
 					...(card.tier >= 3 && this.swapGive && this.swapTake
 						? { swapResourceGive: this.swapGive, swapResourceTake: this.swapTake }
 						: {}),
 					...tok,
 				};
-			case "growth":
+			}
+			case "growth": {
+				const districts = $state
+					.snapshot(this.growthDistricts)
+					.map((d) => ({ type: d.type, target: cloneCoord(d.target) }));
+				const reinforceTargets = $state.snapshot(this.growthReinforce).map(cloneCoord);
 				return {
 					type: "playGrowth",
-					...(this.growthDistricts.length > 0 ? { districts: this.growthDistricts } : {}),
-					...(this.growthReinforce.length > 0 ? { reinforceTargets: this.growthReinforce } : {}),
+					...(districts.length > 0 ? { districts } : {}),
+					...(reinforceTargets.length > 0 ? { reinforceTargets } : {}),
 					...tok,
 				};
-			case "industry":
+			}
+			case "industry": {
+				const buildCityAt = this.cityTarget ? cloneCoord($state.snapshot(this.cityTarget)) : null;
+				const wonderCityAt = this.wonderCityAt ? cloneCoord($state.snapshot(this.wonderCityAt)) : null;
+				const spendResources = [...$state.snapshot(this.wonderResources)];
 				return {
 					type: "playIndustry",
-					...(this.cityTarget ? { buildCityAt: this.cityTarget } : {}),
+					...(buildCityAt ? { buildCityAt } : {}),
 					...(this.wonderCategory
 						? {
 								buildWonderCategory: this.wonderCategory,
-								...(this.wonderCityAt ? { wonderCityAt: this.wonderCityAt } : {}),
-								spendResources: this.wonderResources,
+								...(wonderCityAt ? { wonderCityAt } : {}),
+								spendResources,
 							}
 						: {}),
 					...tok,
 				};
-			case "military":
+			}
+			case "military": {
+				const actions = $state.snapshot(this.armyActions);
 				return {
 					type: "playMilitary",
-					armyActions: this.armyActions.map((a) => ({
+					armyActions: actions.map((a) => ({
 						...(a.unitId ? { armyId: a.unitId } : {}),
-						...(a.deployAt ? { deployAt: a.deployAt } : {}),
-						path: a.path,
+						...(a.deployAt ? { deployAt: cloneCoord(a.deployAt) } : {}),
+						path: clonePath(a.path),
 					})),
 					...tok,
 				};
-			case "science":
+			}
+			case "science": {
+				const nukeTarget = this.scienceNukeTarget ? cloneCoord($state.snapshot(this.scienceNukeTarget)) : null;
 				return {
 					type: "playScience",
 					...tok,
 					...(card.tier === 2 ? { bonusTokenCard: this.scienceBonusTokenCard } : {}),
 					...(card.tier === 3 && this.scienceBonusResource ? { bonusResource: this.scienceBonusResource } : {}),
-					...(card.tier >= 4 && this.scienceNukeTarget ? { nukeTarget: this.scienceNukeTarget } : {}),
+					...(card.tier >= 4 && nukeTarget ? { nukeTarget } : {}),
 				};
+			}
 		}
 	}
 }

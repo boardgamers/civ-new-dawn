@@ -2,12 +2,24 @@ import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 import type { GameState, Move } from "civ-new-dawn-engine";
 import { wrapper } from "civ-new-dawn-engine";
 
+/**
+ * Unwraps any Svelte 5 `$state` reactive proxies and returns a plain structured-cloneable copy.
+ */
+function toPlainClone<T>(value: T): T {
+	const snap = $state.snapshot(value);
+	try {
+		return structuredClone(snap) as T;
+	} catch {
+		return JSON.parse(JSON.stringify(snap)) as T;
+	}
+}
+
 export class ViewerStore {
-	rawState = $state<GameState | null>(null);
+	rawState = $state.raw<GameState | null>(null);
 	playerIndex = $state<number | undefined>(undefined);
 	darkTheme = $state<boolean>(true);
 	mapView = $state<"3d" | "2d">("3d");
-	preferences = $state<ViewerPreferences | null>(null);
+	preferences = $state.raw<ViewerPreferences | null>(null);
 	lastError = $state<string | null>(null);
 	movePending = $state<boolean>(false);
 
@@ -145,7 +157,8 @@ export class ViewerStore {
 		}
 		this.clearError();
 		this.movePending = true;
-		const sent = this.sendMoveFn?.(move) ?? false;
+		const plainMove = toPlainClone(move);
+		const sent = this.sendMoveFn?.(plainMove) ?? false;
 		if (!sent) {
 			this.movePending = false;
 		}

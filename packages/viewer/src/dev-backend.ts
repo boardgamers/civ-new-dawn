@@ -114,26 +114,36 @@ export class DevBackend {
 	}
 
 	private handleMove(move: Move): void {
+		let clonedMove: Move;
+		try {
+			// Mirror BGS host postMessage / structuredClone boundary in local dev
+			clonedMove = structuredClone(move);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			this.emitter.emit("move:result", { move, ok: false, error: message });
+			return;
+		}
+
 		const expected = getExpectedActor(this.state);
 		const actor = this.followActive ? expected : this.manualSeat;
 		if (actor === undefined) {
-			this.emitter.emit("move:result", { move, ok: false, error: "Game has already ended" });
+			this.emitter.emit("move:result", { move: clonedMove, ok: false, error: "Game has already ended" });
 			return;
 		}
 		try {
 			const prev = structuredClone(this.state);
-			const next = applyMove(this.state, move, actor);
+			const next = applyMove(this.state, clonedMove, actor);
 			this.history.push(prev);
 			if (this.history.length > 100) {
 				this.history.shift();
 			}
 			this.state = next;
-			this.emitter.emit("move:result", { move, ok: true });
+			this.emitter.emit("move:result", { move: clonedMove, ok: true });
 			this.pushState();
 			this.notify();
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
-			this.emitter.emit("move:result", { move, ok: false, error: message });
+			this.emitter.emit("move:result", { move: clonedMove, ok: false, error: message });
 		}
 	}
 

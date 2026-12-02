@@ -249,7 +249,7 @@
 				const sp = gameState.map[item.districtKey];
 				if (sp && hexNeighbors(sp.coord).some((c) => hexKey(c) === space.key)) {
 					if (space.control?.owner === item.player && !space.control.reinforced) {
-						submitMove({ type: "resolveDistrict", reinforceHex: space.coord });
+						submitMove({ type: "resolveDistrict", reinforceHex: { q: space.coord.q, r: space.coord.r } });
 						return;
 					}
 					const player = gameState.players[item.player]!;
@@ -264,7 +264,7 @@
 						!hasBarbarianAt(gameState, space.coord) &&
 						countPlayerControlTokens(gameState, item.player) < player.maxControlTokens
 					) {
-						submitMove({ type: "resolveDistrict", targetHex: space.coord });
+						submitMove({ type: "resolveDistrict", targetHex: { q: space.coord.q, r: space.coord.r } });
 						return;
 					}
 				}
@@ -276,7 +276,11 @@
 						!hasBarbarianAt(gameState, space.coord) &&
 						!(space.city && space.city.owner !== item.player)
 					) {
-						submitMove({ type: "resolveDistrict", moveArmyId: army.id, moveArmyTo: space.coord });
+						submitMove({
+							type: "resolveDistrict",
+							moveArmyId: army.id,
+							moveArmyTo: { q: space.coord.q, r: space.coord.r },
+						});
 						return;
 					}
 				}
