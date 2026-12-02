@@ -25,8 +25,8 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const distDir = path.join(rootDir, "packages/viewer/dist");
-const bundleJsPath = path.join(distDir, "civ-new-dawn-viewer.iife.js");
-const bundleCssPath = path.join(distDir, "civ-new-dawn-viewer.css");
+const bundleJsPath = path.join(distDir, "new-dawn-viewer.iife.js");
+const bundleCssPath = path.join(distDir, "new-dawn-viewer.css");
 
 function findCachedChromium() {
 	const cacheRoot = path.join(os.homedir(), ".cache/ms-playwright");
@@ -59,14 +59,14 @@ function startStaticServer() {
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Civ New Dawn Bundle Smoke Test</title>
-	<link rel="stylesheet" href="/civ-new-dawn-viewer.css" />
+	<link rel="stylesheet" href="/new-dawn-viewer.css" />
 	<style>
 		html, body, #app { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
 	</style>
 </head>
 <body>
 	<div id="app"></div>
-	<script src="/civ-new-dawn-viewer.iife.js"></script>
+	<script src="/new-dawn-viewer.iife.js"></script>
 </body>
 </html>`;
 
@@ -74,12 +74,12 @@ function startStaticServer() {
 	const css = fs.readFileSync(bundleCssPath, "utf8");
 
 	const server = http.createServer((req, res) => {
-		if (req.url === "/civ-new-dawn-viewer.iife.js") {
+		if (req.url === "/new-dawn-viewer.iife.js") {
 			res.writeHead(200, { "content-type": "application/javascript; charset=utf-8" });
 			res.end(js);
 			return;
 		}
-		if (req.url === "/civ-new-dawn-viewer.css") {
+		if (req.url === "/new-dawn-viewer.css") {
 			res.writeHead(200, { "content-type": "text/css; charset=utf-8" });
 			res.end(css);
 			return;
@@ -166,9 +166,9 @@ async function run() {
 
 		const diag = await page.evaluate(
 			({ st, seat }) => {
-				const api = window["civ-new-dawn"];
+				const api = window.newDawn;
 				if (!api) {
-					throw new Error('window["civ-new-dawn"] is not defined');
+					throw new Error("window.newDawn is not defined");
 				}
 				const emitter = api.launch("#app");
 				window.__cndEmitter = emitter;
@@ -304,6 +304,16 @@ async function run() {
 		const rosterWonderIcons = await page.locator('[data-player-roster] [data-game-icon="wonder"]').count();
 		assert.equal(rosterWonderIcons, 0, `PlayerRoster must not use Wonder icon for Cities, got ${rosterWonderIcons}`);
 
+		// Verify Difficulty icon renders across Focus Row slot headers!
+		const focusDifficultyIcons = await page
+			.locator('[data-tutorial="focus-row"] [data-game-icon="difficulty"]')
+			.count();
+		assert.equal(
+			focusDifficultyIcons,
+			6,
+			`Expected 6 Difficulty GameIcons in Focus Row slot headers, got ${focusDifficultyIcons}`
+		);
+
 		// 2. Verify Live Hover Impact Preview on 3D Board + ZERO 3D Board Rebuild + ZERO TopBar Height Delta!
 		const topBarHeightBase = await page.evaluate(
 			() => document.querySelector(".cnd-topbar").getBoundingClientRect().height
@@ -392,6 +402,13 @@ async function run() {
 		// Verify zero map shift in 3D when clicking a Focus Card (and onboarding cue disappears!)
 		await page.click('[data-focus-card="culture"]');
 		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
+		const trayDifficultyIcons = await page
+			.locator('[data-action-tray="culture"] [data-game-icon="difficulty"]')
+			.count();
+		assert.ok(
+			trayDifficultyIcons >= 2,
+			`Expected Difficulty GameIcons in ActionTray slot & hint, got ${trayDifficultyIcons}`
+		);
 		assert.equal(
 			await page.locator("[data-turn-cue]").count(),
 			0,
@@ -595,6 +612,51 @@ async function run() {
 			await page.locator(`.cnd-hex-cell[data-hex-key="${plainSp.key}"]`).dispatchEvent("mouseleave");
 		}
 
+		// 5.1b Verify Difficulty icon in HexInspector & Build City blocker explanations (e.g. "Adjacent to a Fort")!
+		await page.click('[data-focus-card="industry"]');
+		await page.waitForSelector('[data-action-tray="industry"]', { timeout: 3000 });
+		// Ensure Build City mode is selected
+		await page.locator('[data-action-tray="industry"] button', { hasText: "Build City" }).click();
+		const industryHintText = await page.locator('[data-action-tray="industry"]').innerText();
+		assert.ok(
+			industryHintText.includes("Cities, City-States & Forts"),
+			`Expected accurate Build City hint mentioning Forts, got: "${industryHintText}"`
+		);
+		const fortSp = allSpaces.find((sp) => sp.fort !== undefined);
+		assert.ok(fortSp, "Expected at least one Fort on the map to verify Adjacent to a Fort blocker");
+		const adjToFortLand = allSpaces.find(
+			(sp) =>
+				sp.terrain !== "water" &&
+				sp.terrain !== "naturalWonder" &&
+				!sp.city &&
+				!sp.cityState &&
+				!sp.district &&
+				!sp.fort &&
+				!(sp.control && sp.control.owner !== getExpectedActor(gameState)) &&
+				!gameState.barbarians.some((b) => hexKey(b.pos) === sp.key) &&
+				Math.max(
+					Math.abs(sp.coord.q - fortSp.coord.q),
+					Math.abs(sp.coord.r - fortSp.coord.r),
+					Math.abs(-sp.coord.q - sp.coord.r - (-fortSp.coord.q - fortSp.coord.r))
+				) === 1
+		);
+		assert.ok(adjToFortLand, "Expected an unoccupied land hex adjacent to a Fort");
+		await page.locator(`.cnd-hex-cell[data-hex-key="${adjToFortLand.key}"]`).dispatchEvent("mouseenter");
+		await page.waitForSelector("[data-hex-blocker]", { timeout: 3000 });
+		const fortBlockerText = await page.locator("[data-hex-blocker]").innerText();
+		assert.equal(
+			fortBlockerText.trim(),
+			"Adjacent to a Fort",
+			`Expected "Adjacent to a Fort" blocker reason, got: "${fortBlockerText}"`
+		);
+		const inspDifficultyIcons = await page.locator('[data-hex-inspector] [data-game-icon="difficulty"]').count();
+		assert.ok(inspDifficultyIcons >= 1, `Expected Difficulty GameIcon in HexInspector, got ${inspDifficultyIcons}`);
+		const inspHeadText = await page.locator(".cnd-inspector-head").innerText();
+		assert.ok(inspHeadText.includes("Difficulty "), `Expected "Difficulty N" in HexInspector, got: "${inspHeadText}"`);
+		await page.locator(`.cnd-hex-cell[data-hex-key="${adjToFortLand.key}"]`).dispatchEvent("mouseleave");
+		await page.click('[data-action-tray="industry"] [title="Cancel action selection"]');
+		await page.waitForTimeout(120);
+
 		// 5.2 Click a Resource hex -> verify matching face-up World Wonders (with category & cost) + save screenshot!
 		const faceUpResources = new Set();
 		for (const cat of ALL_WONDER_CATEGORIES) {
@@ -783,11 +845,163 @@ async function run() {
 		const finalMoveErrors = await page.evaluate(() => window.__moveErrors);
 		assert.deepEqual(finalMoveErrors, [], `Unexpected move/clone error(s): ${finalMoveErrors.join("; ")}`);
 		assert.equal(await page.locator(".cnd-toast").count(), 0, "Unexpected error toast visible in viewer");
+
+		// 7. Interactive BGS Tutorial Suite Verification (all 6 chapters launch cleanly + Chapter 1 played end-to-end!)
+		await page.setViewportSize({ width: 1400, height: 900 });
+		const allChapters = [
+			"focus-row-and-slots",
+			"cities-and-wonders",
+			"caravans-and-diplomacy",
+			"armies-forts-and-combat",
+			"exploration-and-districts",
+			"victory-and-event-dial",
+		];
+
+		// Clear any persisted tutorial progress before testing
+		await page.evaluate(() => {
+			try {
+				localStorage.clear();
+			} catch {
+				/* ignore */
+			}
+		});
+
+		async function launchChapter(chapterId) {
+			await page.evaluate(async (ch) => {
+				localStorage.clear();
+				window.__tutorialProgress = [];
+				window.newDawn.destroy();
+				await window.newDawn.launchTutorial("#app", {
+					chapter: ch,
+					onProgress: (p) => {
+						window.__tutorialProgress.push(p);
+					},
+				});
+			}, chapterId);
+			await page.waitForSelector(".bgs-tutorial-guide", { timeout: 5000 });
+			await page.waitForSelector(".cnd-focus-card", { timeout: 5000 });
+			const titleText = await page.locator(".bgs-tutorial-heading strong").innerText();
+			assert.ok(titleText.includes("1/"), `Expected chapter ${chapterId} to start at step 1, got: "${titleText}"`);
+		}
+
+		async function assertChapterCompleted(chapterId) {
+			await page.waitForTimeout(200);
+			const heading = await page.locator(".bgs-tutorial-heading strong").innerText();
+			assert.equal(heading, "Chapter complete", `Expected ${chapterId} completion, got: "${heading}"`);
+			const progress = await page.evaluate(() => window.__tutorialProgress);
+			const done = progress.find((p) => p.id === chapterId && p.completed === true);
+			assert.ok(
+				done && done.version === 1 && done.step === done.total,
+				`Expected onProgress completion for ${chapterId} v1, got: ${JSON.stringify(progress)}`
+			);
+		}
+
+		// Chapter 1: focus-row-and-slots (end-to-end)
+		await launchChapter(allChapters[0]);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="culture"]');
+		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
+		await page.locator(".cnd-hex-cell.interactive").first().click({ force: true });
+		await page.click("[data-confirm-action]");
+		await page.waitForTimeout(180);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="science"]');
+		await page.waitForSelector('[data-action-tray="science"]', { timeout: 3000 });
+		await page.click("[data-confirm-action]");
+		await page.waitForSelector('[data-prompt-modal="techUpgrade"]', { timeout: 3000 });
+		await page.locator('[data-prompt-modal="techUpgrade"] .cnd-upgrade-opt').first().click();
+		await assertChapterCompleted("focus-row-and-slots");
+
+		// Chapter 2: cities-and-wonders (end-to-end)
+		await launchChapter(allChapters[1]);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="industry"]');
+		await page.waitForSelector('[data-action-tray="industry"]', { timeout: 3000 });
+		await page.locator(".cnd-hex-cell.interactive").first().click({ force: true });
+		await page.click("[data-confirm-action]");
+		await page.waitForTimeout(180);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="industry"]');
+		await page.waitForSelector('[data-action-tray="industry"]', { timeout: 3000 });
+		await page.locator('[data-action-tray="industry"] button', { hasText: "Build Wonder" }).click();
+		await page.locator('[data-action-tray="industry"] .cnd-wonder-mini.affordable').first().click();
+		await page.click("[data-confirm-action]");
+		await assertChapterCompleted("cities-and-wonders");
+
+		// Chapter 3: caravans-and-diplomacy (end-to-end)
+		await launchChapter(allChapters[2]);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="economy"]');
+		await page.waitForSelector('[data-action-tray="economy"]', { timeout: 3000 });
+		await page.locator(".cnd-hex-cell.interactive", { hasText: "TRADE" }).first().click({ force: true });
+		await page.click("[data-confirm-action]");
+		await page.waitForTimeout(180);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="culture"]');
+		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
+		await page.click('[data-action-tray="culture"] button[aria-label="Spend more trade tokens"]');
+		await page.click("[data-confirm-action]");
+		await assertChapterCompleted("caravans-and-diplomacy");
+
+		// Chapter 4: armies-forts-and-combat (end-to-end)
+		await launchChapter(allChapters[3]);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="military"]');
+		await page.waitForSelector('[data-action-tray="military"]', { timeout: 3000 });
+		await page.locator(".cnd-hex-cell.interactive", { hasText: "ATTACK" }).first().click({ force: true });
+		await page.click("[data-confirm-action]");
+		await page.waitForSelector('[data-prompt-modal="combat"]', { timeout: 3000 });
+		await page.locator('[data-prompt-modal="combat"] button', { hasText: "+1 CV" }).click();
+		await page.waitForTimeout(150);
+		if ((await page.locator('[data-prompt-modal="combat"]').count()) > 0) {
+			await page.locator('[data-prompt-modal="combat"] button', { hasText: "+1 CV" }).click();
+		}
+		await assertChapterCompleted("armies-forts-and-combat");
+
+		// Chapter 5: exploration-and-districts (end-to-end)
+		await launchChapter(allChapters[4]);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="economy"]');
+		await page.waitForSelector('[data-action-tray="economy"]', { timeout: 3000 });
+		await page.locator(".cnd-hex-cell.interactive", { hasText: "EXPLORE" }).first().click({ force: true });
+		await page.click("[data-confirm-action]");
+		await page.waitForSelector('[data-prompt-modal="exploreTile"]', { timeout: 3000 });
+		await page.locator('[data-prompt-modal="exploreTile"] button', { hasText: "Place Tile Here" }).click();
+		await page.waitForSelector('[data-prompt-modal="governmentAdoption"]', { timeout: 3000 });
+		await page.locator('[data-prompt-modal="governmentAdoption"] .cnd-gov-card').first().click();
+		await page.waitForTimeout(180);
+		await page.click('[data-focus-card="growth"]');
+		await page.waitForSelector('[data-action-tray="growth"]', { timeout: 3000 });
+		await page.locator(".cnd-hex-cell.interactive").first().click({ force: true });
+		await page.click("[data-confirm-action]");
+		await assertChapterCompleted("exploration-and-districts");
+
+		// Chapter 6: victory-and-event-dial (end-to-end)
+		await launchChapter(allChapters[5]);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-focus-card="science"]');
+		await page.waitForSelector('[data-action-tray="science"]', { timeout: 3000 });
+		await page.click("[data-confirm-action]");
+		await page.waitForSelector('[data-prompt-modal="techUpgrade"]', { timeout: 3000 });
+		await page.locator('[data-prompt-modal="techUpgrade"] .cnd-upgrade-opt').first().click();
+		await assertChapterCompleted("victory-and-event-dial");
+
 		assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join("; ")}`);
 		assert.deepEqual(consoleErrors, [], `Unexpected console.error(s): ${consoleErrors.join("; ")}`);
 
 		console.log(
-			`✔ Viewer smoke test passed (Historical Atlas 3D/2D + FocusCardArt + Live Hover Previews + Culture/Military/Economy structuredClone + Mobile; ${submittedMoves.length} moves verified)!`
+			`✔ Viewer smoke test passed (window.newDawn + Difficulty icon + Build City blockers + 3D/2D + Mobile + all 6 BGS tutorials played end-to-end through onProgress; ${submittedMoves.length} moves verified)!`
 		);
 		console.log("  Diagnostics (core):", JSON.stringify(diag.core));
 		console.log("  Diagnostics (replay):", JSON.stringify(diag.replay));

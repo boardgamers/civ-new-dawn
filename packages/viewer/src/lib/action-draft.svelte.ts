@@ -3,7 +3,9 @@ import {
 	ALL_WONDER_CATEGORIES,
 	CITY_STATE_BY_ID,
 	computeWonderProduction,
+	countPlayerCities,
 	countPlayerControlTokens,
+	distanceToNearestFriendlySpace,
 	DISTRICTS,
 	getEffectiveSlotValue,
 	getFocusCard,
@@ -25,6 +27,7 @@ import {
 	hasBarbarianAt,
 	hexDistance,
 	hexKey,
+	hexNeighbors,
 	isFriendlySpace,
 	isHostileSpace,
 	isMapEdge,
@@ -1727,4 +1730,261 @@ export class ActionDraft {
 			}
 		}
 	}
+}
+
+/**
+ * Pure helper explaining in plain English why `coord` cannot currently be targeted
+ * by the active Focus Card action in `draft`. Returns `null` when no Focus Card
+ * action is active or when `coord` IS a valid / selected target.
+ */
+export function explainHexBlocker(
+	state: GameState,
+	playerIndex: number,
+	draft: ActionDraft,
+	coord: HexCoord
+): string | null {
+	const focus = draft.selectedFocus;
+	const player = state.players[playerIndex];
+	const space = state.map[hexKey(coord)];
+	if (!focus || !player || !space) {
+		return null;
+	}
+
+	const highlights = draft.computeHighlights(state, playerIndex);
+	if (highlights.has(space.key)) {
+		return null;
+	}
+
+	const slotValue = draft.getEffectiveSlot(state, playerIndex);
+	const card = getFocusCard(getFocusSlot(player, focus).cardId);
+	const diff = getTerrainDifficulty(player, space.terrain);
+
+	if (focus === "industry") {
+		if (draft.industryMode === "city") {
+			if (countPlayerCities(state, playerIndex) >= player.maxCities) {
+				return `City limit reached (max ${player.maxCities} Cities)`;
+			}
+			if (space.terrain === "water") {
+				return "Water is impassable here";
+			}
+			if (space.terrain === "naturalWonder") {
+				return "Cannot build a City on a Natural Wonder";
+			}
+			if (space.city) {
+				return "Already occupied by a City";
+			}
+			if (space.cityState) {
+				return "Occupied by a City-State";
+			}
+			if (space.district) {
+				return "Occupied by a District";
+			}
+			if (space.fort) {
+				return "Occupied by a Fort";
+			}
+			if (space.control && space.control.owner !== playerIndex) {
+				return "Occupied by a rival Control Token";
+			}
+			if (hasBarbarianAt(state, space.coord)) {
+				return "Blocked by a Barbarian";
+			}
+
+			// Check dist < 2 adjacency blockers (Forts, Cities, City-States, Natural Wonders)
+			const neighbors = hexNeighbors(space.coord)
+				.map((n) => state.map[hexKey(n)])
+				.filter((n): n is MapSpace => n !== undefined);
+			if (neighbors.some((n) => n.fort !== undefined)) {
+				return "Adjacent to a Fort";
+			}
+			if (neighbors.some((n) => n.city !== undefined || n.cityState !== undefined)) {
+				return "Adjacent to a City or City-State";
+			}
+			if (neighbors.some((n) => n.terrain === "naturalWonder")) {
+				return "Adjacent to a Natural Wonder";
+			}
+
+			if (diff > slotValue) {
+				return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+			}
+
+			const rawDist = distanceToNearestFriendlySpace(state, playerIndex, space.coord);
+			if (rawDist > 2) {
+				return "Must be within 2 spaces of friendly territory";
+			}
+			return "Blocked by Barbarian or high terrain along path";
+		}
+
+		// Industry Wonder mode
+		if (draft.wonderCategory && space.city?.owner !== playerIndex) {
+			return "Select one of your Cities to house this World Wonder";
+		}
+		return null;
+	}
+
+	if (focus === "culture") {
+		if (draft.cultureMode === "place") {
+			const { maxRange, maxPlacements } = draft.getCultureCaps(state, playerIndex);
+			if (countPlayerControlTokens(state, playerIndex) + draft.cultureTargets.length >= player.maxControlTokens) {
+				return `Control Token pool (${player.maxControlTokens}) exhausted`;
+			}
+			if (draft.cultureTargets.length >= maxPlacements) {
+				return `Already selected ${maxPlacements}/${maxPlacements} Control Token placements`;
+			}
+			if (space.terrain === "water") {
+				return "Water is impassable here";
+			}
+			if (space.city) {
+				return "Already occupied by a City";
+			}
+			if (space.cityState) {
+				return "Occupied by a City-State";
+			}
+			if (space.district) {
+				return "Occupied by a District";
+			}
+			if (space.fort) {
+				return "Occupied by a Fort";
+			}
+			if (space.control?.owner === playerIndex) {
+				return "Already controlled by you";
+			}
+			if (space.control) {
+				return "Occupied by a rival Control Token";
+			}
+			if (hasBarbarianAt(state, space.coord)) {
+				return "Blocked by a Barbarian";
+			}
+			if (diff > slotValue) {
+				return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+			}
+			return `Out of range (must be within ${maxRange} ${maxRange === 1 ? "space" : "spaces"} of friendly territory)`;
+		}
+
+		if (draft.cultureMode === "move" && card.tier >= 2) {
+			if (!draft.cultureMoveFrom) {
+				return "Select one of your Control Tokens to relocate";
+			}
+			if (space.terrain === "water") {
+				return "Water is impassable here";
+			}
+			if (space.city || space.cityState || space.district || space.fort || space.control) {
+				return "Destination hex is already occupied";
+			}
+			if (hasBarbarianAt(state, space.coord)) {
+				return "Blocked by a Barbarian";
+			}
+			if (diff > slotValue) {
+				return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+			}
+			return "Cannot move Control Token here";
+		}
+
+		if (draft.cultureMode === "replace" && card.tier >= 4) {
+			if (!space.control || space.control.owner === playerIndex) {
+				return "Must target a rival Control Token";
+			}
+			if (diff > slotValue) {
+				return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+			}
+			return "Out of range (must be within 2 spaces of friendly territory)";
+		}
+		return null;
+	}
+
+	if (focus === "growth") {
+		const caps = draft.getGrowthCaps(state, playerIndex);
+		if (draft.growthMode === "district") {
+			if (player.availableDistricts.length === 0) {
+				return "All 5 Districts are already built";
+			}
+			if (draft.growthDistricts.length >= caps.maxDistricts) {
+				return `District limit reached (${caps.maxDistricts}) for this turn`;
+			}
+			if (space.terrain === "water") {
+				return "Water is impassable here";
+			}
+			if (space.terrain === "naturalWonder") {
+				return "Cannot build a District on a Natural Wonder";
+			}
+			if (space.city) {
+				return "Occupied by a City";
+			}
+			if (space.cityState) {
+				return "Occupied by a City-State";
+			}
+			if (space.district) {
+				return "Already occupied by a District";
+			}
+			if (space.fort) {
+				return "Occupied by a Fort";
+			}
+			if (space.control && space.control.owner !== playerIndex) {
+				return "Occupied by a rival Control Token";
+			}
+			if (hasBarbarianAt(state, space.coord)) {
+				return "Blocked by a Barbarian";
+			}
+			if (diff > slotValue) {
+				return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+			}
+			return `Must be within ${caps.maxCityDist} ${caps.maxCityDist === 1 ? "space" : "spaces"} of one of your Cities`;
+		}
+
+		// Growth Reinforce
+		if (draft.growthReinforce.length >= caps.maxReinforces) {
+			return `Reinforce limit reached (${caps.maxReinforces}) — spend Trade Tokens for extra reinforces`;
+		}
+		if (!space.control) {
+			return "No Control Token here to reinforce";
+		}
+		if (space.control.owner !== playerIndex) {
+			return "Can only reinforce your own Control Tokens";
+		}
+		if (space.control.reinforced) {
+			return "Control Token is already reinforced";
+		}
+		if (diff > caps.maxReinfDiff) {
+			return `Terrain difficulty ${diff} exceeds Slot ${caps.maxReinfDiff}`;
+		}
+		return "Cannot reinforce this hex";
+	}
+
+	if (focus === "economy") {
+		const canWater =
+			card.tier >= 3 || player.leader === "gitarja" || card.id === "unique_gitarja" || card.id === "unique_victoria";
+		if (space.terrain === "water" && !canWater) {
+			return "Water is impassable here";
+		}
+		if (hasBarbarianAt(state, space.coord)) {
+			return "Caravans cannot enter a Barbarian hex";
+		}
+		if (
+			!isFriendlySpace(space, playerIndex) &&
+			!(space.city && space.city.owner !== playerIndex) &&
+			!(space.cityState && space.cityState.conqueredBy !== playerIndex) &&
+			diff > slotValue
+		) {
+			return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+		}
+		return "Out of Caravan range or blocked by Barbarian or high terrain along path";
+	}
+
+	if (focus === "military") {
+		const canWater = card.tier >= 3 || player.leader === "gitarja";
+		const canMtn = card.tier >= 3;
+		if (space.terrain === "water" && !canWater) {
+			return "Water is impassable here";
+		}
+		if (
+			!isFriendlySpace(space, playerIndex) &&
+			!(space.terrain === "mountain" && canMtn) &&
+			!((space.city || space.cityState || space.fort) && isHostileSpace(state, space, playerIndex)) &&
+			diff > slotValue
+		) {
+			return `Terrain difficulty ${diff} exceeds Slot ${slotValue}`;
+		}
+		return "Out of Army range or blocked by high terrain along path";
+	}
+
+	return null;
 }

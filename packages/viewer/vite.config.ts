@@ -16,15 +16,15 @@ export default defineConfig({
 		sourcemap: false,
 		lib: {
 			entry: "src/viewer.ts",
-			name: "civNewDawnBundle",
+			name: "newDawnBundle",
 			formats: ["iife"],
-			fileName: () => "civ-new-dawn-viewer.iife.js",
+			fileName: () => "new-dawn-viewer.iife.js",
 		},
 		rollupOptions: {
 			output: {
 				assetFileNames: (assetInfo) => {
 					if (assetInfo.names?.some((n) => n.endsWith(".css")) || assetInfo.name?.endsWith(".css")) {
-						return "civ-new-dawn-viewer.css";
+						return "new-dawn-viewer.css";
 					}
 					return "assets/[name][extname]";
 				},

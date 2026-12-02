@@ -1,0 +1,133 @@
+{
+	"label": "New Dawn",
+	"displayTitle": {
+		"title": "New Dawn",
+		"subtitle": "Terra Incognita"
+	},
+	"releaseYear": 2020,
+	"players": [2, 3, 4, 5],
+	"public": false,
+	"tags": ["4x", "civilization", "exploration", "tile-placement", "cards", "dice"],
+	"description": "Lead one of 18 historic civilizations across an uncharted world in this streamlined 4X strategy game for 2–5 players.\n\n**New Dawn: Terra Incognita** combines the complete *Terra Incognita* ruleset into one unified experience: expand across modular hex tiles with a 6-slot Focus Row (`1 · 1 · 2 · 3 · 4 · 5`), march Armies to contest neutral and rival Forts, route Caravans to City-States and neighboring Capitals, chart unexplored map edges, build specialized Districts, adopt Governments, and race through the Tech Dial to unlock Tier II–IV Focus Cards and unique Leader powers.\n\nClaim **4 of 5 active Victory Cards** — balancing permanent dual-agenda milestones against continuous Fort control — before your rivals can rewrite history.",
+	"rules": "[How to play New Dawn: Terra Incognita](https://boardgamers.space/page/new-dawn/rules)",
+	"credits": "- **Game design:** [James Kniffen](https://boardgamegeek.com/boardgamedesigner/80323/james-kniffen)\n- **Original tabletop publisher:** [Fantasy Flight Games](https://www.fantasyflightgames.com/)\n- **Digital implementation:** [boardgamers/civ-new-dawn](https://github.com/boardgamers/civ-new-dawn) (unofficial open-source adaptation)",
+	"links": {
+		"source": "https://github.com/boardgamers/civ-new-dawn",
+		"bgg": "https://boardgamegeek.com/boardgame/314014/civilization-a-new-dawn-terra-incognita"
+	},
+	"engine": {
+		"package": {
+			"name": "civ-new-dawn-engine",
+			"version": "0.1.0"
+		},
+		"entryPoint": "dist/wrapper.js"
+	},
+	"viewer": {
+		"url": "",
+		"topLevelVariable": "newDawn",
+		"replayable": true,
+		"fullScreen": true,
+		"fullScreenMobile": true,
+		"chat": false,
+		"dependencies": {
+			"scripts": [],
+			"stylesheets": []
+		}
+	},
+	"tutorial": {
+		"sections": [
+			{
+				"id": "basics",
+				"title": "Foundations",
+				"description": "Master the 6-slot Focus Row, Terrain Difficulty, Cities, World Wonders, and Caravan Trade."
+			},
+			{
+				"id": "terra-incognita",
+				"title": "Terra Incognita & Victory",
+				"description": "Command Armies and Forts in combat, explore uncharted tiles, build Districts, adopt Governments, and win."
+			}
+		],
+		"chapters": [
+			{
+				"id": "focus-row-and-slots",
+				"section": "basics",
+				"title": "Focus Row & Terrain Difficulty",
+				"description": "Learn the 6-slot [1,1,2,3,4,5] Focus Row, Terrain Difficulty matching, slot sliding, and the Tech Dial.",
+				"version": 1
+			},
+			{
+				"id": "cities-and-wonders",
+				"section": "basics",
+				"title": "Cities, Resources & World Wonders",
+				"description": "Found Cities with legal spacing, claim Resources and Natural Wonders (+2 Production), and construct World Wonders.",
+				"version": 1
+			},
+			{
+				"id": "caravans-and-diplomacy",
+				"section": "basics",
+				"title": "Caravans, Trade & City-States",
+				"description": "Route Caravans to City-States or Rival Cities for Trade Tokens and Diplomacy Cards, then spend tokens to boost Focus Cards.",
+				"version": 1
+			},
+			{
+				"id": "armies-forts-and-combat",
+				"section": "terra-incognita",
+				"title": "Armies, Forts & Combat",
+				"description": "Deploy an Army, attack a Fort using 1d6 + slot bonuses, spend Military Trade Tokens to boost or reroll, and claim the Fort.",
+				"version": 1
+			},
+			{
+				"id": "exploration-and-districts",
+				"section": "terra-incognita",
+				"title": "Exploration, Districts & Governments",
+				"description": "Explore a new map tile from a map edge, adopt a Government token for a slot shift, and build a District with Growth.",
+				"version": 1
+			},
+			{
+				"id": "victory-and-event-dial",
+				"section": "terra-incognita",
+				"title": "Event Dial, Tech Upgrades & Victory",
+				"description": "Understand the 6-section Event Dial, trigger a Tier IV Tech upgrade, and claim 4 of 5 Victory Cards to win.",
+				"version": 1
+			}
+		]
+	},
+	"options": [
+		{
+			"name": "leaderDraft",
+			"label": "Leader draft",
+			"type": "checkbox",
+			"default": false
+		}
+	],
+	"preferences": [
+		{
+			"name": "mapView",
+			"label": "Map view",
+			"type": "select",
+			"default": "3d",
+			"items": [
+				{
+					"name": "3d",
+					"label": "3D Tabletop Atlas"
+				},
+				{
+					"name": "2d",
+					"label": "2D Strategy Map"
+				}
+			]
+		},
+		{
+			"name": "sound",
+			"label": "Sound effects",
+			"type": "checkbox",
+			"default": true
+		},
+		{
+			"name": "colorBlind",
+			"label": "Colorblind-friendly indicators",
+			"type": "checkbox",
+			"default": false
+		}
+	]
+}

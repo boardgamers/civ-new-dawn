@@ -20,6 +20,7 @@
 		type WorldWonderDef,
 	} from "civ-new-dawn-engine";
 	import {
+		AlertCircle,
 		ArrowRight,
 		Coins,
 		Compass,
@@ -61,6 +62,7 @@
 		viewerSeat?: number;
 		canAct?: boolean;
 		contextualActions?: HexContextualAction[];
+		blockerReason?: string | null;
 		onClose?: () => void;
 		onContextualAction?: (action: HexContextualAction) => void;
 		onSelectMatchingWonder?: (category: WonderCategory, affordable: boolean) => void;
@@ -74,6 +76,7 @@
 		viewerSeat,
 		canAct = false,
 		contextualActions = [],
+		blockerReason = null,
 		onClose,
 		onContextualAction,
 		onSelectMatchingWonder,
@@ -136,7 +139,7 @@
 			(pinned && isExploreEdge)
 	);
 
-	const hasBodyContent = $derived(hasDetails || showActions);
+	const hasBodyContent = $derived(hasDetails || showActions || Boolean(blockerReason));
 
 	function terrainFill(terrain: Terrain): string {
 		return `var(--cnd-terrain-${terrain})`;
@@ -172,9 +175,10 @@
 		{:else}
 			<span
 				class="cnd-inspector-diff cnd-num"
-				title={`Terrain Difficulty ${TERRAIN_DIFFICULTY[sp.terrain]}: requires a Focus Card at slot ${TERRAIN_DIFFICULTY[sp.terrain]}+ to build, control, or enter.`}
+				title={`Terrain Difficulty ${TERRAIN_DIFFICULTY[sp.terrain]}: requires a Focus Card at Slot ${TERRAIN_DIFFICULTY[sp.terrain]}+ to build, control, or enter.`}
 			>
-				Diff {TERRAIN_DIFFICULTY[sp.terrain]}
+				<GameIcon kind="difficulty" size={12} color="currentColor" />
+				Difficulty {TERRAIN_DIFFICULTY[sp.terrain]}
 			</span>
 		{/if}
 		<span class="cnd-inspector-coord cnd-num">({sp.coord.q}, {sp.coord.r})</span>
@@ -193,6 +197,13 @@
 
 	{#if hasBodyContent}
 		<div class="cnd-inspector-body cnd-scroll">
+			{#if blockerReason}
+				<div class="cnd-insp-blocker" data-hex-blocker role="status">
+					<AlertCircle size={13} class="cnd-blocker-ico" />
+					<span>{blockerReason}</span>
+				</div>
+			{/if}
+
 			{#if isWater}
 				<div class="cnd-insp-row cnd-insp-water" data-water-note>
 					<Waves size={13} class="cnd-insp-ico-info" />
@@ -581,12 +592,35 @@
 	}
 
 	.cnd-inspector-diff {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		padding: 1px 6px;
 		border-radius: 4px;
 		background: var(--cnd-bg-subtle);
 		font-size: 12px;
 		font-weight: 700;
 		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-insp-blocker {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		padding: 6px 8px;
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--cnd-danger) 16%, var(--cnd-bg-subtle));
+		border: 1px solid color-mix(in srgb, var(--cnd-danger) 54%, var(--cnd-border));
+		color: color-mix(in srgb, var(--cnd-danger) 40%, var(--cnd-text));
+		font-size: 12.5px;
+		font-weight: 700;
+		line-height: 1.34;
+	}
+
+	.cnd-insp-blocker :global(.cnd-blocker-ico) {
+		color: var(--cnd-danger);
+		flex-shrink: 0;
+		margin-top: 2px;
 	}
 
 	.cnd-diff-water {

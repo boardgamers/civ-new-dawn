@@ -200,6 +200,7 @@
 			class:previewing={sciencePreview !== null}
 			class:active={techPopoverOpen}
 			data-tech-pill
+			data-tutorial="tech-dial"
 			aria-expanded={techPopoverOpen}
 			title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Click to inspect breakpoints${canAct ? " or advance Tech with Science" : ""}.`}
 			onclick={() => (techPopoverOpen = !techPopoverOpen)}
@@ -241,6 +242,7 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "eventDial"}
 			data-drawer-btn="eventDial"
+			data-tutorial="event-dial"
 			title={`Event Dial Section ${gameState.eventDial + 1}/6 (${dialSection.icons.map((i) => EVENT_ICON_META[i].label).join(" + ")}). Advances at the end of every round.`}
 			onclick={() => onToggleDrawer("eventDial")}
 		>
@@ -257,6 +259,7 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "victory"}
 			data-drawer-btn="victory"
+			data-tutorial="victory-cards"
 			title="Victory Cards: claim 4 of 5 active Victory Cards to win (checked at end of round)."
 			onclick={() => onToggleDrawer("victory")}
 		>
@@ -272,6 +275,7 @@
 			class:active={activeDrawer === "wonders"}
 			class:preview-ready={hasAffordableWonders}
 			data-drawer-btn="wonders"
+			data-tutorial="wonders"
 			data-wonders-preview={hasAffordableWonders ? String(industryPreview?.affordableWonders.length ?? 0) : undefined}
 			title={hasAffordableWonders && industryPreview
 				? `Affordable right now with Industry: ${industryPreview.affordableWonders.map((w) => w.name).join(", ")}`

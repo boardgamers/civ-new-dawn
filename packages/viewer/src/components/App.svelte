@@ -21,6 +21,7 @@
 	import {
 		ActionDraft,
 		computeHexContextualActions,
+		explainHexBlocker,
 		previewFocusCardHover,
 		type HexContextualAction,
 	} from "../lib/action-draft.svelte.js";
@@ -75,7 +76,7 @@
 	});
 
 	const canPlayFocusCard = $derived.by(() => {
-		if (!gameState || store.replayActive || store.movePending || gameState.ended) {
+		if (!gameState || store.replayActive || store.movePending || store.tutorialBlocked || gameState.ended) {
 			return false;
 		}
 		if (gameState.pending !== null) {
@@ -296,7 +297,12 @@
 		}
 
 		if (canPlayFocusCard && draft.selectedFocus) {
-			draft.handleHexClick(gameState, viewedPlayer.seat, space);
+			const handled = draft.handleHexClick(gameState, viewedPlayer.seat, space);
+			if (handled) {
+				pinnedHexKey = null;
+			} else if (explainHexBlocker(gameState, viewedPlayer.seat, draft, space.coord)) {
+				pinnedHexKey = space.key;
+			}
 			return;
 		}
 
@@ -383,6 +389,13 @@
 		return computeHexContextualActions(gameState, viewedPlayer.seat, activeInspectSpace);
 	});
 
+	const inspectBlockerReason = $derived.by((): string | null => {
+		if (!activeInspectSpace || !gameState || !viewedPlayer || !canPlayFocusCard || !draft.selectedFocus) {
+			return null;
+		}
+		return explainHexBlocker(gameState, viewedPlayer.seat, draft, activeInspectSpace.coord);
+	});
+
 	function handleHexHover(space: MapSpace | null): void {
 		const k = space ? space.key : null;
 		hoveredHexKey = k;
@@ -431,7 +444,7 @@
 			onActivateScience={handleActivateScience}
 		/>
 
-		<main class="cnd-main" class:has-drawer={activeDrawer !== null}>
+		<main class="cnd-main" data-tutorial="map" class:has-drawer={activeDrawer !== null}>
 			{#if store.mapView === "3d"}
 				<HexMap3D
 					state={gameState}
@@ -488,6 +501,7 @@
 					{viewerSeat}
 					canAct={canPlayFocusCard && draft.selectedFocus === null}
 					contextualActions={pinnedContextualActions}
+					blockerReason={inspectBlockerReason}
 					onClose={() => (pinnedHexKey = null)}
 					onContextualAction={handleContextualAction}
 					onSelectMatchingWonder={handleSelectMatchingWonder}

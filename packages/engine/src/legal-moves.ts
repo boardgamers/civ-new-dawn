@@ -182,9 +182,42 @@ export function getLegalCityTargets(
 	}
 
 	const blockedCenters = Object.values(state.map).filter(
-		(sp) => sp.city !== undefined || sp.cityState !== undefined || sp.terrain === "naturalWonder"
+		(sp) =>
+			sp.city !== undefined || sp.cityState !== undefined || sp.fort !== undefined || sp.terrain === "naturalWonder"
 	);
 	const ownUnits = allowOnUnit ? getPlayerUnits(state, seat) : [];
+	const friendlySpaces = Object.values(state.map).filter((sp) => isFriendlySpace(sp, seat));
+
+	const canPathWithinTwo = (target: MapSpace): boolean => {
+		for (const f of friendlySpaces) {
+			const dist = hexDistance(f.coord, target.coord);
+			if (dist === 1) {
+				return true;
+			}
+			if (dist === 2) {
+				for (const n of hexNeighbors(target.coord)) {
+					if (hexDistance(f.coord, n) !== 1) {
+						continue;
+					}
+					const mid = state.map[hexKey(n)];
+					if (!mid) {
+						continue;
+					}
+					if (isFriendlySpace(mid, seat)) {
+						return true;
+					}
+					if (
+						mid.terrain !== "water" &&
+						!hasBarbarianAt(state, mid.coord) &&
+						getTerrainDifficulty(player, mid.terrain) <= slotValue
+					) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	};
 
 	const out: MapSpace[] = [];
 	for (const sp of Object.values(state.map)) {
@@ -200,13 +233,12 @@ export function getLegalCityTargets(
 		if (getTerrainDifficulty(player, sp.terrain) > slotValue) {
 			continue;
 		}
-		// Must be distance >= 2 from any City, City-State, or Natural Wonder
+		// Must be distance >= 2 from any City, City-State, Fort, or Natural Wonder
 		if (blockedCenters.some((b) => hexDistance(b.coord, sp.coord) < 2)) {
 			continue;
 		}
 		const onOwnUnit = ownUnits.some((u) => u.pos.q === sp.coord.q && u.pos.r === sp.coord.r);
-		const nearFriendly = distanceToNearestFriendlySpace(state, seat, sp.coord) <= 2;
-		if (nearFriendly || onOwnUnit) {
+		if (canPathWithinTwo(sp) || onOwnUnit) {
 			out.push(sp);
 		}
 	}

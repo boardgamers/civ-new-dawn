@@ -1,9 +1,10 @@
-import { registerViewer, type ViewerEmitter } from "@boardgamers/protocol/viewer";
+import { registerViewer, type ViewerContext, type ViewerEmitter, type ViewerMount } from "@boardgamers/protocol/viewer";
 import type { GameState, Move } from "civ-new-dawn-engine";
 import { mount, unmount } from "svelte";
 import App from "./components/App.svelte";
 import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import "./styles/theme.css";
+import { mountTutorial } from "./tutorial.js";
 
 /**
  * Sanitizes any payload crossing the @boardgamers/protocol uplink boundary
@@ -16,7 +17,7 @@ function sanitizeUplinkPayload<T>(payload: T): T {
 	return JSON.parse(JSON.stringify(payload)) as T;
 }
 
-export const viewerRegistration = registerViewer<GameState, Move>("civ-new-dawn", (context) => {
+function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 	const store = new ViewerStore();
 	store.configure({
 		sendMove: (move) => context.move(sanitizeUplinkPayload(move)),
@@ -66,14 +67,18 @@ export const viewerRegistration = registerViewer<GameState, Move>("civ-new-dawn"
 			void unmount(app);
 		},
 	};
+}
+
+export const viewerRegistration = registerViewer<GameState, Move>("newDawn", mountGame, {
+	tutorial: mountTutorial,
 });
 
-export type CivNewDawnWindowApi = typeof viewerRegistration & {
+export type NewDawnWindowApi = typeof viewerRegistration & {
 	launch: (selector: string) => ViewerEmitter<GameState, Move>;
 };
 
 declare global {
 	interface Window {
-		"civ-new-dawn"?: CivNewDawnWindowApi;
+		newDawn?: NewDawnWindowApi;
 	}
 }

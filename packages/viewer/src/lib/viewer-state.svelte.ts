@@ -22,6 +22,7 @@ export class ViewerStore {
 	preferences = $state.raw<ViewerPreferences | null>(null);
 	lastError = $state<string | null>(null);
 	movePending = $state<boolean>(false);
+	tutorialBlocked = $state<boolean>(false);
 
 	// Replay support
 	replayActive = $state<boolean>(false);

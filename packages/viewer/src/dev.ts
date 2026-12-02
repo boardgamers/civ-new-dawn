@@ -1,10 +1,15 @@
 import "./viewer.js";
 import { DevBackend } from "./dev-backend.js";
+import { TUTORIAL_CHAPTERS } from "./tutorial/lessons.js";
 
 const root = document.getElementById("dev-root");
 if (!root) {
 	throw new Error("Missing #dev-root element");
 }
+
+const tutorialOptionsHtml = TUTORIAL_CHAPTERS.map(
+	(ch, idx) => `<option value="${ch.id}">${idx + 1}. ${ch.title}</option>`
+).join("");
 
 root.innerHTML = `
 	<div id="dev-shell" style="display:flex;flex-direction:column;width:100vw;height:100dvh;overflow:hidden;">
@@ -36,23 +41,24 @@ root.innerHTML = `
 			<button id="dev-ai-step" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">AI Step</button>
 			<button id="dev-ai-auto" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Auto AI</button>
 			<button id="dev-undo" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Undo</button>
+			<span style="width:1px;height:16px;background:rgba(233,223,200,0.16);"></span>
+			<label style="display:inline-flex;align-items:center;gap:4px;">
+				<select id="dev-tutorial-select" style="background:#261f18;color:#e3be76;border:1px solid rgba(200,155,75,0.42);border-radius:5px;padding:2px 6px;font-size:12px;">
+					${tutorialOptionsHtml}
+				</select>
+			</label>
+			<button id="dev-tutorial-launch" type="button" style="background:#3a2c1c;color:#f3d488;border:1px solid rgba(218,175,96,0.62);border-radius:5px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;">Learn / Tutorials</button>
 			<button id="dev-theme" type="button" style="margin-left:auto;background:#2b2219;color:#e3be76;border:1px solid rgba(200,155,75,0.38);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Light Mode</button>
 		</div>
 		<div id="app" style="flex:1;min-height:0;position:relative;overflow:hidden;"></div>
 	</div>
 `;
 
-const api = window["civ-new-dawn"];
-if (!api) {
-	throw new Error('window["civ-new-dawn"] failed to register');
+const maybeApi = window.newDawn;
+if (!maybeApi) {
+	throw new Error("window.newDawn failed to register");
 }
-
-const emitter = api.launch("#app");
-const backend = new DevBackend(emitter, {
-	players: 3,
-	seed: "terra-incognita-1",
-	leaderDraft: false,
-});
+const api = maybeApi;
 
 const playersEl = document.getElementById("dev-players") as HTMLSelectElement;
 const seedEl = document.getElementById("dev-seed") as HTMLInputElement;
@@ -62,9 +68,24 @@ const seatEl = document.getElementById("dev-seat") as HTMLSelectElement;
 const aiStepBtn = document.getElementById("dev-ai-step") as HTMLButtonElement;
 const aiAutoBtn = document.getElementById("dev-ai-auto") as HTMLButtonElement;
 const undoBtn = document.getElementById("dev-undo") as HTMLButtonElement;
+const tutorialSelectEl = document.getElementById("dev-tutorial-select") as HTMLSelectElement;
+const tutorialLaunchBtn = document.getElementById("dev-tutorial-launch") as HTMLButtonElement;
 const themeBtn = document.getElementById("dev-theme") as HTMLButtonElement;
 
+let backend: DevBackend | null = null;
+let inTutorial = false;
+
 function syncBar(): void {
+	if (inTutorial || !backend) {
+		tutorialLaunchBtn.textContent = "Back to Sandbox";
+		aiStepBtn.disabled = true;
+		aiAutoBtn.disabled = true;
+		undoBtn.disabled = true;
+		return;
+	}
+	tutorialLaunchBtn.textContent = "Learn / Tutorials";
+	aiStepBtn.disabled = false;
+	aiAutoBtn.disabled = false;
 	const state = backend.getState();
 	const currentVal = backend.isFollowActive() ? "follow" : String(backend.getCurrentSeat());
 	const optionsHtml = [
@@ -81,8 +102,47 @@ function syncBar(): void {
 	themeBtn.textContent = backend.isDark() ? "Light Mode" : "Dark Mode";
 }
 
+function startSandbox(): void {
+	api.destroy();
+	inTutorial = false;
+	const emitter = api.launch("#app");
+	backend = new DevBackend(emitter, {
+		players: Number(playersEl.value) || 3,
+		seed: seedEl.value.trim() || "terra-incognita-1",
+		leaderDraft: draftEl.checked,
+	});
+	backend.subscribe(syncBar);
+	syncBar();
+}
+
+async function startTutorial(chapterId: string): Promise<void> {
+	const idx = TUTORIAL_CHAPTERS.findIndex((c) => c.id === chapterId);
+	const chapter = idx >= 0 ? TUTORIAL_CHAPTERS[idx]! : TUTORIAL_CHAPTERS[0]!;
+	const next = idx >= 0 && idx + 1 < TUTORIAL_CHAPTERS.length ? TUTORIAL_CHAPTERS[idx + 1]! : undefined;
+	tutorialSelectEl.value = chapter.id;
+	api.destroy();
+	backend = null;
+	inTutorial = true;
+	syncBar();
+	await api.launchTutorial("#app", {
+		chapter: chapter.id,
+		nextChapter: next
+			? {
+					title: next.title,
+					open: () => {
+						void startTutorial(next.id);
+					},
+				}
+			: undefined,
+	});
+}
+
 newBtn.addEventListener("click", () => {
-	backend.reset({
+	if (inTutorial) {
+		startSandbox();
+		return;
+	}
+	backend?.reset({
 		players: Number(playersEl.value),
 		seed: seedEl.value.trim() || `seed-${Math.floor(Math.random() * 10000)}`,
 		leaderDraft: draftEl.checked,
@@ -90,7 +150,11 @@ newBtn.addEventListener("click", () => {
 });
 
 playersEl.addEventListener("change", () => {
-	backend.reset({
+	if (inTutorial) {
+		startSandbox();
+		return;
+	}
+	backend?.reset({
 		players: Number(playersEl.value),
 		seed: seedEl.value.trim() || "terra-incognita-1",
 		leaderDraft: draftEl.checked,
@@ -98,6 +162,9 @@ playersEl.addEventListener("change", () => {
 });
 
 seatEl.addEventListener("change", () => {
+	if (!backend) {
+		return;
+	}
 	if (seatEl.value === "follow") {
 		backend.setSeat("follow");
 	} else {
@@ -105,10 +172,28 @@ seatEl.addEventListener("change", () => {
 	}
 });
 
-aiStepBtn.addEventListener("click", () => backend.stepAI());
-aiAutoBtn.addEventListener("click", () => backend.toggleAutoPlay());
-undoBtn.addEventListener("click", () => backend.undo());
-themeBtn.addEventListener("click", () => backend.toggleTheme());
+aiStepBtn.addEventListener("click", () => backend?.stepAI());
+aiAutoBtn.addEventListener("click", () => backend?.toggleAutoPlay());
+undoBtn.addEventListener("click", () => backend?.undo());
+themeBtn.addEventListener("click", () => backend?.toggleTheme());
 
-backend.subscribe(syncBar);
-syncBar();
+tutorialLaunchBtn.addEventListener("click", () => {
+	if (inTutorial) {
+		startSandbox();
+	} else {
+		void startTutorial(tutorialSelectEl.value);
+	}
+});
+
+tutorialSelectEl.addEventListener("change", () => {
+	if (inTutorial) {
+		void startTutorial(tutorialSelectEl.value);
+	}
+});
+
+const urlTutorial = new URLSearchParams(window.location.search).get("tutorial");
+if (urlTutorial) {
+	void startTutorial(urlTutorial);
+} else {
+	startSandbox();
+}

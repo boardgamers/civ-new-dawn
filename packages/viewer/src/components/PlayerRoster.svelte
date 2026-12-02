@@ -100,7 +100,7 @@
 </script>
 
 <!-- Floating Top-Left Player Roster Dock -->
-<div class="cnd-roster-dock" data-player-roster>
+<div class="cnd-roster-dock" data-player-roster data-tutorial="player-roster">
 	<!-- Narrow-screen collapsible trigger pill (< 640px) -->
 	{#if activePlayerObj}
 		{@const aCol = getPlayerColor(activePlayerObj, preferences)}

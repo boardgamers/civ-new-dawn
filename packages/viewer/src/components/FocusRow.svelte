@@ -84,7 +84,7 @@
 	});
 </script>
 
-<section class="cnd-focus-dock" aria-label="6-Slot Focus Row">
+<section class="cnd-focus-dock" data-tutorial="focus-row" aria-label="6-Slot Focus Row">
 	<div class="cnd-focus-scroll cnd-scroll">
 		<div class="cnd-focus-grid">
 			{#each player.focusRow as slot, idx (slot.focusType)}
@@ -106,6 +106,7 @@
 					class:will-shift={willShiftRight}
 					class:playable={canAct}
 					data-focus-card={slot.focusType}
+					data-tutorial={`focus-card-${slot.focusType}`}
 					style={`--card-accent: ${meta.colorVar};`}
 					disabled={!canAct}
 					onclick={() => onSelectFocus(slot.focusType)}
@@ -136,6 +137,7 @@
 							class="cnd-slot-badge cnd-num"
 							title={`Focus Slot ${rawSlotVal} (${terrainSlot.label}): resolves at strength ${rawSlotVal} (up to Difficulty ${rawSlotVal} terrain). Playing a Focus Card slides it to Slot 1 and shifts earlier cards right.`}
 						>
+							<GameIcon kind="difficulty" size={12} color="currentColor" />
 							{rawSlotVal}
 						</span>
 						<span
@@ -356,12 +358,14 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 22px;
+		gap: 3px;
+		min-width: 28px;
 		height: 22px;
+		padding: 0 5px;
 		border-radius: 6px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
-		font-size: 13.5px;
+		font-size: 13px;
 		font-weight: 800;
 		color: var(--cnd-gold-bright);
 		flex-shrink: 0;

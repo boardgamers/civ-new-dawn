@@ -119,7 +119,12 @@
 
 {#if focus && slot && card}
 	{@const fMeta = FOCUS_META[focus]}
-	<div class="cnd-tray cnd-atlas-frame" data-action-tray={focus} style={`--tray-accent: ${fMeta.colorVar};`}>
+	<div
+		class="cnd-tray cnd-atlas-frame"
+		data-action-tray={focus}
+		data-tutorial="action-tray"
+		style={`--tray-accent: ${fMeta.colorVar};`}
+	>
 		<!-- Floating Tray Header: Card identity + Trade Token Spend + Confirm/Cancel -->
 		<div class="cnd-tray-top">
 			<div class="cnd-tray-title">
@@ -142,8 +147,9 @@
 				<strong class="cnd-serif">{card.name}</strong>
 				<span
 					class="cnd-tray-slot cnd-num"
-					title={`Effective Slot ${effSlot}: determines terrain difficulty ceiling, movement range, Tech steps, and base Wonder Production.`}
+					title={`Effective Slot ${effSlot}: targets terrain with Difficulty ≤ ${effSlot}, sets movement range, Tech steps, and base Wonder Production.`}
 				>
+					<GameIcon kind="difficulty" size={12} color="currentColor" />
 					Slot {effSlot}
 				</span>
 			</div>
@@ -236,9 +242,9 @@
 							</button>
 						{/if}
 					</div>
-					<span class="cnd-hint">
+					<span class="cnd-hint cnd-hint-inline">
 						{#if draft.cultureMode === "place"}
-							Pick glowing hexes (range {caps.maxRange}, diff ≤ {effSlot}).
+							Pick glowing hexes (range {caps.maxRange}, ≤ <GameIcon kind="difficulty" size={12} /> {effSlot}).
 						{:else if draft.cultureMode === "move"}
 							{draft.cultureMoveFrom ? "Pick destination hex." : "Pick a friendly token to relocate."}
 						{:else}
@@ -390,8 +396,8 @@
 							{/each}
 						</div>
 					{:else}
-						<span class="cnd-hint">
-							Pick friendly tokens (diff ≤ {caps.maxReinfDiff}). Spend Trade Tokens for extra reinforces.
+						<span class="cnd-hint cnd-hint-inline">
+							Pick friendly tokens (≤ <GameIcon kind="difficulty" size={12} /> {caps.maxReinfDiff}). Spend Trade Tokens for extra reinforces.
 						</span>
 					{/if}
 
@@ -415,7 +421,7 @@
 							type="button"
 							class="cnd-seg"
 							class:active={draft.industryMode === "city"}
-							title={`Found a new City on a highlighted hex (difficulty ≤ ${effSlot}, distance ≥ 2 from Cities/City-States).`}
+							title={`Found a new City on a highlighted hex (Difficulty ≤ ${effSlot}, dist ≥ 2 from Cities, City-States & Forts; pathing around high terrain/Barbarians).`}
 							onclick={() => (draft.industryMode = "city")}
 						>
 							<GameIcon kind="city" size={14} />
@@ -434,10 +440,12 @@
 					</div>
 
 					{#if draft.industryMode === "city"}
-						<span class="cnd-hint">
-							{draft.cityTarget
-								? `City site at (${draft.cityTarget.q}, ${draft.cityTarget.r}).`
-								: `Pick a glowing hex (diff ≤ ${effSlot}, dist ≥ 2 from Cities).`}
+						<span class="cnd-hint cnd-hint-inline">
+							{#if draft.cityTarget}
+								City site at ({draft.cityTarget.q}, {draft.cityTarget.r}).
+							{:else}
+								Pick a glowing hex (≤ <GameIcon kind="difficulty" size={12} /> {effSlot}, dist ≥ 2 from Cities, City-States &amp; Forts; paths around high terrain/Barbarians).
+							{/if}
 						</span>
 					{:else}
 						<div class="cnd-wonder-strip">
@@ -670,6 +678,9 @@
 	}
 
 	.cnd-tray-slot {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		padding: 3px 9px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
@@ -764,6 +775,13 @@
 	.cnd-hint {
 		color: var(--cnd-text-muted);
 		font-size: 13px;
+	}
+
+	.cnd-hint-inline {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex-wrap: wrap;
 	}
 
 	.cnd-inline-select {

@@ -116,7 +116,7 @@ export const STANDARD_FOCUS_CARDS: readonly FocusCardDef[] = [
 		focusType: "industry",
 		tier: 1,
 		description:
-			"Build 1 City (terrain <= slot, distance >= 2 from other Cities/City-States) OR build 1 World Wonder (Production = slot + 2*resources + 2*naturalWonders + tokens + discount).",
+			"Build 1 City (terrain <= slot, dist >= 2 from Cities, City-States & Forts; path around high terrain/Barbarians) OR build 1 World Wonder (Production = slot + 2*resources + 2*naturalWonders + tokens + discount).",
 	},
 	{
 		id: "industry_2",
