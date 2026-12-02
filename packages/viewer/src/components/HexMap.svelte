@@ -401,21 +401,26 @@
 	function highlightColors(kind: HexHighlight["kind"]): { stroke: string; fill: string } {
 		switch (kind) {
 			case "selected":
-				return { stroke: "#5bf29f", fill: "rgba(69, 190, 123, 0.28)" };
+				return { stroke: "#f2cf7d", fill: "rgba(232, 194, 108, 0.3)" };
 			case "attack":
 			case "nuke":
-				return { stroke: "#ff6969", fill: "rgba(226, 85, 85, 0.28)" };
+			case "previewAttack":
+				return { stroke: "#d46054", fill: "rgba(196, 78, 68, 0.26)" };
 			case "trade":
-				return { stroke: "#ffd166", fill: "rgba(232, 164, 58, 0.28)" };
+			case "previewTrade":
+				return { stroke: "#e5b04a", fill: "rgba(218, 162, 62, 0.26)" };
 			case "explore":
-				return { stroke: "#63f0e0", fill: "rgba(54, 196, 184, 0.26)" };
+			case "previewExplore":
+				return { stroke: "#7cb39b", fill: "rgba(104, 160, 136, 0.24)" };
 			case "replace":
-				return { stroke: "#d49bff", fill: "rgba(179, 116, 240, 0.28)" };
+				return { stroke: "#bc7492", fill: "rgba(168, 92, 124, 0.26)" };
 			case "move":
-				return { stroke: "#7cc8ff", fill: "rgba(74, 163, 240, 0.22)" };
+				return { stroke: "#d8bc7e", fill: "rgba(208, 178, 116, 0.22)" };
+			case "preview":
+				return { stroke: "#e4bc68", fill: "rgba(224, 184, 96, 0.2)" };
 			case "target":
 			default:
-				return { stroke: "#f5d68a", fill: "rgba(245, 214, 138, 0.24)" };
+				return { stroke: "#e6be6c", fill: "rgba(220, 176, 88, 0.25)" };
 		}
 	}
 
@@ -438,16 +443,21 @@
 	onpointerleave={handlePointerUp}
 	onwheel={handleWheel}
 >
-	<svg class="cnd-map-svg" width="100%" height="100%">
+	<svg
+		class="cnd-map-svg"
+		width="100%"
+		height="100%"
+		data-preview-highlight-count={[...highlights.values()].filter((h) => h.kind.startsWith("preview")).length}
+	>
 		<defs>
 			<radialGradient id="cnd-nw-glow" cx="50%" cy="50%" r="55%">
-				<stop offset="0%" stop-color="#a8fff0" stop-opacity="0.65" />
-				<stop offset="60%" stop-color="#35b7be" stop-opacity="0.22" />
-				<stop offset="100%" stop-color="#195c68" stop-opacity="0" />
+				<stop offset="0%" stop-color="#d8e9d2" stop-opacity="0.58" />
+				<stop offset="60%" stop-color="#5d9b8c" stop-opacity="0.22" />
+				<stop offset="100%" stop-color="#2b5a55" stop-opacity="0" />
 			</radialGradient>
 			<radialGradient id="cnd-mature-halo" cx="50%" cy="50%" r="50%">
-				<stop offset="45%" stop-color="#ffe48a" stop-opacity="0.7" />
-				<stop offset="100%" stop-color="#e0b85c" stop-opacity="0" />
+				<stop offset="45%" stop-color="#efd086" stop-opacity="0.65" />
+				<stop offset="100%" stop-color="#c89b4b" stop-opacity="0" />
 			</radialGradient>
 			<filter id="cnd-piece-shadow" x="-30%" y="-30%" width="160%" height="160%">
 				<feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#000000" flood-opacity="0.55" />
@@ -471,7 +481,7 @@
 				{@const isInspected = inspectedKey === sp.key}
 				<g
 					class="cnd-hex-cell"
-					class:interactive={hl !== undefined}
+					class:interactive={hl !== undefined && !hl.kind.startsWith("preview")}
 					data-hex-key={sp.key}
 					role="button"
 					tabindex="-1"
@@ -602,35 +612,38 @@
 						</g>
 					{/if}
 
-					<!-- Legal Target Highlight Overlay -->
+					<!-- Legal Target & Live Hover Preview Highlight Overlay -->
 					{#if hl}
 						{@const hCol = highlightColors(hl.kind)}
+						{@const isPreview = hl.kind.startsWith("preview")}
 						<polygon
-							class="cnd-hex-pulse"
+							class={isPreview ? "cnd-hex-preview" : "cnd-hex-pulse"}
+							data-preview-highlight={isPreview ? sp.key : undefined}
 							points={hexPolygonPoints(pt.x, pt.y, HEX_SIZE - 3)}
 							fill={hCol.fill}
 							stroke={hCol.stroke}
-							stroke-width={hl.kind === "selected" ? "3.2" : "2.5"}
+							stroke-width={hl.kind === "selected" ? "3.2" : isPreview ? "2.4" : "2.6"}
+							stroke-dasharray={isPreview ? "6 3" : undefined}
 							pointer-events="none"
 						/>
 						{#if hl.label}
 							<g pointer-events="none">
 								<rect
-									x={pt.x - 20}
+									x={pt.x - 22}
 									y={pt.y + 16}
-									width="40"
-									height="13"
-									rx="6.5"
-									fill="rgba(8, 15, 27, 0.88)"
+									width="44"
+									height="14"
+									rx="7"
+									fill="rgba(26, 20, 14, 0.9)"
 									stroke={hCol.stroke}
 									stroke-width="1"
 								/>
 								<text
 									x={pt.x}
-									y={pt.y + 25.3}
+									y={pt.y + 25.8}
 									text-anchor="middle"
 									fill={hCol.stroke}
-									font-size="7.5"
+									font-size="8"
 									font-weight="800"
 								>
 									{hl.label}
@@ -673,8 +686,8 @@
 							class="cnd-hex-pulse"
 							points={hexPolygonPoints(pt.x, pt.y, HEX_SIZE - 1.5)}
 							fill={terrainFill(pre.terrain)}
-							fill-opacity="0.72"
-							stroke="#63f0e0"
+							fill-opacity="0.74"
+							stroke="#7cb39b"
 							stroke-width="2.4"
 							stroke-dasharray="5 3"
 						/>
@@ -682,19 +695,19 @@
 							x={pt.x}
 							y={pt.y + 3}
 							text-anchor="middle"
-							fill="#ffffff"
+							fill="#fbf4e2"
 							font-size="8.5"
 							font-weight="700"
-							style="text-shadow: 0 1px 3px #000;"
+							style="text-shadow: 0 1px 3px #18120c;"
 						>
 							{TERRAIN_LABELS[pre.terrain].slice(0, 6)}
 						</text>
 						{#if pre.fortSlot}
-							<text x={pt.x} y={pt.y + 14} text-anchor="middle" fill="#ffe28a" font-size="7.5" font-weight="800">
+							<text x={pt.x} y={pt.y + 14} text-anchor="middle" fill="#efd086" font-size="7.5" font-weight="800">
 								FORT
 							</text>
 						{:else if pre.cityStateSlot}
-							<text x={pt.x} y={pt.y + 14} text-anchor="middle" fill="#a8f0ff" font-size="7.5" font-weight="800">
+							<text x={pt.x} y={pt.y + 14} text-anchor="middle" fill="#dfd2b4" font-size="7.5" font-weight="800">
 								CITY-ST
 							</text>
 						{/if}
@@ -748,22 +761,22 @@
 					{#if sp.cityState}
 						{@const csDef = CITY_STATE_BY_ID[sp.cityState.id]}
 						{@const csFill =
-							sp.cityState.conqueredBy !== null ? seatColor(sp.cityState.conqueredBy) : "#1a2940"}
+							sp.cityState.conqueredBy !== null ? seatColor(sp.cityState.conqueredBy) : "#2e241b"}
 						{@const csAccent = FOCUS_META[csDef.focusType].colorVar}
 						<g filter="url(#cnd-piece-shadow)">
 							<circle cx={pt.x} cy={pt.y - 2} r="15.5" fill={csFill} stroke={csAccent} stroke-width="2.8" />
-							<circle cx={pt.x} cy={pt.y - 2} r="11.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1" stroke-dasharray="3 2" />
+							<circle cx={pt.x} cy={pt.y - 2} r="11.5" fill="none" stroke="rgba(244,234,210,0.45)" stroke-width="1" stroke-dasharray="3 2" />
 							<text
 								x={pt.x}
 								y={pt.y + 1.5}
 								text-anchor="middle"
-								fill="#ffffff"
+								fill="#f6ebd4"
 								font-size="8"
 								font-weight="800"
 							>
 								CS
 							</text>
-							<rect x={pt.x - 24} y={pt.y + 12} width="48" height="12" rx="6" fill="rgba(8, 14, 24, 0.85)" stroke={csAccent} stroke-width="0.9" />
+							<rect x={pt.x - 24} y={pt.y + 12} width="48" height="12" rx="6" fill="rgba(28, 22, 16, 0.9)" stroke={csAccent} stroke-width="0.9" />
 							<text
 								x={pt.x}
 								y={pt.y + 20.6}
@@ -873,7 +886,7 @@
 							{@const oy = hasCenter ? (uIdx < 2 ? 12 : -12) : 0}
 							<g filter="url(#cnd-piece-shadow)">
 								{#if isSel}
-									<circle cx={pt.x + ox} cy={pt.y + oy} r="15" fill="none" stroke="#5bf29f" stroke-width="2.6" />
+									<circle cx={pt.x + ox} cy={pt.y + oy} r="15" fill="none" stroke="#f0cd78" stroke-width="2.6" />
 								{/if}
 								{#if unit.kind === "army"}
 									<!-- Army Tactical Shield -->
@@ -950,8 +963,8 @@
 						cx={pt.x}
 						cy={pt.y}
 						r={idx === previewPath.length - 1 ? 6 : 3.5}
-						fill={idx === previewPath.length - 1 ? "#ffe58f" : "#ffffff"}
-						stroke="#0e1726"
+						fill={idx === previewPath.length - 1 ? "#efd080" : "#f7efe0"}
+						stroke="#231a12"
 						stroke-width="1.5"
 						pointer-events="none"
 					/>
@@ -1032,11 +1045,11 @@
 	.cnd-unexplored-pill {
 		position: absolute;
 		top: 10px;
-		right: 54px;
+		right: 56px;
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		padding: 5px 10px;
+		gap: 6px;
+		padding: 6px 12px;
 		border-radius: 999px;
 		background: var(--cnd-bg-panel);
 		border: 1px solid var(--cnd-border);
@@ -1044,7 +1057,7 @@
 			inset 0 0 0 1px var(--cnd-card-inset),
 			var(--cnd-shadow-sm);
 		backdrop-filter: blur(8px);
-		font-size: 11.5px;
+		font-size: 12.5px;
 		font-weight: 600;
 		color: var(--cnd-text-muted);
 		z-index: 14;

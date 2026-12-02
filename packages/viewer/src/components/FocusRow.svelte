@@ -11,33 +11,45 @@
 		type PlayerState,
 	} from "civ-new-dawn-engine";
 	import {
+		ArrowRight,
 		Coins,
+		CornerUpLeft,
 		Crown,
-		FlaskConical,
-		Hammer,
 		Landmark,
 		Mountain,
 		MountainSnow,
-		Palette,
 		Shield,
 		Sprout,
 		Star,
 		Sun,
-		Swords,
 		Trees,
 		Truck,
 	} from "lucide-svelte";
+	import type { FocusHoverPreview } from "../lib/action-draft.svelte.js";
 	import { FOCUS_META, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import FocusCardArt from "./FocusCardArt.svelte";
 
 	interface Props {
 		state: GameState;
 		player: PlayerState;
 		canAct: boolean;
 		selectedFocus: FocusType | null;
+		hoveredFocus?: FocusType | null;
+		hoverPreview?: FocusHoverPreview | null;
 		onSelectFocus: (focus: FocusType) => void;
+		onHoverFocus?: (focus: FocusType | null) => void;
 	}
 
-	let { state: gameState, player, canAct, selectedFocus, onSelectFocus }: Props = $props();
+	let {
+		state: gameState,
+		player,
+		canAct,
+		selectedFocus,
+		hoveredFocus = null,
+		hoverPreview = null,
+		onSelectFocus,
+		onHoverFocus,
+	}: Props = $props();
 
 	const deployedArmies = $derived(getPlayerUnits(gameState, player.seat, "army").length);
 	const restingArmies = $derived(Math.max(0, player.maxArmies - deployedArmies));
@@ -65,6 +77,13 @@
 	});
 
 	const activeGov = $derived(player.government ? GOVERNMENTS[player.government] : null);
+
+	const hoveredIdx = $derived.by(() => {
+		if (!hoveredFocus || !canAct || selectedFocus !== null) {
+			return -1;
+		}
+		return player.focusRow.findIndex((s) => s.focusType === hoveredFocus);
+	});
 </script>
 
 <section class="cnd-focus-dock" aria-label="6-Slot Focus Row">
@@ -77,19 +96,43 @@
 				{@const card = getFocusCard(slot.cardId)}
 				{@const meta = FOCUS_META[slot.focusType]}
 				{@const isSelected = selectedFocus === slot.focusType}
+				{@const isHovered = hoveredFocus === slot.focusType && canAct && selectedFocus === null}
+				{@const willShiftRight = hoveredIdx > 0 && idx < hoveredIdx}
 				{@const hasGov = activeGov?.focusType === slot.focusType}
 				{@const conqueredCs = conqueredCityStatesByFocus[slot.focusType]}
 				<button
 					type="button"
-					class="cnd-focus-card"
+					class="cnd-focus-card cnd-atlas-frame"
 					class:selected={isSelected}
+					class:hovered={isHovered}
+					class:will-shift={willShiftRight}
 					class:playable={canAct}
 					data-focus-card={slot.focusType}
 					style={`--card-accent: ${meta.colorVar};`}
 					disabled={!canAct}
 					onclick={() => onSelectFocus(slot.focusType)}
+					onmouseenter={() => {
+						if (canAct && selectedFocus === null) {
+							onHoverFocus?.(slot.focusType);
+						}
+					}}
+					onmouseleave={() => {
+						if (hoveredFocus === slot.focusType) {
+							onHoverFocus?.(null);
+						}
+					}}
+					onfocus={() => {
+						if (canAct && selectedFocus === null) {
+							onHoverFocus?.(slot.focusType);
+						}
+					}}
+					onblur={() => {
+						if (hoveredFocus === slot.focusType) {
+							onHoverFocus?.(null);
+						}
+					}}
 				>
-					<!-- Slot Header Rail [1 | 1 | 2 | 3 | 4 | 5] + Terrain Icon -->
+					<!-- Slot Header Rail [1 | 1 | 2 | 3 | 4 | 5] + Terrain Ceiling + Slide Hint -->
 					<div class="cnd-slot-rail">
 						<span
 							class="cnd-slot-badge cnd-num"
@@ -102,19 +145,29 @@
 							title={`Terrain ceiling: ${terrainSlot.label} (Difficulty ${rawSlotVal})`}
 						>
 							{#if terrainSlot.terrain === "grassland"}
-								<Sprout size={11} />
+								<Sprout size={13} />
 							{:else if terrainSlot.terrain === "hills"}
-								<Mountain size={11} />
+								<Mountain size={13} />
 							{:else if terrainSlot.terrain === "forest"}
-								<Trees size={11} />
+								<Trees size={13} />
 							{:else if terrainSlot.terrain === "desert"}
-								<Sun size={11} />
+								<Sun size={13} />
 							{:else}
-								<MountainSnow size={11} />
+								<MountainSnow size={13} />
 							{/if}
 							<span>{terrainSlot.label}</span>
 						</span>
-						{#if effSlotVal > rawSlotVal}
+
+						{#if willShiftRight}
+							<span class="cnd-shift-badge" title="Shifts one slot right when the hovered card is played">
+								<ArrowRight size={11} />
+							</span>
+						{:else if isHovered && idx > 0}
+							<span class="cnd-reset-badge" title="Resets to Slot 1 after resolving">
+								<CornerUpLeft size={10} />
+								1
+							</span>
+						{:else if effSlotVal > rawSlotVal}
 							<span
 								class="cnd-eff-badge cnd-num"
 								title={`Effective Slot ${effSlotVal}: shifted right from Slot ${rawSlotVal} by Government, Wonder, Diplomacy, or Leader bonuses.`}
@@ -124,29 +177,11 @@
 						{/if}
 					</div>
 
-					<!-- Card Title Row -->
-					<div class="cnd-card-head">
-						<span class="cnd-focus-icon" title={`${meta.label} Focus Card`}>
-							{#if slot.focusType === "culture"}
-								<Palette size={14} />
-							{:else if slot.focusType === "economy"}
-								<Coins size={14} />
-							{:else if slot.focusType === "growth"}
-								<Sprout size={14} />
-							{:else if slot.focusType === "industry"}
-								<Hammer size={14} />
-							{:else if slot.focusType === "military"}
-								<Swords size={14} />
-							{:else}
-								<FlaskConical size={14} />
-							{/if}
-						</span>
-						<div class="cnd-card-titles">
-							<span class="cnd-card-focus-label">{meta.label}</span>
-							<span class="cnd-card-name cnd-serif">{card.name}</span>
-						</div>
+					<!-- Illustrated Woodcut Vignette Banner + Wax/Brass Tier Seal + Live Hover Impact Badge -->
+					<div class="cnd-card-banner">
+						<FocusCardArt focusType={slot.focusType} />
 						<span
-							class="cnd-tier-badge"
+							class="cnd-tier-seal"
 							class:unique={card.uniqueForLeader !== undefined}
 							title={card.uniqueForLeader
 								? `Unique Leader Focus Card (Tier ${TIER_ROMAN[slot.tier]}) — unlocked via the Tech Dial.`
@@ -157,14 +192,24 @@
 							{/if}
 							{TIER_ROMAN[slot.tier]}
 						</span>
+						{#if isHovered && hoverPreview && hoverPreview.badgeText}
+							<span class="cnd-impact-badge cnd-num" data-hover-impact={slot.focusType}>
+								{hoverPreview.badgeText}
+							</span>
+						{/if}
 					</div>
 
-					<!-- Concise Rules Summary -->
+					<!-- Card Discipline & Classical Serif Title -->
+					<div class="cnd-card-head">
+						<span class="cnd-card-focus-label">{meta.label}</span>
+						<span class="cnd-card-name cnd-serif">{card.name}</span>
+					</div>
+
+					<!-- Crisp Readable Rules Summary -->
 					<p class="cnd-card-desc" title={card.description}>{card.description}</p>
 
-					<!-- Footer Badges: Trade Tokens, Resting Units, Conquered CS, Government -->
+					<!-- Footer: Trade Token Coins, Resting Units, Conquered CS, Government Ribbon Seal -->
 					<div class="cnd-card-foot">
-						<!-- Trade Tokens (0..3) -->
 						<div
 							class="cnd-token-stack"
 							title={`${slot.tradeTokens} / 3 Trade Tokens on ${meta.label}. Spend tokens when resolving this card for +1 effective slot, +1 Wonder Production, extra Reinforce, or +1 Combat / die reroll.`}
@@ -177,13 +222,12 @@
 							{/if}
 						</div>
 
-						<!-- Resting Caravans / Armies -->
 						{#if slot.focusType === "economy" && restingCaravans > 0}
 							<span
 								class="cnd-mini-chip"
 								title={`${restingCaravans} Caravan(s) in supply — deploy from a City when resolving Economy to trade or explore.`}
 							>
-								<Truck size={11} />
+								<Truck size={12} />
 								<span class="cnd-num">{restingCaravans}</span>
 							</span>
 						{/if}
@@ -192,30 +236,34 @@
 								class="cnd-mini-chip"
 								title={`${restingArmies} Army/Armies in supply — deploy from a City when resolving Military to march, explore, or attack.`}
 							>
-								<Shield size={11} />
+								<Shield size={12} />
 								<span class="cnd-num">{restingArmies}</span>
 							</span>
 						{/if}
 
-						<!-- Conquered City-States -->
 						{#if conqueredCs.length > 0}
 							<span
 								class="cnd-mini-chip cnd-chip-cs"
 								title={`Conquered City-States (${conqueredCs.join(", ")}): grants a permanent bonus to ${meta.label}.`}
 							>
-								<Landmark size={11} />
+								<Landmark size={12} />
 								<span class="cnd-num">{conqueredCs.length}</span>
 							</span>
 						{/if}
 
-						<!-- Active Government Badge -->
 						{#if hasGov && activeGov}
 							<span
 								class="cnd-gov-badge"
 								title={`Active Government: ${activeGov.name} — ${activeGov.description}`}
 							>
-								<Crown size={10} />
+								<Crown size={11} />
 								<span>{activeGov.name} +{activeGov.bonus}</span>
+							</span>
+						{/if}
+
+						{#if slot.tradeTokens === 0 && !(slot.focusType === "economy" && restingCaravans > 0) && !(slot.focusType === "military" && restingArmies > 0) && conqueredCs.length === 0 && !hasGov}
+							<span class="cnd-token-empty-hint" title="Trade Tokens accumulate here from Caravan trades and Districts">
+								<Coins size={11} />
 							</span>
 						{/if}
 					</div>
@@ -231,7 +279,7 @@
 		width: 100%;
 		background: var(--cnd-bg-panel);
 		border-top: 1px solid var(--cnd-border);
-		box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+		box-shadow: 0 -6px 24px rgba(8, 5, 2, 0.42);
 		backdrop-filter: blur(12px);
 		z-index: 25;
 	}
@@ -240,13 +288,13 @@
 		width: 100%;
 		overflow-x: auto;
 		overflow-y: hidden;
-		padding: 7px 10px 8px;
+		padding: 8px 10px 9px;
 	}
 
 	.cnd-focus-grid {
 		display: grid;
-		grid-template-columns: repeat(6, minmax(156px, 1fr));
-		gap: 7px;
+		grid-template-columns: repeat(6, minmax(188px, 1fr));
+		gap: 8px;
 		width: 100%;
 		min-width: 0;
 	}
@@ -256,81 +304,40 @@
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
-		padding: 7px 9px 7px;
+		padding: 8px 10px 8px;
 		border-radius: 10px;
-		border: 1px solid color-mix(in srgb, var(--card-accent) 44%, var(--cnd-border));
-		background:
-			radial-gradient(
-				ellipse 115% 60% at 50% 0%,
-				color-mix(in srgb, var(--card-accent) 22%, transparent) 0%,
-				transparent 74%
-			),
-			var(--cnd-card-surface);
-		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 16%, var(--cnd-card-inset)),
-			var(--cnd-card-shadow);
+		border: 1px solid color-mix(in srgb, var(--card-accent) 48%, var(--cnd-border));
 		text-align: left;
 		color: var(--cnd-text);
 		transition:
 			transform 150ms ease,
 			border-color 150ms ease,
 			box-shadow 150ms ease,
-			background 150ms ease;
+			background-color 150ms ease;
 		min-width: 0;
 		overflow: hidden;
 	}
 
-	.cnd-focus-card::before,
-	.cnd-focus-card::after {
-		content: "";
-		position: absolute;
-		top: 4px;
-		width: 7px;
-		height: 7px;
-		border-top: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--cnd-card-corner));
-		pointer-events: none;
-		opacity: 0.85;
-	}
-
-	.cnd-focus-card::before {
-		left: 4px;
-		border-left: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--cnd-card-corner));
-		border-top-left-radius: 3px;
-	}
-
-	.cnd-focus-card::after {
-		right: 4px;
-		border-right: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--cnd-card-corner));
-		border-top-right-radius: 3px;
-	}
-
-	.cnd-focus-card.playable:hover:not(:disabled) {
-		transform: translateY(-3px);
-		border-color: color-mix(in srgb, var(--card-accent) 78%, var(--cnd-gold-bright));
-		background:
-			radial-gradient(
-				ellipse 120% 66% at 50% 0%,
-				color-mix(in srgb, var(--card-accent) 30%, transparent) 0%,
-				transparent 76%
-			),
-			var(--cnd-bg-card-hover);
+	.cnd-focus-card.playable:hover:not(:disabled),
+	.cnd-focus-card.hovered {
+		transform: translateY(-4px);
+		border-color: color-mix(in srgb, var(--card-accent) 72%, var(--cnd-gold-bright));
 		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 32%, var(--cnd-card-inset)),
+			inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 34%, var(--cnd-card-inset)),
+			0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 48%, transparent),
 			var(--cnd-card-shadow-hover);
+	}
+
+	.cnd-focus-card.will-shift {
+		transform: translateX(3px);
+		border-color: color-mix(in srgb, var(--cnd-gold) 65%, var(--cnd-border));
 	}
 
 	.cnd-focus-card.selected {
 		transform: translateY(-4px);
 		border-color: var(--cnd-gold-bright);
-		background:
-			radial-gradient(
-				ellipse 120% 68% at 50% 0%,
-				color-mix(in srgb, var(--card-accent) 32%, transparent) 0%,
-				transparent 78%
-			),
-			var(--cnd-bg-card-hover);
 		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 55%, transparent),
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 58%, transparent),
 			0 0 0 1px var(--cnd-gold-bright),
 			0 8px 22px var(--cnd-gold-glow);
 	}
@@ -343,8 +350,8 @@
 	.cnd-slot-rail {
 		display: flex;
 		align-items: center;
-		gap: 5px;
-		font-size: 10.5px;
+		gap: 6px;
+		font-size: 12px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -352,12 +359,12 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 18px;
-		height: 18px;
-		border-radius: 5px;
-		background: var(--cnd-bg-subtle);
-		border: 1px solid var(--cnd-border);
-		font-size: 11px;
+		width: 22px;
+		height: 22px;
+		border-radius: 6px;
+		background: var(--cnd-gold-soft);
+		border: 1px solid var(--cnd-gold);
+		font-size: 13.5px;
 		font-weight: 800;
 		color: var(--cnd-gold-bright);
 		flex-shrink: 0;
@@ -366,7 +373,7 @@
 	.cnd-slot-terrain {
 		display: inline-flex;
 		align-items: center;
-		gap: 3px;
+		gap: 4px;
 		font-weight: 600;
 		min-width: 0;
 		overflow: hidden;
@@ -374,87 +381,105 @@
 		white-space: nowrap;
 	}
 
-	.cnd-eff-badge {
+	.cnd-eff-badge,
+	.cnd-shift-badge,
+	.cnd-reset-badge {
 		margin-left: auto;
-		padding: 1px 5px;
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		padding: 1px 6px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 10px;
+		font-size: 11.5px;
 		font-weight: 800;
 		flex-shrink: 0;
 	}
 
-	.cnd-card-head {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-width: 0;
+	.cnd-shift-badge {
+		padding: 2px 5px;
 	}
 
-	.cnd-focus-icon {
+	.cnd-card-banner {
+		position: relative;
+		width: 100%;
+	}
+
+	.cnd-tier-seal {
+		position: absolute;
+		top: 4px;
+		right: 4px;
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		width: 25px;
-		height: 25px;
-		border-radius: 7px;
-		background: color-mix(in srgb, var(--card-accent) 18%, transparent);
-		border: 1px solid color-mix(in srgb, var(--card-accent) 42%, transparent);
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-		color: var(--card-accent);
-		flex-shrink: 0;
-	}
-
-	.cnd-card-titles {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		flex: 1;
-	}
-
-	.cnd-card-focus-label {
-		font-size: 9.5px;
+		gap: 2px;
+		padding: 1px 7px;
+		border-radius: 999px;
+		background: rgba(28, 21, 15, 0.88);
+		border: 1px solid color-mix(in srgb, var(--cnd-gold) 78%, transparent);
+		color: #ecd08c;
+		font-family: var(--cnd-font-display);
+		font-size: 11.5px;
 		font-weight: 800;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--card-accent);
-		line-height: 1.1;
+		line-height: 1.25;
+		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 	}
 
-	.cnd-card-name {
-		font-size: 12.5px;
-		font-weight: 700;
-		line-height: 1.2;
+	.cnd-tier-seal.unique {
+		background: linear-gradient(180deg, #b8832c 0%, #875a16 100%);
+		border-color: #f3d78e;
+		color: #fbf3de;
+	}
+
+	.cnd-impact-badge {
+		position: absolute;
+		left: 4px;
+		bottom: 4px;
+		padding: 1px 7px;
+		border-radius: 999px;
+		background: rgba(24, 18, 12, 0.92);
+		border: 1px solid var(--cnd-gold-bright);
+		color: #f4d88f;
+		font-size: 11.5px;
+		font-weight: 800;
+		line-height: 1.3;
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+		max-width: calc(100% - 8px);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
-	.cnd-tier-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		padding: 1px 6px;
-		border-radius: 5px;
-		background: var(--cnd-bg-subtle);
-		border: 1px solid var(--cnd-border);
-		font-size: 10.5px;
-		font-weight: 800;
-		color: var(--cnd-text-muted);
-		flex-shrink: 0;
+	.cnd-card-head {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
 	}
 
-	.cnd-tier-badge.unique {
-		background: var(--cnd-gold-soft);
-		border-color: var(--cnd-gold);
-		color: var(--cnd-gold-bright);
+	.cnd-card-focus-label {
+		font-size: 11.5px;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: color-mix(in srgb, var(--card-accent) 78%, var(--cnd-text));
+		line-height: 1.15;
+	}
+
+	.cnd-card-name {
+		font-size: 15.5px;
+		font-weight: 700;
+		line-height: 1.2;
+		color: var(--cnd-text);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.cnd-card-desc {
 		margin: 0;
-		font-size: 10.5px;
+		font-size: 12px;
 		line-height: 1.32;
 		color: var(--cnd-text-muted);
 		display: -webkit-box;
@@ -462,56 +487,63 @@
 		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-		min-height: 28px;
+		min-height: 31px;
 	}
 
 	.cnd-card-foot {
 		display: flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
 		margin-top: auto;
-		padding-top: 4px;
+		padding-top: 5px;
 		border-top: 1px solid var(--cnd-border-subtle);
 		flex-wrap: wrap;
-		min-height: 22px;
+		min-height: 24px;
 	}
 
 	.cnd-token-stack {
 		display: inline-flex;
 		align-items: center;
-		gap: 3px;
+		gap: 4px;
 	}
 
 	.cnd-token-pip {
-		width: 9px;
-		height: 9px;
+		width: 11px;
+		height: 11px;
 		border-radius: 50%;
-		border: 1px solid var(--cnd-border);
-		background: rgba(255, 255, 255, 0.04);
+		border: 1px solid var(--cnd-border-strong);
+		background: var(--cnd-bg-subtle);
 	}
 
 	.cnd-token-pip.filled {
-		background: radial-gradient(circle at 35% 35%, #fff2b2 0%, #e0a832 70%, #9b6a0c 100%);
-		border-color: #ffe28c;
-		box-shadow: 0 0 5px rgba(245, 214, 138, 0.55);
+		background: radial-gradient(circle at 35% 32%, #f7e2a4 0%, #c9933b 68%, #855a14 100%);
+		border-color: #f0d284;
+		box-shadow: 0 0 4px rgba(212, 165, 76, 0.5);
 	}
 
 	.cnd-token-num {
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 		color: var(--cnd-gold-bright);
 		margin-left: 1px;
+	}
+
+	.cnd-token-empty-hint {
+		margin-left: auto;
+		display: inline-flex;
+		color: var(--cnd-text-dim);
+		opacity: 0.5;
 	}
 
 	.cnd-mini-chip {
 		display: inline-flex;
 		align-items: center;
 		gap: 3px;
-		padding: 1px 5px;
-		border-radius: 4px;
+		padding: 1px 6px;
+		border-radius: 5px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 700;
 		color: var(--cnd-text-muted);
 	}
@@ -525,15 +557,21 @@
 		margin-left: auto;
 		display: inline-flex;
 		align-items: center;
-		gap: 3px;
-		padding: 1px 6px;
+		gap: 4px;
+		padding: 1px 7px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 9.5px;
+		font-size: 11.5px;
 		font-weight: 800;
 		white-space: nowrap;
+	}
+
+	@media (max-width: 1200px) {
+		.cnd-focus-grid {
+			grid-template-columns: repeat(6, minmax(170px, 1fr));
+		}
 	}
 
 	@media (max-width: 760px) {
@@ -543,16 +581,15 @@
 		}
 
 		.cnd-focus-grid {
-			grid-template-columns: repeat(6, 178px);
+			grid-template-columns: repeat(6, 204px);
 		}
 
 		.cnd-focus-card {
 			scroll-snap-align: start;
 		}
 
-		.cnd-card-desc {
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
+		.cnd-card-name {
+			font-size: 14.5px;
 		}
 	}
 </style>

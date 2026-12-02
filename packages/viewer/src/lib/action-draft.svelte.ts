@@ -1,5 +1,6 @@
 import {
 	ALL_RESOURCES,
+	ALL_WONDER_CATEGORIES,
 	CITY_STATE_BY_ID,
 	computeWonderProduction,
 	countPlayerControlTokens,
@@ -26,6 +27,7 @@ import {
 	isFriendlySpace,
 	isHostileSpace,
 	isMapEdge,
+	TECH_BREAKPOINTS,
 	WONDER_BY_ID,
 	type DistrictType,
 	type FocusType,
@@ -38,7 +40,338 @@ import {
 	type ResourceType,
 	type WonderCategory,
 } from "civ-new-dawn-engine";
-import type { HexHighlight } from "./ui-helpers.js";
+import { TIER_ROMAN, type HexHighlight } from "./ui-helpers.js";
+
+export interface ScienceHoverPreview {
+	fromDial: number;
+	toDial: number;
+	steps: number;
+	unlockTiers: (2 | 3 | 4)[];
+}
+
+export interface IndustryHoverPreview {
+	cityCount: number;
+	affordableWonders: { category: WonderCategory; name: string }[];
+}
+
+export interface FocusHoverPreview {
+	focusType: FocusType;
+	highlights: Map<HexKey, HexHighlight>;
+	badgeText: string;
+	detailText: string;
+	science?: ScienceHoverPreview;
+	industry?: IndustryHoverPreview;
+}
+
+/**
+ * Pure helper that computes live board & HUD impact previews when hovering any Focus Card.
+ * Uses the real civ-new-dawn-engine legal-target helpers so hovered tiles match actual legal plays.
+ */
+export function previewFocusCardHover(state: GameState, playerIndex: number, focusType: FocusType): FocusHoverPreview {
+	const highlights = new Map<HexKey, HexHighlight>();
+	const player = state.players[playerIndex];
+	if (!player) {
+		return { focusType, highlights, badgeText: "", detailText: "" };
+	}
+
+	const slot = getFocusSlot(player, focusType);
+	const card = getFocusCard(slot.cardId);
+	const slotValue = getEffectiveSlotValue(state, playerIndex, focusType);
+
+	if (focusType === "culture") {
+		const maxRange = card.tier >= 3 ? 2 : 1;
+		let maxPlacements = card.tier >= 3 ? 3 : 2;
+		if (card.id === "unique_catherine_de_medici" && player.wonders.length > 0) {
+			maxPlacements += 1;
+		}
+		let placeCount = 0;
+		if (countPlayerControlTokens(state, playerIndex) < player.maxControlTokens) {
+			for (const sp of getLegalCultureTargets(state, playerIndex, slotValue, maxRange)) {
+				highlights.set(sp.key, { kind: "preview" });
+				placeCount += 1;
+			}
+		}
+		let replaceCount = 0;
+		if (card.tier >= 4) {
+			for (const sp of getLegalCultureReplaceTargets(state, playerIndex, slotValue)) {
+				if (!highlights.has(sp.key)) {
+					highlights.set(sp.key, { kind: "previewAttack" });
+					replaceCount += 1;
+				}
+			}
+		}
+		const badgeText =
+			placeCount > 0
+				? `${placeCount} ${placeCount === 1 ? "hex" : "hexes"}`
+				: replaceCount > 0
+					? `${replaceCount} rival ${replaceCount === 1 ? "token" : "tokens"}`
+					: "No open hexes";
+		const detailText =
+			placeCount > 0
+				? `Place up to ${maxPlacements} Control Tokens across ${placeCount} reachable hex${placeCount === 1 ? "" : "es"} (diff ≤ ${slotValue}).`
+				: `No open hexes at diff ≤ ${slotValue}; play to cycle card or move a token.`;
+		return { focusType, highlights, badgeText, detailText };
+	}
+
+	if (focusType === "economy") {
+		const canWater =
+			card.tier >= 3 || player.leader === "gitarja" || card.id === "unique_gitarja" || card.id === "unique_victoria";
+		const maxSteps = slotValue + (card.tier >= 3 ? 2 : 1) + getMovementBonus(state, playerIndex, "caravan", card.id);
+		const caravans = getPlayerUnits(state, playerIndex, "caravan");
+		const starts: HexCoord[] = caravans.map((u) => u.pos);
+		if (caravans.length < player.maxCaravans) {
+			for (const city of getLegalDeployCities(state, playerIndex)) {
+				starts.push(city.coord);
+			}
+		}
+		let tradeCount = 0;
+		let exploreCount = 0;
+		for (const start of starts) {
+			const paths = getLegalCaravanPaths(state, playerIndex, start, maxSteps, slotValue, canWater);
+			for (const [k] of paths) {
+				const sp = state.map[k];
+				if (!sp) {
+					continue;
+				}
+				const isTrade =
+					(sp.city && sp.city.owner !== playerIndex) || (sp.cityState && sp.cityState.conqueredBy !== playerIndex);
+				const isExplore = state.unexploredTileStack.length > 0 && isMapEdge(state.map, sp.coord);
+				const existing = highlights.get(k);
+				if (isTrade) {
+					if (existing?.kind !== "previewTrade") {
+						tradeCount += 1;
+					}
+					highlights.set(k, { kind: "previewTrade" });
+				} else if (isExplore) {
+					if (!existing) {
+						exploreCount += 1;
+						highlights.set(k, { kind: "previewExplore" });
+					}
+				} else if (!existing) {
+					highlights.set(k, { kind: "preview" });
+				}
+			}
+		}
+		const total = highlights.size;
+		const badgeText =
+			tradeCount > 0
+				? `${tradeCount} trade ${tradeCount === 1 ? "target" : "targets"}`
+				: exploreCount > 0
+					? `${exploreCount} explore ${exploreCount === 1 ? "edge" : "edges"}`
+					: total > 0
+						? `${total} ${total === 1 ? "hex" : "hexes"}`
+						: "No routes";
+		const parts: string[] = [];
+		if (tradeCount > 0) {
+			parts.push(`${tradeCount} trade target${tradeCount === 1 ? "" : "s"}`);
+		}
+		if (exploreCount > 0) {
+			parts.push(`${exploreCount} explore edge${exploreCount === 1 ? "" : "s"}`);
+		}
+		const detailText =
+			parts.length > 0
+				? `Caravan reaches ${parts.join(" & ")} (${total} hexes, range ${maxSteps}).`
+				: total > 0
+					? `Caravan can move across ${total} hexes (range ${maxSteps}).`
+					: "No reachable Caravan routes right now.";
+		return { focusType, highlights, badgeText, detailText };
+	}
+
+	if (focusType === "growth") {
+		const maxCityDist = card.tier >= 3 ? 2 : 1;
+		const maxReinfDiff = card.tier >= 4 ? slotValue + 1 : slotValue;
+		let districtCount = 0;
+		if (player.availableDistricts.length > 0) {
+			for (const sp of getLegalDistrictTargets(state, playerIndex, slotValue, maxCityDist)) {
+				highlights.set(sp.key, { kind: "preview" });
+				districtCount += 1;
+			}
+		}
+		let reinforceCount = 0;
+		for (const sp of getLegalReinforceTargets(state, playerIndex, maxReinfDiff)) {
+			if (!highlights.has(sp.key)) {
+				highlights.set(sp.key, { kind: "preview" });
+			}
+			reinforceCount += 1;
+		}
+		const badgeText =
+			districtCount > 0 && reinforceCount > 0
+				? `${districtCount} sites · ${reinforceCount} reinf`
+				: districtCount > 0
+					? `${districtCount} district ${districtCount === 1 ? "site" : "sites"}`
+					: reinforceCount > 0
+						? `${reinforceCount} reinforceable`
+						: "No targets";
+		const detailText =
+			districtCount > 0 || reinforceCount > 0
+				? `${districtCount} District site${districtCount === 1 ? "" : "s"} & ${reinforceCount} reinforceable Control Token${reinforceCount === 1 ? "" : "s"}.`
+				: "No legal District sites or unreinforced tokens at this slot value.";
+		return { focusType, highlights, badgeText, detailText };
+	}
+
+	if (focusType === "industry") {
+		const cityTargets = getLegalCityTargets(state, playerIndex, slotValue, card.tier >= 2);
+		for (const sp of cityTargets) {
+			highlights.set(sp.key, { kind: "preview" });
+		}
+		const controlled = getPlayerControlledResources(state, playerIndex);
+		const affordableWonders: { category: WonderCategory; name: string }[] = [];
+		for (const cat of ALL_WONDER_CATEGORIES) {
+			const wId = state.wonderMarket[cat].wonderId;
+			if (!wId) {
+				continue;
+			}
+			const wDef = WONDER_BY_ID[wId];
+			if (!wDef) {
+				continue;
+			}
+			const matchingRes = controlled.filter((r) => wDef.resources.includes(r));
+			const prod = computeWonderProduction(
+				state,
+				playerIndex,
+				cat,
+				slotValue,
+				slot.cardId,
+				matchingRes,
+				slot.tradeTokens
+			);
+			if (prod.affordable) {
+				affordableWonders.push({ category: cat, name: wDef.name });
+			}
+		}
+		const cityCount = cityTargets.length;
+		const wonderCount = affordableWonders.length;
+		const badgeText =
+			cityCount > 0 && wonderCount > 0
+				? `${cityCount} city · ${wonderCount} wonder`
+				: cityCount > 0
+					? `${cityCount} city ${cityCount === 1 ? "site" : "sites"}`
+					: wonderCount > 0
+						? `${wonderCount} ${wonderCount === 1 ? "wonder" : "wonders"} ready`
+						: "No sites yet";
+		const detailText =
+			wonderCount > 0 && cityCount > 0
+				? `Found a City on ${cityCount} site${cityCount === 1 ? "" : "s"} or build ${affordableWonders.map((w) => w.name).join(", ")}.`
+				: wonderCount > 0
+					? `Enough Production to build ${affordableWonders.map((w) => w.name).join(", ")}!`
+					: cityCount > 0
+						? `Found a new City on ${cityCount} legal site${cityCount === 1 ? "" : "s"} (diff ≤ ${slotValue}).`
+						: "No legal City sites or affordable Wonders at current Production.";
+		return {
+			focusType,
+			highlights,
+			badgeText,
+			detailText,
+			industry: { cityCount, affordableWonders },
+		};
+	}
+
+	if (focusType === "military") {
+		const canWater = card.tier >= 3 || player.leader === "gitarja";
+		const canMtn = card.tier >= 3;
+		const maxSteps = slotValue + (card.tier >= 3 ? 2 : 1) + getMovementBonus(state, playerIndex, "army", card.id);
+		const armies = getPlayerUnits(state, playerIndex, "army");
+		const starts: HexCoord[] = armies.map((u) => u.pos);
+		if (armies.length < player.maxArmies) {
+			for (const city of getLegalDeployCities(state, playerIndex)) {
+				starts.push(city.coord);
+			}
+		}
+		let attackCount = 0;
+		let exploreCount = 0;
+		for (const start of starts) {
+			const paths = getLegalArmyPaths(state, playerIndex, start, maxSteps, slotValue, canWater, canMtn);
+			for (const [k] of paths) {
+				const sp = state.map[k];
+				if (!sp) {
+					continue;
+				}
+				const hostile =
+					isHostileSpace(state, sp, playerIndex) || getUnitsAt(state, sp.coord).some((u) => u.owner !== playerIndex);
+				const isExplore = state.unexploredTileStack.length > 0 && isMapEdge(state.map, sp.coord);
+				const existing = highlights.get(k);
+				if (hostile) {
+					if (existing?.kind !== "previewAttack") {
+						attackCount += 1;
+					}
+					highlights.set(k, { kind: "previewAttack" });
+				} else if (isExplore) {
+					if (!existing) {
+						exploreCount += 1;
+						highlights.set(k, { kind: "previewExplore" });
+					}
+				} else if (!existing) {
+					highlights.set(k, { kind: "preview" });
+				}
+			}
+		}
+		const total = highlights.size;
+		const badgeText =
+			attackCount > 0
+				? `${attackCount} attack ${attackCount === 1 ? "target" : "targets"}`
+				: exploreCount > 0
+					? `${exploreCount} explore ${exploreCount === 1 ? "edge" : "edges"}`
+					: total > 0
+						? `${total} march ${total === 1 ? "hex" : "hexes"}`
+						: "No moves";
+		const detailText =
+			attackCount > 0
+				? `Army can attack ${attackCount} hostile target${attackCount === 1 ? "" : "s"} or march across ${total} hexes.`
+				: total > 0
+					? `Army can march across ${total} hexes${exploreCount > 0 ? ` (${exploreCount} explore edge${exploreCount === 1 ? "" : "s"})` : ""}.`
+					: "No reachable Army moves right now.";
+		return { focusType, highlights, badgeText, detailText };
+	}
+
+	// Science
+	let steps = slotValue;
+	if (card.tier >= 3) {
+		steps += 1;
+	}
+	if (card.id === "unique_qin_shi_huang" || card.id === "unique_jadwiga") {
+		steps += 1;
+	}
+	for (const dip of player.diplomacy) {
+		if (dip.kind === "cityState") {
+			const cs = CITY_STATE_BY_ID[dip.type as keyof typeof CITY_STATE_BY_ID];
+			if (cs?.bonusType === "science_dial") {
+				steps += cs.bonusValue;
+			}
+		}
+	}
+	let dial = player.techDial;
+	const unlockTiers: (2 | 3 | 4)[] = [];
+	for (let i = 0; i < steps; i += 1) {
+		if (dial >= 24) {
+			dial = 15;
+		}
+		dial += 1;
+		for (const bp of TECH_BREAKPOINTS) {
+			if (dial === bp.step) {
+				unlockTiers.push(bp.tier);
+			}
+		}
+	}
+	const tierNote = unlockTiers.length > 0 ? ` (Tier ${unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")}!)` : "";
+	const badgeText = `Tech ${player.techDial} → ${dial}${tierNote}`;
+	const detailText =
+		unlockTiers.length > 0
+			? `Advance Tech Dial +${steps} (${player.techDial} → ${dial}) — unlocks a Tier ${unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")} upgrade!`
+			: `Advance Tech Dial +${steps} (${player.techDial} → ${dial}) toward your next Focus Card upgrade.`;
+
+	return {
+		focusType,
+		highlights,
+		badgeText,
+		detailText,
+		science: {
+			fromDial: player.techDial,
+			toDial: dial,
+			steps,
+			unlockTiers,
+		},
+	};
+}
 
 export interface DraftUnitAction {
 	unitId?: string;

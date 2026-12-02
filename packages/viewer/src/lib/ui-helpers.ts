@@ -79,18 +79,18 @@ export const TERRAIN_LABELS: Record<Terrain, string> = {
 };
 
 export const RESOURCE_META: Record<ResourceType, { label: string; color: string; short: string }> = {
-	marble: { label: "Marble", color: "#e8e3d9", short: "M" },
-	mercury: { label: "Mercury", color: "#76d4eb", short: "Hg" },
-	oil: { label: "Oil", color: "#3d3b46", short: "O" },
-	diamond: { label: "Diamond", color: "#9ee8ff", short: "D" },
+	marble: { label: "Marble", color: "#e6decb", short: "M" },
+	mercury: { label: "Mercury", color: "#93aeb8", short: "Hg" },
+	oil: { label: "Oil", color: "#3f3831", short: "O" },
+	diamond: { label: "Diamond", color: "#cbd8db", short: "D" },
 };
 
 export const DISTRICT_META: Record<DistrictType, { label: string; short: string; color: string }> = {
-	campus: { label: "Campus", short: "CMP", color: "#4aa3f0" },
-	commercialHub: { label: "Commercial Hub", short: "COM", color: "#e8a43a" },
-	industrialZone: { label: "Industrial Zone", short: "IND", color: "#df773a" },
-	encampment: { label: "Encampment", short: "ENC", color: "#df5452" },
-	theaterSquare: { label: "Theater Square", short: "THT", color: "#b374f0" },
+	campus: { label: "Campus", short: "CMP", color: "#4f7da0" },
+	commercialHub: { label: "Commercial Hub", short: "COM", color: "#c9933b" },
+	industrialZone: { label: "Industrial Zone", short: "IND", color: "#be6b3d" },
+	encampment: { label: "Encampment", short: "ENC", color: "#b84a42" },
+	theaterSquare: { label: "Theater Square", short: "THT", color: "#9b5472" },
 };
 
 export const WONDER_CATEGORY_META: Record<WonderCategory, { label: string; colorVar: string }> = {
@@ -106,31 +106,31 @@ export const EVENT_ICON_META: Record<EventIcon, { label: string; short: string; 
 			label: "Barbarian Spawn",
 			short: "Spawn",
 			description: "Spawn 1 Barbarian at the next available spawn letter (A–K).",
-			color: "#e25555",
+			color: "#b84a42",
 		},
 		barbarianMove: {
 			label: "Barbarian Move",
 			short: "Barb Move",
 			description: "Roll 1d6 direction; all Barbarians advance 1 space and raid unprotected hexes.",
-			color: "#df773a",
+			color: "#be6b3d",
 		},
 		district: {
 			label: "District Activation",
 			short: "Districts",
 			description: "Players activate each of their built Districts in turn order.",
-			color: "#41b877",
+			color: "#5c8d5a",
 		},
 		government: {
 			label: "Government Adoption",
 			short: "Government",
 			description: "Each player may adopt the Government of either Slot-1 Focus Card.",
-			color: "#b374f0",
+			color: "#9b5472",
 		},
 		wonder: {
 			label: "World Wonder Event",
 			short: "Wonders",
 			description: "Discount faceup Wonders (+1), or cycle Wonders already at max discount.",
-			color: "#e0b85c",
+			color: "#c9933b",
 		},
 	};
 
@@ -240,7 +240,19 @@ export function computeAgendaProgress(state: GameState, seat: number, agendaId: 
 }
 
 export interface HexHighlight {
-	kind: "target" | "selected" | "move" | "attack" | "trade" | "explore" | "replace" | "nuke";
+	kind:
+		| "target"
+		| "selected"
+		| "move"
+		| "attack"
+		| "trade"
+		| "explore"
+		| "replace"
+		| "nuke"
+		| "preview"
+		| "previewAttack"
+		| "previewTrade"
+		| "previewExplore";
 	label?: string;
 }
 

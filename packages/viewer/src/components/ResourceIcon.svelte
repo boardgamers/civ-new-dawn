@@ -31,34 +31,34 @@
 	}
 
 	.cnd-res-marble {
-		color: #e9dfc9;
+		color: #e6dcc6;
 	}
 
 	.cnd-res-mercury {
-		color: #6cd6ee;
+		color: #9cb6c2;
 	}
 
 	.cnd-res-oil {
-		color: #e08d4f;
+		color: #c97b45;
 	}
 
 	.cnd-res-diamond {
-		color: #93e8ff;
+		color: #cedadd;
 	}
 
 	:global(.cnd-root[data-theme="light"]) .cnd-res-marble {
-		color: #7d6746;
+		color: #756144;
 	}
 
 	:global(.cnd-root[data-theme="light"]) .cnd-res-mercury {
-		color: #167b96;
+		color: #3b6375;
 	}
 
 	:global(.cnd-root[data-theme="light"]) .cnd-res-oil {
-		color: #9b4f18;
+		color: #8f4a1d;
 	}
 
 	:global(.cnd-root[data-theme="light"]) .cnd-res-diamond {
-		color: #1879a8;
+		color: #3c6578;
 	}
 </style>

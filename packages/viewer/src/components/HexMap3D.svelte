@@ -184,26 +184,26 @@
 		if (!scene || !keyLight || !fillLight || !hemiLight) {
 			return;
 		}
-		const bgHex = isDark ? 0x071120 : 0xd8cab0;
+		const bgHex = isDark ? 0x1a1510 : 0xe5d7be;
 		scene.background = new THREE.Color(bgHex);
 		scene.fog = new THREE.Fog(bgHex, 26, 66);
 
 		if (isDark) {
-			keyLight.color.setHex(0xfff1d4);
-			keyLight.intensity = 1.95;
-			fillLight.color.setHex(0x88b4f0);
-			fillLight.intensity = 0.55;
-			hemiLight.color.setHex(0xb8d4ff);
-			hemiLight.groundColor.setHex(0x1b2638);
-			hemiLight.intensity = 0.88;
+			keyLight.color.setHex(0xffe9c4);
+			keyLight.intensity = 2.0;
+			fillLight.color.setHex(0xd4a46a);
+			fillLight.intensity = 0.52;
+			hemiLight.color.setHex(0xf3dfc0);
+			hemiLight.groundColor.setHex(0x2a2016);
+			hemiLight.intensity = 0.86;
 		} else {
-			keyLight.color.setHex(0xfff8e6);
+			keyLight.color.setHex(0xfff6e0);
 			keyLight.intensity = 2.15;
-			fillLight.color.setHex(0xffe6b8);
-			fillLight.intensity = 0.45;
-			hemiLight.color.setHex(0xfffaf0);
-			hemiLight.groundColor.setHex(0x9a8868);
-			hemiLight.intensity = 0.95;
+			fillLight.color.setHex(0xefd5a6);
+			fillLight.intensity = 0.48;
+			hemiLight.color.setHex(0xfff9ec);
+			hemiLight.groundColor.setHex(0x9e8b69);
+			hemiLight.intensity = 0.96;
 		}
 
 		if (groundGroup) {
@@ -467,10 +467,10 @@
 		scene = new THREE.Scene();
 		camera = new THREE.PerspectiveCamera(42, 1.5, 0.2, 140);
 
-		hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x1b2638, 0.88);
+		hemiLight = new THREE.HemisphereLight(0xf3dfc0, 0x2a2016, 0.86);
 		scene.add(hemiLight);
 
-		keyLight = new THREE.DirectionalLight(0xfff1d4, 1.95);
+		keyLight = new THREE.DirectionalLight(0xffe9c4, 2.0);
 		keyLight.position.set(12, 20, 10);
 		keyLight.castShadow = true;
 		keyLight.shadow.mapSize.width = 1024;
@@ -481,7 +481,7 @@
 		scene.add(keyLight);
 		scene.add(keyLight.target);
 
-		fillLight = new THREE.DirectionalLight(0x88b4f0, 0.55);
+		fillLight = new THREE.DirectionalLight(0xd4a46a, 0.52);
 		fillLight.position.set(-14, 12, -10);
 		scene.add(fillLight);
 
@@ -619,8 +619,9 @@
 	bind:this={containerEl}
 	class="cnd-map-stage cnd-map-3d"
 	class:dragging={draggingMode !== "none"}
-	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey)}
+	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey) && !highlights.get(hoveredKey)?.kind.startsWith("preview")}
 	data-map-view-active="3d"
+	data-preview-highlight-count={[...highlights.values()].filter((h) => h.kind.startsWith("preview")).length}
 	role="application"
 	aria-label="Terra Incognita 3D interactive tabletop hex map"
 	onpointerdown={handlePointerDown}
@@ -732,11 +733,11 @@
 	.cnd-unexplored-pill {
 		position: absolute;
 		top: 10px;
-		right: 54px;
+		right: 56px;
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		padding: 5px 10px;
+		gap: 6px;
+		padding: 6px 12px;
 		border-radius: 999px;
 		background: var(--cnd-bg-panel);
 		border: 1px solid var(--cnd-border);
@@ -744,7 +745,7 @@
 			inset 0 0 0 1px var(--cnd-card-inset),
 			var(--cnd-shadow-sm);
 		backdrop-filter: blur(8px);
-		font-size: 11.5px;
+		font-size: 12.5px;
 		font-weight: 600;
 		color: var(--cnd-text-muted);
 		z-index: 14;

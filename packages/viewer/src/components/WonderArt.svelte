@@ -16,40 +16,40 @@
 		{ skyTop: string; skyMid: string; skyBot: string; glow: string; hill: string; ink: string; hi: string }
 	> = {
 		cultural: {
-			skyTop: "#1f1436",
-			skyMid: "#3e2261",
-			skyBot: "#6b3a78",
-			glow: "#f4c878",
-			hill: "#231336",
-			ink: "#f3e3be",
-			hi: "#ffd98a",
+			skyTop: "#281720",
+			skyMid: "#4f2a3c",
+			skyBot: "#7d455e",
+			glow: "#ecc37b",
+			hill: "#25141c",
+			ink: "#f1e2c1",
+			hi: "#f3d28e",
 		},
 		economic: {
-			skyTop: "#24190d",
-			skyMid: "#4d3214",
-			skyBot: "#825420",
-			glow: "#ffe08a",
-			hill: "#2a1b0b",
-			ink: "#f7e7c2",
-			hi: "#ffe08c",
+			skyTop: "#241a0f",
+			skyMid: "#4d3618",
+			skyBot: "#855e28",
+			glow: "#f2d282",
+			hill: "#261b0e",
+			ink: "#f3e5c4",
+			hi: "#f2d68d",
 		},
 		military: {
-			skyTop: "#291117",
-			skyMid: "#571e26",
-			skyBot: "#873230",
-			glow: "#f6b672",
-			hill: "#260f14",
-			ink: "#f5e2c1",
-			hi: "#f6c97f",
+			skyTop: "#2b1615",
+			skyMid: "#592824",
+			skyBot: "#8a4038",
+			glow: "#e9b575",
+			hill: "#261312",
+			ink: "#f2e1c1",
+			hi: "#ecc380",
 		},
 		scientific: {
-			skyTop: "#0e1d38",
-			skyMid: "#193968",
-			skyBot: "#2a5d8f",
-			glow: "#c8ecff",
-			hill: "#0c192f",
-			ink: "#f1e8cf",
-			hi: "#bfe8ff",
+			skyTop: "#1a252e",
+			skyMid: "#2c4558",
+			skyBot: "#476a82",
+			glow: "#e6d8b4",
+			hill: "#162028",
+			ink: "#efe6ce",
+			hi: "#dfd3b2",
 		},
 	};
 
@@ -124,7 +124,7 @@
 					<path d="M 83 51 L 83 44 A 2.5 2.5 0 0 1 88 44 L 88 51 Z" />
 				</g>
 				<!-- Lush terrace foliage & cascading water -->
-				<g fill="#73d495" stroke="none" opacity="0.82">
+				<g fill="#7fa374" stroke="none" opacity="0.85">
 					<circle cx="28" cy="40" r="3.5" />
 					<circle cx="34" cy="39" r="3" />
 					<circle cx="88" cy="40" r="3.5" />
@@ -134,7 +134,7 @@
 					<circle cx="60" cy="16" r="4" />
 					<circle cx="68" cy="18" r="3.5" />
 				</g>
-				<rect x="57" y="29" width="6" height="33" fill="#9de8ff" opacity="0.55" stroke="none" />
+				<rect x="57" y="29" width="6" height="33" fill="#9ab8bd" opacity="0.55" stroke="none" />
 			{:else if wonderId === "colosseum"}
 				<!-- Iconic sloped amphitheater silhouette (tall left, broken right rim) -->
 				<path d="M 16 61 L 16 25 Q 48 19 78 24 L 82 34 L 96 36 L 104 42 L 104 61 Z" />
@@ -648,9 +648,9 @@
 				<path
 					d="M 10 20 Q 42 8 68 18 T 112 12"
 					fill="none"
-					stroke="#6ff7c6"
+					stroke="#8ab49d"
 					stroke-width="2.5"
-					opacity="0.45"
+					opacity="0.48"
 				/>
 				<!-- Snowdrift horizon -->
 				<path d="M 0 56 Q 35 50 72 56 T 120 53 L 120 72 L 0 72 Z" fill={pal.ink} opacity="0.32" stroke="none" />

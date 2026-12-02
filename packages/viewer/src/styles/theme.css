@@ -1,65 +1,69 @@
-/* Civilization: A New Dawn — Terra Incognita Theme System */
+/* Civilization: A New Dawn — Terra Incognita Historical Atlas Theme System */
 /* :root:root specificity safeguard prevents white flash inside BGS iframe */
 :root:root {
-	--cnd-bg-canvas: #08111e;
-	--cnd-bg-ocean-inner: #0f1f36;
-	--cnd-bg-ocean-outer: #060d18;
-	--cnd-bg-panel: rgba(13, 23, 39, 0.94);
-	--cnd-bg-panel-solid: #0f1b2e;
-	--cnd-bg-elevated: rgba(20, 34, 56, 0.96);
-	--cnd-bg-card: linear-gradient(165deg, #172742 0%, #0e192b 100%);
-	--cnd-bg-card-hover: linear-gradient(165deg, #1f3355 0%, #122138 100%);
-	--cnd-bg-subtle: rgba(255, 255, 255, 0.05);
-	--cnd-bg-subtle-hover: rgba(255, 255, 255, 0.1);
-	--cnd-bg-backdrop: rgba(4, 9, 16, 0.72);
+	/* Dark Theme: Candlelit Study — Aged Walnut, Espresso Leather, Patinated Brass & Antique Parchment */
+	--cnd-bg-canvas: #1a1612;
+	--cnd-bg-ocean-inner: #231d17;
+	--cnd-bg-ocean-outer: #14100c;
+	--cnd-bg-panel: rgba(31, 25, 19, 0.95);
+	--cnd-bg-panel-solid: #231d17;
+	--cnd-bg-elevated: rgba(42, 34, 26, 0.97);
+	--cnd-bg-card: linear-gradient(168deg, #2e251d 0%, #201a14 100%);
+	--cnd-bg-card-hover: linear-gradient(168deg, #3a2f24 0%, #271f17 100%);
+	--cnd-bg-subtle: rgba(233, 223, 200, 0.065);
+	--cnd-bg-subtle-hover: rgba(233, 223, 200, 0.125);
+	--cnd-bg-backdrop: rgba(15, 11, 8, 0.74);
 
-	--cnd-border: rgba(216, 178, 98, 0.28);
-	--cnd-border-strong: rgba(232, 194, 112, 0.62);
-	--cnd-border-subtle: rgba(255, 255, 255, 0.1);
-	--cnd-card-inset: rgba(255, 236, 192, 0.08);
-	--cnd-card-surface: linear-gradient(170deg, #16263f 0%, #0d1829 100%);
-	--cnd-card-stack-bg: #0c1626;
-	--cnd-card-stack-border: rgba(216, 178, 98, 0.34);
-	--cnd-card-corner: rgba(232, 194, 112, 0.45);
-	--cnd-card-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
-	--cnd-card-shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.44);
+	--cnd-border: rgba(200, 155, 75, 0.34);
+	--cnd-border-strong: rgba(218, 175, 96, 0.68);
+	--cnd-border-subtle: rgba(233, 223, 200, 0.12);
+	--cnd-card-inset: rgba(233, 223, 200, 0.08);
+	--cnd-card-surface: linear-gradient(172deg, #2d241c 0%, #201a14 100%);
+	--cnd-card-stack-bg: #1c1712;
+	--cnd-card-stack-border: rgba(200, 155, 75, 0.38);
+	--cnd-card-corner: rgba(212, 168, 88, 0.58);
+	--cnd-card-shadow: 0 3px 10px rgba(8, 5, 2, 0.42);
+	--cnd-card-shadow-hover: 0 9px 22px rgba(8, 5, 2, 0.56);
 
-	--cnd-text: #f0e8d4;
-	--cnd-text-muted: #b3bed1;
-	--cnd-text-dim: #7f90aa;
-	--cnd-text-inverse: #0a1220;
+	--cnd-text: #e9dfc8;
+	--cnd-text-muted: #c2b08e;
+	--cnd-text-dim: #9c8867;
+	--cnd-text-inverse: #1c150f;
 
-	--cnd-gold: #e0b85c;
-	--cnd-gold-bright: #f5d68a;
-	--cnd-gold-soft: rgba(224, 184, 92, 0.18);
-	--cnd-gold-glow: rgba(245, 214, 138, 0.42);
+	--cnd-gold: #c89b4b;
+	--cnd-gold-bright: #e3be76;
+	--cnd-gold-soft: rgba(200, 155, 75, 0.19);
+	--cnd-gold-glow: rgba(216, 173, 92, 0.36);
 
-	--cnd-focus-culture: #b374f0;
-	--cnd-focus-economy: #e8a43a;
-	--cnd-focus-growth: #41b877;
-	--cnd-focus-industry: #df773a;
-	--cnd-focus-military: #df5452;
-	--cnd-focus-science: #4aa3f0;
+	/* Earth-Pigment Discipline Palette (Dark) */
+	--cnd-focus-culture: #9b5472;
+	--cnd-focus-economy: #c9933b;
+	--cnd-focus-growth: #5c8d5a;
+	--cnd-focus-industry: #be6b3d;
+	--cnd-focus-military: #b84a42;
+	--cnd-focus-science: #4f7da0;
 
-	--cnd-danger: #e25555;
-	--cnd-success: #45be7b;
-	--cnd-info: #4ea4f0;
+	/* Earth-Bound Semantic Accents */
+	--cnd-danger: #c6534a;
+	--cnd-success: #6c9d66;
+	--cnd-info: #628fb0;
 
-	--cnd-hex-stroke: rgba(235, 210, 152, 0.24);
-	--cnd-hex-tile-stroke: rgba(235, 210, 152, 0.45);
-	--cnd-terrain-grassland: #3f6e45;
-	--cnd-terrain-hills: #7b6f41;
-	--cnd-terrain-forest: #244b38;
-	--cnd-terrain-desert: #b08d51;
-	--cnd-terrain-mountain: #535f71;
-	--cnd-terrain-water: #19456b;
-	--cnd-terrain-naturalWonder: #226b73;
+	/* Historical Atlas Map Terrain Tones (Dark) */
+	--cnd-hex-stroke: rgba(218, 188, 132, 0.28);
+	--cnd-hex-tile-stroke: rgba(218, 182, 114, 0.58);
+	--cnd-terrain-grassland: #547545;
+	--cnd-terrain-hills: #927b48;
+	--cnd-terrain-forest: #32543a;
+	--cnd-terrain-desert: #b89459;
+	--cnd-terrain-mountain: #6c655c;
+	--cnd-terrain-water: #234f5e;
+	--cnd-terrain-naturalWonder: #366f6b;
 
-	--cnd-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
-	--cnd-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.48);
-	--cnd-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.65);
+	--cnd-shadow-sm: 0 2px 8px rgba(8, 5, 2, 0.42);
+	--cnd-shadow-md: 0 8px 24px rgba(8, 5, 2, 0.54);
+	--cnd-shadow-lg: 0 16px 44px rgba(8, 5, 2, 0.68);
 
-	--cnd-font-display: "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+	--cnd-font-display: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
 	--cnd-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
 	background-color: var(--cnd-bg-canvas);
@@ -68,63 +72,67 @@
 }
 
 .cnd-root[data-theme="light"] {
-	--cnd-bg-canvas: #dfd3b8;
-	--cnd-bg-ocean-inner: #d7c7a5;
-	--cnd-bg-ocean-outer: #c7b48d;
-	--cnd-bg-panel: rgba(248, 242, 227, 0.96);
-	--cnd-bg-panel-solid: #f5eedb;
-	--cnd-bg-elevated: rgba(255, 251, 241, 0.98);
-	--cnd-bg-card: linear-gradient(165deg, #fbf7ec 0%, #ede3cc 100%);
-	--cnd-bg-card-hover: linear-gradient(165deg, #fffdf6 0%, #f4ebd6 100%);
-	--cnd-bg-subtle: rgba(66, 46, 18, 0.06);
-	--cnd-bg-subtle-hover: rgba(66, 46, 18, 0.12);
-	--cnd-bg-backdrop: rgba(34, 24, 10, 0.48);
+	/* Light Theme: Sunlit Cartographic Vellum — Warm Parchment, Sepia Ink & Engraved Bronze */
+	--cnd-bg-canvas: #f3ead8;
+	--cnd-bg-ocean-inner: #efe4ce;
+	--cnd-bg-ocean-outer: #dfd0b4;
+	--cnd-bg-panel: rgba(246, 238, 222, 0.96);
+	--cnd-bg-panel-solid: #f3ead8;
+	--cnd-bg-elevated: rgba(251, 246, 234, 0.98);
+	--cnd-bg-card: linear-gradient(168deg, #f8f1e1 0%, #ebe0c9 100%);
+	--cnd-bg-card-hover: linear-gradient(168deg, #fcf7ec 0%, #f1e6cf 100%);
+	--cnd-bg-subtle: rgba(58, 42, 22, 0.065);
+	--cnd-bg-subtle-hover: rgba(58, 42, 22, 0.125);
+	--cnd-bg-backdrop: rgba(34, 24, 14, 0.48);
 
-	--cnd-border: rgba(138, 100, 38, 0.34);
-	--cnd-border-strong: rgba(154, 104, 26, 0.72);
-	--cnd-border-subtle: rgba(66, 46, 18, 0.14);
-	--cnd-card-inset: rgba(255, 252, 242, 0.76);
-	--cnd-card-surface: linear-gradient(170deg, #fbf7ec 0%, #eee3cb 100%);
-	--cnd-card-stack-bg: #e4d6b8;
-	--cnd-card-stack-border: rgba(138, 100, 38, 0.42);
-	--cnd-card-corner: rgba(154, 104, 26, 0.45);
-	--cnd-card-shadow: 0 2px 8px rgba(58, 41, 14, 0.11);
-	--cnd-card-shadow-hover: 0 7px 18px rgba(58, 41, 14, 0.19);
+	--cnd-border: rgba(154, 110, 40, 0.36);
+	--cnd-border-strong: rgba(138, 94, 28, 0.72);
+	--cnd-border-subtle: rgba(58, 42, 22, 0.15);
+	--cnd-card-inset: rgba(255, 250, 238, 0.76);
+	--cnd-card-surface: linear-gradient(172deg, #f8f1e2 0%, #ebe0c9 100%);
+	--cnd-card-stack-bg: #dfd1b5;
+	--cnd-card-stack-border: rgba(154, 110, 40, 0.45);
+	--cnd-card-corner: rgba(154, 110, 40, 0.58);
+	--cnd-card-shadow: 0 2px 8px rgba(48, 33, 15, 0.12);
+	--cnd-card-shadow-hover: 0 7px 18px rgba(48, 33, 15, 0.2);
 
-	--cnd-text: #221b12;
-	--cnd-text-muted: #564937;
-	--cnd-text-dim: #7b6c55;
-	--cnd-text-inverse: #fdf8eb;
+	--cnd-text: #2a2118;
+	--cnd-text-muted: #584836;
+	--cnd-text-dim: #78654e;
+	--cnd-text-inverse: #faf4e6;
 
-	--cnd-gold: #9d6f1a;
-	--cnd-gold-bright: #b87e14;
-	--cnd-gold-soft: rgba(157, 111, 26, 0.15);
-	--cnd-gold-glow: rgba(184, 126, 20, 0.35);
+	--cnd-gold: #9a6e28;
+	--cnd-gold-bright: #825918;
+	--cnd-gold-soft: rgba(154, 110, 40, 0.14);
+	--cnd-gold-glow: rgba(154, 110, 40, 0.28);
 
-	--cnd-focus-culture: #7f3ec4;
-	--cnd-focus-economy: #b6720c;
-	--cnd-focus-growth: #23834e;
-	--cnd-focus-industry: #ba5017;
-	--cnd-focus-military: #be2f31;
-	--cnd-focus-science: #1d6fc2;
+	/* Earth-Pigment Discipline Palette (Light) */
+	--cnd-focus-culture: #7d3856;
+	--cnd-focus-economy: #9e6b17;
+	--cnd-focus-growth: #3c6e3b;
+	--cnd-focus-industry: #9a4b22;
+	--cnd-focus-military: #94322b;
+	--cnd-focus-science: #2f5d80;
 
-	--cnd-danger: #c12f31;
-	--cnd-success: #22844f;
-	--cnd-info: #1d6fc2;
+	/* Earth-Bound Semantic Accents */
+	--cnd-danger: #9a332b;
+	--cnd-success: #366a35;
+	--cnd-info: #2f5d80;
 
-	--cnd-hex-stroke: rgba(74, 53, 24, 0.34);
-	--cnd-hex-tile-stroke: rgba(74, 53, 24, 0.62);
-	--cnd-terrain-grassland: #6ea166;
-	--cnd-terrain-hills: #a9995d;
-	--cnd-terrain-forest: #3f7653;
-	--cnd-terrain-desert: #d4b475;
-	--cnd-terrain-mountain: #7f8896;
-	--cnd-terrain-water: #4885b2;
-	--cnd-terrain-naturalWonder: #36939a;
+	/* Historical Atlas Map Terrain Tones (Light) */
+	--cnd-hex-stroke: rgba(74, 53, 24, 0.32);
+	--cnd-hex-tile-stroke: rgba(88, 62, 26, 0.62);
+	--cnd-terrain-grassland: #7c9b63;
+	--cnd-terrain-hills: #b59d61;
+	--cnd-terrain-forest: #4c7451;
+	--cnd-terrain-desert: #d5b67c;
+	--cnd-terrain-mountain: #8c8478;
+	--cnd-terrain-water: #487785;
+	--cnd-terrain-naturalWonder: #4f8a82;
 
-	--cnd-shadow-sm: 0 2px 8px rgba(58, 41, 14, 0.12);
-	--cnd-shadow-md: 0 8px 24px rgba(58, 41, 14, 0.18);
-	--cnd-shadow-lg: 0 16px 40px rgba(58, 41, 14, 0.25);
+	--cnd-shadow-sm: 0 2px 8px rgba(48, 33, 15, 0.12);
+	--cnd-shadow-md: 0 8px 22px rgba(48, 33, 15, 0.18);
+	--cnd-shadow-lg: 0 16px 38px rgba(48, 33, 15, 0.26);
 
 	color-scheme: light;
 }
@@ -137,6 +145,7 @@ body {
 	height: 100%;
 	overflow: hidden;
 	font-family: var(--cnd-font-sans);
+	font-size: 14px;
 	background-color: var(--cnd-bg-canvas);
 	color: var(--cnd-text);
 	-webkit-font-smoothing: antialiased;
@@ -160,6 +169,7 @@ body {
 	background: radial-gradient(circle at 50% 42%, var(--cnd-bg-ocean-inner) 0%, var(--cnd-bg-ocean-outer) 100%);
 	color: var(--cnd-text);
 	font-family: var(--cnd-font-sans);
+	font-size: 14px;
 	user-select: none;
 }
 
@@ -179,17 +189,61 @@ body {
 	opacity: 0.45;
 }
 
+/* Shared Historical Atlas Card & Panel Motif — engraved brass double-rule + corner filigree ticks */
+.cnd-atlas-frame {
+	position: relative;
+	background-image:
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+		linear-gradient(135deg, rgba(255, 245, 220, 0.035) 0%, transparent 45%, rgba(0, 0, 0, 0.04) 100%),
+		var(--cnd-card-surface);
+	background-position:
+		5px 5px,
+		5px 5px,
+		calc(100% - 5px) 5px,
+		calc(100% - 5px) 5px,
+		5px calc(100% - 5px),
+		5px calc(100% - 5px),
+		calc(100% - 5px) calc(100% - 5px),
+		calc(100% - 5px) calc(100% - 5px),
+		0 0,
+		0 0;
+	background-size:
+		8px 1px,
+		1px 8px,
+		8px 1px,
+		1px 8px,
+		8px 1px,
+		1px 8px,
+		8px 1px,
+		1px 8px,
+		100% 100%,
+		100% 100%;
+	background-repeat: no-repeat;
+	box-shadow:
+		inset 0 0 0 1px var(--cnd-card-inset),
+		inset 0 0 0 3px transparent,
+		inset 0 0 0 4px color-mix(in srgb, var(--cnd-card-corner) 26%, transparent),
+		var(--cnd-card-shadow);
+}
+
 .cnd-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding: 6px 12px;
+	padding: 7px 13px;
 	border-radius: 7px;
 	border: 1px solid var(--cnd-border);
 	background: var(--cnd-bg-subtle);
 	color: var(--cnd-text);
-	font-size: 12.5px;
+	font-size: 13.5px;
 	font-weight: 600;
 	line-height: 1.2;
 	transition:
@@ -217,21 +271,25 @@ body {
 	box-shadow: 0 2px 10px var(--cnd-gold-glow);
 }
 
+.cnd-root[data-theme="light"] .cnd-btn-primary {
+	background: linear-gradient(180deg, #b07f2e 0%, #8e621c 100%);
+	border-color: #7d5414;
+	color: #fbf5e7;
+}
+
 .cnd-root .cnd-btn-primary:hover:not(:disabled) {
 	filter: brightness(1.06);
-	background: linear-gradient(180deg, var(--cnd-gold-bright) 0%, var(--cnd-gold) 100%);
 	border-color: var(--cnd-gold-bright);
-	color: var(--cnd-text-inverse);
 }
 
 .cnd-root .cnd-btn-danger {
-	background: rgba(226, 85, 85, 0.18);
-	border-color: rgba(226, 85, 85, 0.55);
+	background: color-mix(in srgb, var(--cnd-danger) 18%, transparent);
+	border-color: color-mix(in srgb, var(--cnd-danger) 55%, transparent);
 	color: var(--cnd-danger);
 }
 
 .cnd-btn-danger:hover:not(:disabled) {
-	background: rgba(226, 85, 85, 0.28);
+	background: color-mix(in srgb, var(--cnd-danger) 28%, transparent);
 	border-color: var(--cnd-danger);
 }
 
@@ -241,31 +299,32 @@ body {
 }
 
 .cnd-btn-sm {
-	padding: 4px 8px;
-	font-size: 11.5px;
+	padding: 5px 10px;
+	font-size: 13px;
 	border-radius: 6px;
 }
 
 .cnd-btn-icon {
 	padding: 6px;
-	width: 30px;
-	height: 30px;
+	width: 32px;
+	height: 32px;
 }
 
 .cnd-pill {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
-	padding: 4px 9px;
+	gap: 6px;
+	padding: 5px 11px;
 	border-radius: 999px;
 	border: 1px solid var(--cnd-border);
 	background: var(--cnd-bg-subtle);
-	font-size: 12px;
+	font-size: 13px;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 	transition:
 		background 140ms ease,
-		border-color 140ms ease;
+		border-color 140ms ease,
+		box-shadow 140ms ease;
 	white-space: nowrap;
 }
 
@@ -282,7 +341,7 @@ body {
 
 .cnd-serif {
 	font-family: var(--cnd-font-display);
-	letter-spacing: 0.02em;
+	letter-spacing: 0.015em;
 }
 
 .cnd-num {
@@ -311,15 +370,31 @@ body {
 @keyframes cnd-pulse-ring {
 	0%,
 	100% {
-		stroke-opacity: 0.95;
-		filter: drop-shadow(0 0 4px rgba(245, 214, 138, 0.75));
+		stroke-opacity: 0.94;
+		filter: drop-shadow(0 0 3px rgba(218, 174, 96, 0.55));
 	}
 	50% {
-		stroke-opacity: 0.45;
-		filter: drop-shadow(0 0 10px rgba(245, 214, 138, 0.95));
+		stroke-opacity: 0.52;
+		filter: drop-shadow(0 0 7px rgba(218, 174, 96, 0.8));
 	}
 }
 
 .cnd-hex-pulse {
-	animation: cnd-pulse-ring 1.6s ease-in-out infinite;
+	animation: cnd-pulse-ring 1.8s ease-in-out infinite;
+}
+
+@keyframes cnd-preview-shimmer {
+	0%,
+	100% {
+		stroke-opacity: 0.88;
+		fill-opacity: 0.22;
+	}
+	50% {
+		stroke-opacity: 0.45;
+		fill-opacity: 0.1;
+	}
+}
+
+.cnd-hex-preview {
+	animation: cnd-preview-shimmer 1.6s ease-in-out infinite;
 }

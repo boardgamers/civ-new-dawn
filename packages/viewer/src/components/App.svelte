@@ -16,9 +16,10 @@
 		type Move,
 		type TileSide,
 	} from "civ-new-dawn-engine";
-	import { AlertTriangle, Compass, X } from "lucide-svelte";
-	import { ActionDraft } from "../lib/action-draft.svelte.js";
+	import { AlertTriangle, Compass, Sparkles, X } from "lucide-svelte";
+	import { ActionDraft, previewFocusCardHover } from "../lib/action-draft.svelte.js";
 	import {
+		FOCUS_META,
 		getPlayerCapitalCoord,
 		type FocusCoordRequest,
 		type HexHighlight,
@@ -46,6 +47,7 @@
 	let hoveredHexKey = $state<HexKey | null>(null);
 	let hoveredPlayerId = $state<number | null>(null);
 	let selectedPlayerId = $state<number | null>(null);
+	let hoveredFocus = $state<FocusType | null>(null);
 	let focusCoord = $state<FocusCoordRequest | null>(null);
 	let focusSeq = 0;
 	let exploreIndex = $state<number>(0);
@@ -76,7 +78,7 @@
 		return viewerSeat !== undefined && expectedSeat === viewerSeat;
 	});
 
-	// Reset draft & explore preview whenever turn / log / pending changes
+	// Reset draft, hover preview & explore preview whenever turn / log / pending changes
 	let lastTurnSig = "";
 	$effect(() => {
 		if (!gameState) {
@@ -86,18 +88,31 @@
 		if (sig !== lastTurnSig) {
 			lastTurnSig = sig;
 			draft.reset();
+			hoveredFocus = null;
 			exploreIndex = 0;
 			exploreSide = "A";
 		}
 	});
 
-	// Compute live map highlights (main turn draft OR district activation prompt)
+	// Live Hover Impact Preview when it's your turn and no Focus Card is locked in yet
+	const activeHoveredFocus = $derived(canPlayFocusCard && draft.selectedFocus === null ? hoveredFocus : null);
+	const focusHoverPreview = $derived.by(() => {
+		if (!gameState || !viewedPlayer || !activeHoveredFocus) {
+			return null;
+		}
+		return previewFocusCardHover(gameState, viewedPlayer.seat, activeHoveredFocus);
+	});
+
+	// Compute live map highlights (main turn draft OR live Focus Card hover preview OR district activation prompt)
 	const highlights = $derived.by((): Map<HexKey, HexHighlight> => {
 		if (!gameState || !viewedPlayer) {
 			return new Map();
 		}
 		if (canPlayFocusCard && draft.selectedFocus) {
 			return draft.computeHighlights(gameState, viewedPlayer.seat);
+		}
+		if (focusHoverPreview && focusHoverPreview.highlights.size > 0) {
+			return focusHoverPreview.highlights;
 		}
 		if (
 			gameState.pending?.kind === "districtActivation" &&
@@ -213,6 +228,7 @@
 		if (!gameState || !viewedPlayer || !canPlayFocusCard) {
 			return;
 		}
+		hoveredFocus = null;
 		draft.selectFocus(gameState, viewedPlayer.seat, focus);
 	}
 
@@ -321,6 +337,8 @@
 			darkTheme={store.darkTheme}
 			mapView={store.mapView}
 			replayActive={store.replayActive}
+			sciencePreview={focusHoverPreview?.science ?? null}
+			industryPreview={focusHoverPreview?.industry ?? null}
 			onToggleDrawer={toggleDrawer}
 			onToggleTheme={() => store.toggleTheme()}
 			onSetMapView={(mode) => store.setMapView(mode)}
@@ -376,6 +394,31 @@
 				<HexInspector state={gameState} space={activeInspectSpace} preferences={store.preferences} />
 			{/if}
 
+			<!-- Floating Turn Prompt / Live Hover Cue (anchored above Focus Row — zero map shift!) -->
+			{#if canPlayFocusCard && !draft.selectedFocus}
+				<div
+					class="cnd-turn-cue cnd-atlas-frame"
+					class:previewing={focusHoverPreview !== null}
+					data-turn-cue
+					style={focusHoverPreview ? `--cue-accent: ${FOCUS_META[focusHoverPreview.focusType].colorVar};` : ""}
+					role="status"
+					aria-live="polite"
+				>
+					<Sparkles size={15} class="cnd-cue-ico" />
+					{#if focusHoverPreview}
+						<span class="cnd-cue-text">
+							<strong class="cnd-serif">{FOCUS_META[focusHoverPreview.focusType].label}:</strong>
+							{focusHoverPreview.detailText}
+						</span>
+					{:else}
+						<span class="cnd-cue-text">
+							<strong class="cnd-serif">Choose a Focus Card to take your turn</strong>
+							<span class="cnd-cue-sub">· Hover any card below to preview its impact</span>
+						</span>
+					{/if}
+				</div>
+			{/if}
+
 			<!-- Floating Contextual Action Tray (anchored above Focus Row — zero map shift!) -->
 			{#if canPlayFocusCard && draft.selectedFocus}
 				<ActionTray
@@ -413,10 +456,10 @@
 		<!-- Error Toast -->
 		{#if store.lastError}
 			<div class="cnd-toast" role="alert">
-				<AlertTriangle size={15} />
+				<AlertTriangle size={16} />
 				<span>{store.lastError}</span>
 				<button type="button" class="cnd-btn cnd-btn-sm cnd-btn-icon" aria-label="Dismiss" onclick={() => store.clearError()}>
-					<X size={13} />
+					<X size={14} />
 				</button>
 			</div>
 		{/if}
@@ -427,11 +470,14 @@
 			player={viewedPlayer}
 			canAct={canPlayFocusCard}
 			selectedFocus={draft.selectedFocus}
+			hoveredFocus={activeHoveredFocus}
+			hoverPreview={focusHoverPreview}
 			onSelectFocus={handleSelectFocus}
+			onHoverFocus={(focus) => (hoveredFocus = focus)}
 		/>
 	{:else}
 		<div class="cnd-loading">
-			<Compass size={36} class="cnd-spin-slow" />
+			<Compass size={38} class="cnd-spin-slow" />
 			<h2 class="cnd-serif">Civilization: A New Dawn — Terra Incognita</h2>
 			<p>Charting the uncharted realm...</p>
 		</div>
@@ -448,20 +494,91 @@
 		overflow: hidden;
 	}
 
+	/* Floating onboarding & live-hover cue banner — ZERO map layout shift */
+	.cnd-turn-cue {
+		position: absolute;
+		left: 50%;
+		bottom: 12px;
+		transform: translateX(-50%);
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 16px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--cue-accent, var(--cnd-gold)) 62%, var(--cnd-border-strong));
+		background-color: var(--cnd-bg-elevated);
+		color: var(--cnd-text);
+		font-size: 13.5px;
+		line-height: 1.25;
+		max-width: calc(100% - 28px);
+		backdrop-filter: blur(10px);
+		pointer-events: none;
+		z-index: 24;
+		transition:
+			border-color 150ms ease,
+			box-shadow 150ms ease;
+	}
+
+	.cnd-turn-cue.previewing {
+		border-color: color-mix(in srgb, var(--cue-accent, var(--cnd-gold)) 82%, var(--cnd-gold-bright));
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--cue-accent, var(--cnd-gold)) 26%, var(--cnd-card-inset)),
+			0 6px 20px rgba(8, 5, 2, 0.45);
+	}
+
+	.cnd-turn-cue :global(.cnd-cue-ico) {
+		color: var(--cnd-gold-bright);
+		flex-shrink: 0;
+	}
+
+	.cnd-cue-text {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.cnd-cue-text strong {
+		color: var(--cnd-gold-bright);
+		font-size: 14px;
+	}
+
+	.cnd-cue-sub {
+		color: var(--cnd-text-muted);
+		margin-left: 3px;
+	}
+
+	@media (min-width: 820px) {
+		.cnd-main.has-drawer .cnd-turn-cue {
+			left: calc((100% - 410px) / 2);
+			max-width: calc(100% - 436px);
+		}
+	}
+
+	@media (max-width: 760px) {
+		.cnd-turn-cue {
+			bottom: 8px;
+			padding: 6px 12px;
+			font-size: 12.5px;
+		}
+		.cnd-cue-sub {
+			display: none;
+		}
+	}
+
 	.cnd-toast {
 		position: absolute;
-		top: 56px;
+		top: 60px;
 		left: 50%;
 		transform: translateX(-50%);
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-		padding: 7px 12px;
+		padding: 8px 14px;
 		border-radius: 9px;
-		background: rgba(58, 16, 18, 0.96);
+		background: rgba(54, 20, 18, 0.96);
 		border: 1px solid var(--cnd-danger);
-		color: #ffdada;
-		font-size: 12.5px;
+		color: #f6ddd8;
+		font-size: 13.5px;
 		font-weight: 600;
 		box-shadow: var(--cnd-shadow-md);
 		z-index: 75;
@@ -482,12 +599,12 @@
 
 	.cnd-loading h2 {
 		margin: 0;
-		font-size: 20px;
+		font-size: 22px;
 	}
 
 	.cnd-loading p {
 		margin: 0;
-		font-size: 13px;
+		font-size: 14.5px;
 		color: var(--cnd-text-muted);
 	}
 </style>

@@ -46,52 +46,57 @@ export const TERRAIN_HEIGHT_3D: Record<Terrain, number> = {
 };
 
 const TERRAIN_COLORS_DARK: Record<Terrain, number> = {
-	grassland: 0x4b7f4f,
-	hills: 0x8b7e48,
-	forest: 0x2f5f42,
-	desert: 0xc59f5c,
-	mountain: 0x5d6879,
-	water: 0x19547d,
-	naturalWonder: 0x267b82,
+	grassland: 0x5c7f48,
+	hills: 0x9b824c,
+	forest: 0x35593c,
+	desert: 0xc6a163,
+	mountain: 0x70685f,
+	water: 0x234f5e,
+	naturalWonder: 0x3a7670,
 };
 
 const TERRAIN_COLORS_LIGHT: Record<Terrain, number> = {
-	grassland: 0x6ba262,
-	hills: 0xa9985a,
-	forest: 0x3e7750,
-	desert: 0xd5b370,
-	mountain: 0x7b8594,
-	water: 0x2d76a6,
-	naturalWonder: 0x33939a,
+	grassland: 0x779b5c,
+	hills: 0xb79d5d,
+	forest: 0x48734d,
+	desert: 0xdab879,
+	mountain: 0x8b8378,
+	water: 0x346d7e,
+	naturalWonder: 0x4a8c83,
 };
 
 const FOCUS_HEX_COLORS: Record<FocusType, number> = {
-	culture: 0xb374f0,
-	economy: 0xe8a43a,
-	growth: 0x41b877,
-	industry: 0xdf773a,
-	military: 0xdf5452,
-	science: 0x4aa3f0,
+	culture: 0x9b5472,
+	economy: 0xc9933b,
+	growth: 0x5c8d5a,
+	industry: 0xbe6b3d,
+	military: 0xb84a42,
+	science: 0x4f7da0,
 };
 
 export function highlightHexColor3D(kind: HexHighlight["kind"]): number {
 	switch (kind) {
 		case "selected":
-			return 0x5bf29f;
+			return 0xf2cf7d;
 		case "attack":
 		case "nuke":
-			return 0xff6262;
+		case "previewAttack":
+			return 0xc9554a;
 		case "trade":
-			return 0xffd166;
+		case "previewTrade":
+			return 0xe3ac45;
 		case "explore":
-			return 0x63f0e0;
+		case "previewExplore":
+			return 0x6ea68e;
 		case "replace":
-			return 0xd49bff;
+			return 0xb46888;
 		case "move":
-			return 0x7cc8ff;
+			return 0xd9bb7a;
+		case "preview":
+			return 0xe5be6c;
 		case "target":
 		default:
-			return 0xf5d68a;
+			return 0xdfb156;
 	}
 }
 
@@ -249,15 +254,15 @@ function createCapitalBadgeSprite(
 		const px = cx - pillW / 2;
 		const py = 104;
 
-		ctx.fillStyle = "rgba(8, 16, 29, 0.88)";
-		ctx.strokeStyle = "#e0b85c";
+		ctx.fillStyle = "rgba(28, 22, 16, 0.92)";
+		ctx.strokeStyle = "#c89b4b";
 		ctx.lineWidth = 2.5;
 		ctx.beginPath();
 		ctx.roundRect(px, py, pillW, pillH, 18);
 		ctx.fill();
 		ctx.stroke();
 
-		ctx.fillStyle = "#fff6de";
+		ctx.fillStyle = "#f4ead4";
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.fillText(label, cx, py + pillH / 2 + 1);
@@ -300,7 +305,7 @@ function createCityStateLabelSprite(name: string, accentHex: number, tracker: Re
 		const px = (w - pillW) / 2;
 		const py = (h - pillH) / 2;
 
-		ctx.fillStyle = "rgba(10, 18, 32, 0.86)";
+		ctx.fillStyle = "rgba(28, 22, 16, 0.9)";
 		ctx.strokeStyle = `#${accentHex.toString(16).padStart(6, "0")}`;
 		ctx.lineWidth = 3;
 		ctx.beginPath();
@@ -308,7 +313,7 @@ function createCityStateLabelSprite(name: string, accentHex: number, tracker: Re
 		ctx.fill();
 		ctx.stroke();
 
-		ctx.fillStyle = "#f4ebd6";
+		ctx.fillStyle = "#f2e7cf";
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.fillText(label, w / 2, h / 2 + 1);
@@ -340,9 +345,9 @@ export function buildTabletopGround(darkTheme: boolean, tracker: ResourceTracker
 	groundGeo.rotateX(-Math.PI / 2);
 	const groundMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: darkTheme ? 0x091526 : 0xd5c5a3,
-			roughness: darkTheme ? 0.88 : 0.94,
-			metalness: darkTheme ? 0.08 : 0.02,
+			color: darkTheme ? 0x221b14 : 0xeadec6,
+			roughness: darkTheme ? 0.9 : 0.95,
+			metalness: darkTheme ? 0.05 : 0.02,
 		})
 	);
 	const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -350,8 +355,8 @@ export function buildTabletopGround(darkTheme: boolean, tracker: ResourceTracker
 	ground.receiveShadow = true;
 	group.add(ground);
 
-	// Subtle gilded cartographic compass rings
-	const ringColor = darkTheme ? 0xd8b262 : 0x8f6b2e;
+	// Subtle engraved brass cartographic compass rings
+	const ringColor = darkTheme ? 0xc89b4b : 0x8c6629;
 	const ringMat = tracker.mat(
 		new THREE.MeshBasicMaterial({
 			color: ringColor,
@@ -448,65 +453,65 @@ export function buildBoard3D(
 		new THREE.MeshStandardMaterial({ color: darkTheme ? 0xd9b36c : 0xe4c583, roughness: 0.88 })
 	);
 	const rockMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x677285 : 0x7e8899, roughness: 0.9, flatShading: true })
+		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x766e63 : 0x8f8578, roughness: 0.9, flatShading: true })
 	);
-	const snowMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf4f7fc, roughness: 0.65, flatShading: true }));
-	const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.48 }));
-	const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x848d9b, roughness: 0.78 }));
+	const snowMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf5f0e4, roughness: 0.68, flatShading: true }));
+	const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xefe7d6, roughness: 0.5 }));
+	const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x8e8679, roughness: 0.8 }));
 	const goldMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0xf0c457,
-			roughness: 0.3,
-			metalness: 0.68,
+			color: 0xd6aa4c,
+			roughness: 0.34,
+			metalness: 0.62,
 		})
 	);
 	const goldGlowMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0xffe488,
-			emissive: 0xd9a12b,
-			emissiveIntensity: 0.55,
-			roughness: 0.35,
-			metalness: 0.4,
+			color: 0xebc974,
+			emissive: 0xb8842a,
+			emissiveIntensity: 0.42,
+			roughness: 0.38,
+			metalness: 0.42,
 		})
 	);
 	const crystalTealMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0x5cf0e4,
-			emissive: 0x1c9aa8,
-			emissiveIntensity: 0.6,
-			roughness: 0.2,
-			metalness: 0.2,
+			color: 0x5d9d8e,
+			emissive: 0x2a665b,
+			emissiveIntensity: 0.32,
+			roughness: 0.28,
+			metalness: 0.18,
 			flatShading: true,
 		})
 	);
 	const crystalGoldMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0xffe07d,
-			emissive: 0xd99b26,
-			emissiveIntensity: 0.5,
-			roughness: 0.25,
-			metalness: 0.3,
+			color: 0xe6be68,
+			emissive: 0xb07f24,
+			emissiveIntensity: 0.34,
+			roughness: 0.3,
+			metalness: 0.28,
 			flatShading: true,
 		})
 	);
-	const waveMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0x9ce2ff, transparent: true, opacity: 0.32 }));
-	const barbBodyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3b1216, roughness: 0.7 }));
+	const waveMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xd3e3df, transparent: true, opacity: 0.28 }));
+	const barbBodyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3b1b18, roughness: 0.72 }));
 	const barbAccentMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: 0xe64545, emissive: 0x6b1414, emissiveIntensity: 0.35, roughness: 0.45 })
+		new THREE.MeshStandardMaterial({ color: 0xb84a42, emissive: 0x5c1d18, emissiveIntensity: 0.28, roughness: 0.48 })
 	);
 	const diamondMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0x9ef0ff,
-			emissive: 0x3aa8cf,
-			emissiveIntensity: 0.45,
-			roughness: 0.12,
-			metalness: 0.3,
+			color: 0xdce6e8,
+			emissive: 0x6c8c96,
+			emissiveIntensity: 0.26,
+			roughness: 0.15,
+			metalness: 0.32,
 			flatShading: true,
 		})
 	);
-	const oilMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x1d1d24, roughness: 0.18, metalness: 0.35 }));
-	const mercuryMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd9f2fa, roughness: 0.1, metalness: 0.92 }));
-	const selUnitRingMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0x5bf29f, side: THREE.DoubleSide }));
+	const oilMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.2, metalness: 0.32 }));
+	const mercuryMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd6dfe0, roughness: 0.14, metalness: 0.88 }));
+	const selUnitRingMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xefc974, side: THREE.DoubleSide }));
 
 	// Shared micro geometries
 	const trunkGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.045, 0.16, 5));
@@ -1335,29 +1340,32 @@ export function buildOverlays3D(
 	const pulsingMeshes: THREE.Mesh[] = [];
 
 	const targetRingGeo = tracker.geo(createHexRingGeometry(0.76, 0.94));
+	const previewRingGeo = tracker.geo(createHexRingGeometry(0.81, 0.94));
 	const playerAuraOuterGeo = tracker.geo(createHexRingGeometry(0.8, 0.96));
 	const playerAuraInnerGeo = tracker.geo(createHexRingGeometry(0.68, 0.74));
 	const cursorRingGeo = tracker.geo(createHexRingGeometry(0.86, 0.96));
+	const fillDiscGeo = tracker.geo(new THREE.CircleGeometry(0.82, 6));
 
-	// 1. Legal Target Highlight Rings
+	// 1. Legal Target & Live Hover Preview Highlight Rings
 	for (const [k, hl] of highlights.entries()) {
 		const sp = gameState.map[k];
 		if (!sp) {
 			continue;
 		}
 		const { x, z } = axialToWorld3D(sp.coord);
-		const y = TERRAIN_HEIGHT_3D[sp.terrain] + 0.045;
+		const isPreview = hl.kind.startsWith("preview");
+		const y = TERRAIN_HEIGHT_3D[sp.terrain] + (isPreview ? 0.04 : 0.048);
 		const col = highlightHexColor3D(hl.kind);
 
 		const ringMat = tracker.mat(
 			new THREE.MeshBasicMaterial({
 				color: col,
 				transparent: true,
-				opacity: 0.9,
+				opacity: isPreview ? 0.78 : 0.92,
 				side: THREE.DoubleSide,
 			})
 		);
-		const ring = new THREE.Mesh(targetRingGeo, ringMat);
+		const ring = new THREE.Mesh(isPreview ? previewRingGeo : targetRingGeo, ringMat);
 		ring.position.set(x, y, z);
 		group.add(ring);
 		pulsingMeshes.push(ring);
@@ -1366,11 +1374,11 @@ export function buildOverlays3D(
 			new THREE.MeshBasicMaterial({
 				color: col,
 				transparent: true,
-				opacity: 0.2,
+				opacity: isPreview ? 0.14 : 0.22,
 				side: THREE.DoubleSide,
 			})
 		);
-		const fill = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.82, 6)), fillMat);
+		const fill = new THREE.Mesh(fillDiscGeo, fillMat);
 		fill.rotation.x = -Math.PI / 2;
 		fill.rotation.z = Math.PI / 6;
 		fill.position.set(x, y - 0.01, z);
@@ -1485,7 +1493,7 @@ export function buildOverlays3D(
 		const palette = darkTheme ? TERRAIN_COLORS_DARK : TERRAIN_COLORS_LIGHT;
 		const ghostOutlineMat = tracker.mat(
 			new THREE.MeshBasicMaterial({
-				color: 0x63f0e0,
+				color: 0x7cb099,
 				transparent: true,
 				opacity: 0.9,
 				side: THREE.DoubleSide,
