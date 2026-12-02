@@ -13,7 +13,7 @@
 	let { leader, color, size = 24, variant = "medallion", active = false }: Props = $props();
 
 	const emblem = $derived(CIV_EMBLEMS[leader]);
-	const glyphSize = $derived(Math.max(11, Math.round(size * 0.66)));
+	const glyphSize = $derived(Math.max(12, Math.round(size * 0.84)));
 </script>
 
 {#if variant === "medallion"}
@@ -24,7 +24,7 @@
 		style={`--emblem-col:${color}; width:${size}px; height:${size}px;`}
 		aria-hidden="true"
 	>
-		<svg viewBox="0 0 24 24" width={glyphSize} height={glyphSize} fill="none">
+		<svg viewBox="1.5 1.5 21 21" width={glyphSize} height={glyphSize} fill="none">
 			{#each emblem.paths as p, idx (idx)}
 				{#if p.mode === "fill"}
 					<path
@@ -37,7 +37,7 @@
 					<path
 						d={p.d}
 						stroke="#fff7e2"
-						stroke-width={p.strokeWidth ?? 2}
+						stroke-width={Math.max(2.1, p.strokeWidth ?? 2.1)}
 						stroke-linecap="round"
 						stroke-linejoin="round"
 						opacity={p.opacity ?? 1}
@@ -53,7 +53,7 @@
 		style={`color:${color}; width:${size}px; height:${size}px;`}
 		aria-hidden="true"
 	>
-		<svg viewBox="0 0 24 24" width={size} height={size} fill="none">
+		<svg viewBox="1.5 1.5 21 21" width={size} height={size} fill="none">
 			{#each emblem.paths as p, idx (idx)}
 				{#if p.mode === "fill"}
 					<path
