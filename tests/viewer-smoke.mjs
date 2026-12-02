@@ -442,14 +442,17 @@ async function run() {
 		await page.click('[data-drawer-btn="players"]');
 
 		async function resolvePendingPrompts() {
-			for (let step = 0; step < 10; step += 1) {
-				await page.waitForTimeout(180);
+			for (let step = 0; step < 15; step += 1) {
+				await page.waitForTimeout(200);
 				if ((await page.locator('[data-prompt-modal="combat"]').count()) > 0) {
 					await page.locator('[data-prompt-modal="combat"] .cnd-btn-primary').first().click();
 					continue;
 				}
 				if ((await page.locator('[data-prompt-modal="exploreTile"]').count()) > 0) {
-					await page.locator('[data-prompt-modal="exploreTile"] .cnd-btn-primary').first().click();
+					const placeBtn = page.locator('[data-prompt-modal="exploreTile"] button', {
+						hasText: /Place Tile Here|Skip Exploration/,
+					});
+					await placeBtn.first().click();
 					continue;
 				}
 				if ((await page.locator('[data-prompt-modal="techUpgrade"]').count()) > 0) {
@@ -457,7 +460,12 @@ async function run() {
 					continue;
 				}
 				if ((await page.locator('[data-prompt-modal="districtActivation"]').count()) > 0) {
-					await page.locator('[data-prompt-modal="districtActivation"] .cnd-btn-primary').first().click();
+					const distPrimary = page.locator('[data-prompt-modal="districtActivation"] .cnd-btn-primary');
+					if ((await distPrimary.count()) > 0) {
+						await distPrimary.first().click();
+					} else {
+						await page.locator('[data-prompt-modal="districtActivation"] .cnd-dock-controls button').first().click();
+					}
 					continue;
 				}
 				if ((await page.locator('[data-prompt-modal="governmentAdoption"]').count()) > 0) {
