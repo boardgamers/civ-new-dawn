@@ -230,13 +230,21 @@ async function main() {
 	);
 	console.log(`Uploaded & byte-verified viewer bundle ${uploadedViewer.bundle}.`);
 
-	// 6. Save version with hosted viewer URL, scriptBytes & stylesheets
+	// 6. Save version with hosted viewer URL, scriptBytes & stylesheets (preserving hosted engine.package.url)
 	const current = await request(VERSION_PATH);
 	await request(VERSION_PATH, "PUT", {
 		...current,
 		...manifest,
 		alias: current.alias ?? null,
 		public: false,
+		engine: {
+			...manifest.engine,
+			package: {
+				...current.engine?.package,
+				...manifest.engine.package,
+				...(current.engine?.package?.url ? { url: current.engine.package.url } : {}),
+			},
+		},
 		viewer: {
 			...manifest.viewer,
 			url: uploadedViewer.url,
@@ -303,7 +311,10 @@ async function main() {
 
 	// 10. Optional link-request endpoint
 	if (opts.linkRequest) {
-		await request(`/admin/gameinfo/${GAME_SLUG}/link-request`, "POST", { requestSlug: opts.linkRequest });
+		await request(`/admin/gameinfo/${GAME_SLUG}/link-request`, "POST", {
+			requestSlug: opts.linkRequest,
+			clearUnlisted: true,
+		});
 		console.log(`Linked game request slug "${opts.linkRequest}" to ${GAME_SLUG}.`);
 	}
 
