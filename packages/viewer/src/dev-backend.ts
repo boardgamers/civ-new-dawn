@@ -14,6 +14,7 @@ export interface DevSandboxConfig {
 	players: number;
 	seed: string;
 	leaderDraft: boolean;
+	aiOpponents: boolean;
 }
 
 export class DevBackend {
@@ -21,18 +22,23 @@ export class DevBackend {
 	private history: GameState[] = [];
 	private state: GameState;
 	private darkTheme = true;
-	private followActive = true;
+	private followActive = false;
 	private manualSeat = 0;
+	private aiOpponents = true;
 	private autoPlayTimer: ReturnType<typeof setInterval> | null = null;
+	private opponentTimer: ReturnType<typeof setTimeout> | null = null;
 	private listeners = new Set<() => void>();
 	public config: DevSandboxConfig;
 
 	constructor(emitter: ViewerEmitter<GameState, Move>, initial: Partial<DevSandboxConfig> = {}) {
 		this.emitter = emitter;
+		this.aiOpponents = initial.aiOpponents ?? true;
+		this.followActive = !this.aiOpponents;
 		this.config = {
 			players: initial.players ?? 3,
 			seed: initial.seed ?? "terra-incognita-1",
 			leaderDraft: initial.leaderDraft ?? false,
+			aiOpponents: this.aiOpponents,
 		};
 		this.state = this.createInitialState(this.config);
 
@@ -50,6 +56,7 @@ export class DevBackend {
 		});
 
 		this.pushAll();
+		this.scheduleOpponentAI();
 	}
 
 	subscribe(fn: () => void): () => void {
@@ -86,6 +93,10 @@ export class DevBackend {
 		return this.followActive;
 	}
 
+	isAiOpponents(): boolean {
+		return this.aiOpponents;
+	}
+
 	getCurrentSeat(): number {
 		if (this.followActive) {
 			return getExpectedActor(this.state) ?? 0;
@@ -95,6 +106,36 @@ export class DevBackend {
 
 	isAutoPlaying(): boolean {
 		return this.autoPlayTimer !== null;
+	}
+
+	private clearOpponentTimer(): void {
+		if (this.opponentTimer !== null) {
+			clearTimeout(this.opponentTimer);
+			this.opponentTimer = null;
+		}
+	}
+
+	private scheduleOpponentAI(): void {
+		this.clearOpponentTimer();
+		if (!this.aiOpponents || this.followActive || this.autoPlayTimer !== null || this.state.ended) {
+			return;
+		}
+		const actor = getExpectedActor(this.state);
+		if (actor === undefined || actor === this.getCurrentSeat()) {
+			return;
+		}
+		this.opponentTimer = setTimeout(() => {
+			this.opponentTimer = null;
+			if (!this.aiOpponents || this.followActive || this.autoPlayTimer !== null || this.state.ended) {
+				return;
+			}
+			const nextActor = getExpectedActor(this.state);
+			if (nextActor === undefined || nextActor === this.getCurrentSeat()) {
+				return;
+			}
+			this.stepAI();
+			this.scheduleOpponentAI();
+		}, 420);
 	}
 
 	canUndo(): boolean {
@@ -141,6 +182,7 @@ export class DevBackend {
 			this.emitter.emit("move:result", { move: clonedMove, ok: true });
 			this.pushState();
 			this.notify();
+			this.scheduleOpponentAI();
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			this.emitter.emit("move:result", { move: clonedMove, ok: false, error: message });
@@ -149,7 +191,14 @@ export class DevBackend {
 
 	reset(partial?: Partial<DevSandboxConfig>): void {
 		this.stopAutoPlay();
+		this.clearOpponentTimer();
 		this.config = { ...this.config, ...partial };
+		if (partial?.aiOpponents !== undefined) {
+			this.aiOpponents = partial.aiOpponents;
+			if (this.aiOpponents && this.followActive) {
+				this.followActive = false;
+			}
+		}
 		this.history = [];
 		this.state = this.createInitialState(this.config);
 		if (this.manualSeat >= this.state.players.length) {
@@ -157,17 +206,37 @@ export class DevBackend {
 		}
 		this.pushState();
 		this.notify();
+		this.scheduleOpponentAI();
+	}
+
+	setAiOpponents(enabled: boolean): void {
+		this.aiOpponents = enabled;
+		this.config.aiOpponents = enabled;
+		if (enabled && this.followActive) {
+			this.followActive = false;
+			this.manualSeat = getExpectedActor(this.state) ?? 0;
+		}
+		if (!enabled) {
+			this.clearOpponentTimer();
+		}
+		this.pushState();
+		this.notify();
+		this.scheduleOpponentAI();
 	}
 
 	setSeat(seat: number | "follow"): void {
 		if (seat === "follow") {
 			this.followActive = true;
+			this.aiOpponents = false;
+			this.config.aiOpponents = false;
+			this.clearOpponentTimer();
 		} else {
 			this.followActive = false;
 			this.manualSeat = Math.max(0, Math.min(seat, this.state.players.length - 1));
 		}
 		this.pushState();
 		this.notify();
+		this.scheduleOpponentAI();
 	}
 
 	toggleTheme(): void {
@@ -178,13 +247,22 @@ export class DevBackend {
 
 	undo(): void {
 		this.stopAutoPlay();
-		const prev = this.history.pop();
+		this.clearOpponentTimer();
+		let prev = this.history.pop();
 		if (!prev) {
 			return;
+		}
+		// In Play vs AI mode, rewind past opponent AI moves straight back to the human seat's turn.
+		if (this.aiOpponents && !this.followActive) {
+			const mySeat = this.getCurrentSeat();
+			while (this.history.length > 0 && getExpectedActor(prev) !== mySeat) {
+				prev = this.history.pop()!;
+			}
 		}
 		this.state = prev;
 		this.pushState();
 		this.notify();
+		this.scheduleOpponentAI();
 	}
 
 	stepAI(): void {
@@ -213,7 +291,9 @@ export class DevBackend {
 	toggleAutoPlay(): void {
 		if (this.autoPlayTimer !== null) {
 			this.stopAutoPlay();
+			this.scheduleOpponentAI();
 		} else {
+			this.clearOpponentTimer();
 			this.autoPlayTimer = setInterval(() => {
 				this.stepAI();
 			}, 360);
@@ -231,6 +311,7 @@ export class DevBackend {
 
 	destroy(): void {
 		this.stopAutoPlay();
+		this.clearOpponentTimer();
 		this.listeners.clear();
 	}
 }

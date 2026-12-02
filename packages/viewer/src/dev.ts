@@ -38,6 +38,10 @@ root.innerHTML = `
 				Seat
 				<select id="dev-seat" style="background:#261f18;color:#e9dfc8;border:1px solid rgba(200,155,75,0.36);border-radius:5px;padding:2px 6px;font-size:12.5px;"></select>
 			</label>
+			<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;" title="Play as your selected Seat while all other seats are played automatically by AI">
+				<input id="dev-ai-opponents" type="checkbox" checked />
+				vs AI
+			</label>
 			<button id="dev-ai-step" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">AI Step</button>
 			<button id="dev-ai-auto" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Auto AI</button>
 			<button id="dev-undo" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Undo</button>
@@ -65,6 +69,7 @@ const seedEl = document.getElementById("dev-seed") as HTMLInputElement;
 const draftEl = document.getElementById("dev-draft") as HTMLInputElement;
 const newBtn = document.getElementById("dev-new") as HTMLButtonElement;
 const seatEl = document.getElementById("dev-seat") as HTMLSelectElement;
+const aiOpponentsEl = document.getElementById("dev-ai-opponents") as HTMLInputElement;
 const aiStepBtn = document.getElementById("dev-ai-step") as HTMLButtonElement;
 const aiAutoBtn = document.getElementById("dev-ai-auto") as HTMLButtonElement;
 const undoBtn = document.getElementById("dev-undo") as HTMLButtonElement;
@@ -78,12 +83,14 @@ let inTutorial = false;
 function syncBar(): void {
 	if (inTutorial || !backend) {
 		tutorialLaunchBtn.textContent = "Back to Sandbox";
+		aiOpponentsEl.disabled = true;
 		aiStepBtn.disabled = true;
 		aiAutoBtn.disabled = true;
 		undoBtn.disabled = true;
 		return;
 	}
 	tutorialLaunchBtn.textContent = "Learn / Tutorials";
+	aiOpponentsEl.disabled = false;
 	aiStepBtn.disabled = false;
 	aiAutoBtn.disabled = false;
 	const state = backend.getState();
@@ -96,6 +103,7 @@ function syncBar(): void {
 		seatEl.innerHTML = optionsHtml;
 	}
 	seatEl.value = currentVal;
+	aiOpponentsEl.checked = backend.isAiOpponents();
 	aiAutoBtn.textContent = backend.isAutoPlaying() ? "Pause AI" : "Auto AI";
 	aiAutoBtn.style.borderColor = backend.isAutoPlaying() ? "#e0b85c" : "rgba(255,255,255,0.2)";
 	undoBtn.disabled = !backend.canUndo();
@@ -103,6 +111,7 @@ function syncBar(): void {
 }
 
 function startSandbox(): void {
+	backend?.destroy();
 	api.destroy();
 	inTutorial = false;
 	const emitter = api.launch("#app");
@@ -110,6 +119,7 @@ function startSandbox(): void {
 		players: Number(playersEl.value) || 3,
 		seed: seedEl.value.trim() || "terra-incognita-1",
 		leaderDraft: draftEl.checked,
+		aiOpponents: aiOpponentsEl.checked,
 	});
 	backend.subscribe(syncBar);
 	syncBar();
@@ -120,6 +130,7 @@ async function startTutorial(chapterId: string): Promise<void> {
 	const chapter = idx >= 0 ? TUTORIAL_CHAPTERS[idx]! : TUTORIAL_CHAPTERS[0]!;
 	const next = idx >= 0 && idx + 1 < TUTORIAL_CHAPTERS.length ? TUTORIAL_CHAPTERS[idx + 1]! : undefined;
 	tutorialSelectEl.value = chapter.id;
+	backend?.destroy();
 	api.destroy();
 	backend = null;
 	inTutorial = true;
@@ -172,6 +183,7 @@ seatEl.addEventListener("change", () => {
 	}
 });
 
+aiOpponentsEl.addEventListener("change", () => backend?.setAiOpponents(aiOpponentsEl.checked));
 aiStepBtn.addEventListener("click", () => backend?.stepAI());
 aiAutoBtn.addEventListener("click", () => backend?.toggleAutoPlay());
 undoBtn.addEventListener("click", () => backend?.undo());

@@ -9,6 +9,7 @@ import {
 	isFriendlySpace,
 	LEADER_BY_ID,
 	WONDER_BY_ID,
+	getFocusCard,
 	type DistrictType,
 	type EventIcon,
 	type FocusType,
@@ -21,6 +22,7 @@ import {
 	type Terrain,
 	type WonderCategory,
 } from "civ-new-dawn-engine";
+import { isGameIconKind, type GameIconKind } from "./game-icons.js";
 
 export const SQRT3 = Math.sqrt(3);
 export const HEX_SIZE = 44;
@@ -307,4 +309,178 @@ export function getPlayerOwnedHexKeys(state: GameState, seat: number): Set<HexKe
 		}
 	}
 	return keys;
+}
+
+export type InlineCardSegment =
+	| { kind: "text"; text: string }
+	| { kind: "num"; text: string }
+	| { kind: "icon"; icon: GameIconKind };
+
+const DYNAMIC_CARD_TOKEN_RE = /\{icon:([a-zA-Z]+)\}|\{num:([^}]+)\}/g;
+
+function parseDynamicCardTemplate(template: string): InlineCardSegment[] {
+	const segments: InlineCardSegment[] = [];
+	let cursor = 0;
+	DYNAMIC_CARD_TOKEN_RE.lastIndex = 0;
+	let match: RegExpExecArray | null;
+	while ((match = DYNAMIC_CARD_TOKEN_RE.exec(template)) !== null) {
+		if (match.index > cursor) {
+			segments.push({ kind: "text", text: template.slice(cursor, match.index) });
+		}
+		if (match[1] && isGameIconKind(match[1])) {
+			segments.push({ kind: "icon", icon: match[1] });
+		} else if (match[2] !== undefined) {
+			segments.push({ kind: "num", text: match[2] });
+		} else {
+			segments.push({ kind: "text", text: match[0] });
+		}
+		cursor = match.index + match[0].length;
+	}
+	if (cursor < template.length) {
+		segments.push({ kind: "text", text: template.slice(cursor) });
+	}
+	return segments;
+}
+
+/**
+ * Formats a concise, slot-aware summary for a Focus Card using the player's current effective slot value
+ * and inline GameIcons (fitting cleanly in 2 lines without truncation).
+ */
+export function getDynamicFocusCardSegments(
+	state: GameState,
+	player: PlayerState,
+	slot: PlayerState["focusRow"][number],
+	effSlot: number
+): InlineCardSegment[] {
+	const card = getFocusCard(slot.cardId);
+	const tier = slot.tier;
+	const cid = card.id;
+	let template = card.description;
+
+	switch (slot.focusType) {
+		case "culture": {
+			const extraCat = cid === "unique_catherine_de_medici" && player.wonders.length > 0 ? 1 : 0;
+			const maxPlace = (tier <= 2 ? 2 : 3) + extraCat;
+			const reach = tier <= 2 ? "adjacent" : "within 2";
+			template = `Place up to {num:${maxPlace}} {icon:control} ${reach} ({icon:difficulty} ≤ {num:${effSlot}})`;
+			if (tier === 2) {
+				template += " + move 1 {icon:control}";
+			} else if (tier === 4) {
+				template += " + flip/replace 1 rival {icon:control}";
+			}
+			if (cid === "unique_montezuma") {
+				template += "; +1 {icon:trade} on Military";
+			} else if (cid === "unique_victoria") {
+				template += "; +1 {icon:trade} on Economy";
+			} else if (cid === "unique_teddy_roosevelt") {
+				const nw = Math.max(1, countPlayerNaturalWonders(state, player.seat));
+				template += `; +{num:${nw}} {icon:trade} on Culture`;
+			}
+			template += ".";
+			break;
+		}
+		case "economy": {
+			const count = tier === 1 ? 1 : 2;
+			const water = tier >= 3 || player.leader === "gitarja" || cid === "unique_gitarja";
+			const move = effSlot + (tier >= 3 ? 2 : 1) + (cid === "unique_wilhelmina" ? 1 : 0);
+			template = `Move {num:${count}} {icon:caravan} up to {num:${move}} ({icon:difficulty} ≤ {num:${effSlot}}${water ? ", Water" : ""})`;
+			if (tier === 1) {
+				template += " to trade or explore";
+			} else if (tier === 2) {
+				template += "; +1 {icon:trade} on trade";
+			} else if (tier === 3) {
+				template += "; swap 1 {icon:resource}";
+			} else {
+				template += " + Slot-1 bonus or +2 {icon:trade}";
+			}
+			if (cid === "unique_gitarja") {
+				template += " (+1 {icon:trade})";
+			} else if (cid === "unique_wilhelmina") {
+				template += " (+1 {icon:trade} Ind)";
+			} else if (cid === "unique_suleiman") {
+				template += " (+2 {icon:trade})";
+			}
+			template += ".";
+			break;
+		}
+		case "growth": {
+			const distRange = tier <= 2 ? "next to {icon:city}" : "within 2 of {icon:city}";
+			if (tier === 1) {
+				template = `Build 1 {icon:district} ${distRange} ({icon:difficulty} ≤ {num:${effSlot}}) OR reinforce 1 {icon:control}.`;
+			} else if (tier === 2) {
+				template = `Build 1 {icon:district} ${distRange} ({icon:difficulty} ≤ {num:${effSlot}}) + reinforce 1 {icon:control}`;
+				if (cid === "unique_pachacuti") {
+					template += " (+1 auto)";
+				} else if (cid === "unique_amanitore") {
+					template += "; -1 {icon:wonder} & +1 {icon:trade}";
+				}
+				template += ".";
+			} else if (tier === 3) {
+				template = `Build 1 {icon:district} ${distRange} ({icon:difficulty} ≤ {num:${effSlot}}), reinforce 2 {icon:control}, +1 {icon:trade}.`;
+			} else {
+				template = `Build 2 {icon:district} ${distRange} ({icon:difficulty} ≤ {num:${effSlot}}) + reinforce 2 {icon:control} ({icon:difficulty} ≤ {num:${effSlot + 1}}).`;
+			}
+			break;
+		}
+		case "industry": {
+			let baseProd = effSlot + (tier === 2 ? 1 : tier === 3 ? 2 : tier === 4 ? 3 : 0);
+			if (cid === "unique_cleopatra") {
+				baseProd += 2;
+			} else if (cid === "unique_gilgamesh") {
+				baseProd += 1;
+			} else if (cid === "unique_hojo_tokimune" && countPlayerDistricts(state, player.seat) >= 2) {
+				baseProd += 2;
+			}
+			const joiner = tier === 4 ? "AND/OR" : "OR";
+			template = `Build 1 {icon:city} ({icon:difficulty} ≤ {num:${effSlot}}) ${joiner} {icon:wonder} Wonder (base {num:${baseProd}} Prod)`;
+			if (tier === 3 || cid === "unique_cleopatra") {
+				template += " + 1 {icon:trade}";
+			} else if (cid === "unique_gilgamesh") {
+				template += " + 1 {icon:tech}";
+			}
+			template += ".";
+			break;
+		}
+		case "military": {
+			const count = tier === 1 ? 1 : 2;
+			const move = effSlot + (tier >= 3 ? 2 : 1);
+			let cv = effSlot + (tier === 2 ? 1 : tier === 3 ? 2 : tier === 4 ? 3 : 0);
+			if (cid === "unique_trajan") {
+				cv += 1;
+			} else if (cid === "unique_shaka") {
+				cv += 2;
+			}
+			const terrainNote = tier >= 3 ? "Water/Mtn" : `{icon:difficulty} ≤ {num:${effSlot}}`;
+			template = `Move {num:${count}} {icon:army} up to {num:${move}} (${terrainNote}, +{num:${cv}} CV)`;
+			if (cid === "unique_trajan") {
+				template += " + reinforce 1 {icon:control}";
+			} else if (cid === "unique_tomyris") {
+				template += "; +2 vs Barb & +1 {icon:trade}";
+			} else if (cid === "unique_tamar") {
+				template += "; +2 vs {icon:city}/{icon:fort}";
+			} else if (tier === 1) {
+				template += " to explore or attack";
+			}
+			template += ".";
+			break;
+		}
+		case "science": {
+			let steps = effSlot + (tier >= 3 ? 1 : 0);
+			if (cid === "unique_qin_shi_huang" || cid === "unique_jadwiga") {
+				steps += 1;
+			}
+			template = `Advance {icon:tech} Tech Dial by {num:+${steps}}`;
+			if (tier === 2) {
+				template += ", then place 1 {icon:trade} on any card";
+			} else if (tier === 3) {
+				template += ", then gain 1 {icon:resource}";
+			} else if (tier === 4) {
+				template += " + optional Nuclear Strike (range 3)";
+			}
+			template += ".";
+			break;
+		}
+	}
+
+	return parseDynamicCardTemplate(template);
 }

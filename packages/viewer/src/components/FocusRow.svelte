@@ -23,7 +23,7 @@
 		Trees,
 	} from "lucide-svelte";
 	import type { FocusHoverPreview } from "../lib/action-draft.svelte.js";
-	import { FOCUS_META, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import { FOCUS_META, getDynamicFocusCardSegments, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import FocusCardArt from "./FocusCardArt.svelte";
 	import GameIcon from "./GameIcon.svelte";
 
@@ -98,6 +98,7 @@
 				{@const willShiftRight = hoveredIdx > 0 && idx < hoveredIdx}
 				{@const hasGov = activeGov?.focusType === slot.focusType}
 				{@const conqueredCs = conqueredCityStatesByFocus[slot.focusType]}
+				{@const descSegments = getDynamicFocusCardSegments(gameState, player, slot, effSlotVal)}
 				<button
 					type="button"
 					class="cnd-focus-card cnd-atlas-frame"
@@ -205,8 +206,18 @@
 						<span class="cnd-card-name cnd-serif">{card.name}</span>
 					</div>
 
-					<!-- Crisp Readable Rules Summary -->
-					<p class="cnd-card-desc" title={card.description}>{card.description}</p>
+					<!-- Live Slot-Aware Rules Summary with Inline GameIcons -->
+					<p class="cnd-card-desc" title={card.description}>
+						{#each descSegments as seg, sIdx (sIdx)}
+							{#if seg.kind === "icon"}
+								<GameIcon kind={seg.icon} size={12} class="cnd-desc-ico" />
+							{:else if seg.kind === "num"}
+								<strong class="cnd-desc-num cnd-num">{seg.text}</strong>
+							{:else}
+								{seg.text}
+							{/if}
+						{/each}
+					</p>
 
 					<!-- Footer: Trade Token Coins, Resting Units, Conquered CS, Government Ribbon Seal -->
 					<div class="cnd-card-foot">
@@ -481,14 +492,24 @@
 	.cnd-card-desc {
 		margin: 0;
 		font-size: 12px;
-		line-height: 1.32;
+		line-height: 1.38;
 		color: var(--cnd-text-muted);
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
-		min-height: 31px;
+		min-height: 33px;
+	}
+
+	.cnd-card-desc :global(.cnd-desc-ico) {
+		vertical-align: -2px;
+		margin: 0 1px;
+	}
+
+	.cnd-desc-num {
+		color: var(--cnd-gold-bright);
+		font-weight: 700;
 	}
 
 	.cnd-card-foot {

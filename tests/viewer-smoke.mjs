@@ -303,15 +303,19 @@ async function run() {
 		const rosterWonderIcons = await page.locator('[data-player-roster] [data-game-icon="wonder"]').count();
 		assert.equal(rosterWonderIcons, 0, `PlayerRoster must not use Wonder icon for Cities, got ${rosterWonderIcons}`);
 
-		// Verify Difficulty icon renders across Focus Row slot headers!
+		// Verify Difficulty icon renders across Focus Row slot headers and dynamic card text resolves slot values!
 		const focusDifficultyIcons = await page
-			.locator('[data-tutorial="focus-row"] [data-game-icon="difficulty"]')
+			.locator('[data-tutorial="focus-row"] .cnd-slot-badge [data-game-icon="difficulty"]')
 			.count();
 		assert.equal(
 			focusDifficultyIcons,
 			6,
 			`Expected 6 Difficulty GameIcons in Focus Row slot headers, got ${focusDifficultyIcons}`
 		);
+		const focusCardDescs = await page.locator('[data-tutorial="focus-row"] .cnd-card-desc').allInnerTexts();
+		for (const desc of focusCardDescs) {
+			assert.ok(!/<= slot|\(slot \+/i.test(desc), `Expected dynamic slot numbers in Focus Card text, got: "${desc}"`);
+		}
 
 		// 2. Verify Live Hover Impact Preview on 3D Board + ZERO 3D Board Rebuild + ZERO TopBar Height Delta!
 		const topBarHeightBase = await page.evaluate(

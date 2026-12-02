@@ -189,6 +189,22 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 			vc.completedBy.includes(seat) ? [] : (VICTORY_CARD_BY_ID[vc.cardId]?.agendas.map((a) => a.id) ?? [])
 		)
 	);
+	const exploreEdgeBonus = (() => {
+		if (state.unexploredTileStack.length === 0) {
+			return 0;
+		}
+		let bonus = player.tilesExplored === 0 ? 54 : player.tilesExplored === 1 ? 40 : 26;
+		if (activeAgendas.has("explorer")) {
+			bonus += 22;
+		}
+		if (player.leader === "gitarja") {
+			bonus += 16;
+		}
+		if (countPlayerForts(state, seat) < 2) {
+			bonus += 10;
+		}
+		return bonus;
+	})();
 
 	// 1. Military — high priority for capturing Forts & fighting Barbarians
 	{
@@ -238,8 +254,8 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 						const newDist = Math.min(...enemyForts.map((f) => hexDistance(sp.coord, f.coord)));
 						s += (curDist - newDist) * 14;
 					}
-					if (isMapEdge(state.map, sp.coord) && state.unexploredTileStack.length > 0) {
-						s += 16;
+					if (isMapEdge(state.map, sp.coord) && exploreEdgeBonus > 0) {
+						s += Math.max(20, exploreEdgeBonus - 6);
 					}
 				}
 				if (s > bestArmyScore) {
@@ -455,8 +471,8 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 						const newD = Math.min(...tradeTargets.map((t) => hexDistance(sp.coord, t.coord)));
 						s += (curD - newD) * 10;
 					}
-					if (isMapEdge(state.map, sp.coord) && state.unexploredTileStack.length > 0) {
-						s += 22;
+					if (isMapEdge(state.map, sp.coord) && exploreEdgeBonus > 0) {
+						s += exploreEdgeBonus;
 					}
 				}
 				if (s > bestEconScore) {
