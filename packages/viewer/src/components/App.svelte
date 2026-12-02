@@ -594,7 +594,7 @@
 	{:else}
 		<div class="cnd-loading">
 			<Compass size={38} class="cnd-spin-slow" />
-			<h2 class="cnd-serif">Civilization: A New Dawn — Terra Incognita</h2>
+			<h2 class="cnd-serif">Civilization: A New Dawn: Terra Incognita</h2>
 			<p>Charting the uncharted realm...</p>
 		</div>
 	{/if}

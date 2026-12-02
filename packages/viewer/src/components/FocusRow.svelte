@@ -184,8 +184,8 @@
 							class="cnd-tier-seal"
 							class:unique={card.uniqueForLeader !== undefined}
 							title={card.uniqueForLeader
-								? `Unique Leader Focus Card (Tier ${TIER_ROMAN[slot.tier]}) — unlocked via the Tech Dial.`
-								: `Tier ${TIER_ROMAN[slot.tier]} Focus Card — advance the Science Tech Dial to unlock higher tiers (II–IV).`}
+								? `Unique Leader Focus Card (Tier ${TIER_ROMAN[slot.tier]}), unlocked via the Tech Dial.`
+								: `Tier ${TIER_ROMAN[slot.tier]} Focus Card: advance the Science Tech Dial to unlock higher tiers (II-IV).`}
 						>
 							{#if card.uniqueForLeader}
 								<Star size={10} />
@@ -225,7 +225,7 @@
 						{#if slot.focusType === "economy" && restingCaravans > 0}
 							<span
 								class="cnd-mini-chip"
-								title={`${restingCaravans} Caravan(s) in supply — deploy from a City when resolving Economy to trade or explore.`}
+								title={`${restingCaravans} Caravan(s) in supply: deploy from a City when resolving Economy to trade or explore.`}
 							>
 								<GameIcon kind="caravan" size={14} />
 								<span class="cnd-num">{restingCaravans}</span>
@@ -234,7 +234,7 @@
 						{#if slot.focusType === "military" && restingArmies > 0}
 							<span
 								class="cnd-mini-chip"
-								title={`${restingArmies} Army/Armies in supply — deploy from a City when resolving Military to march, explore, or attack.`}
+								title={`${restingArmies} Army/Armies in supply: deploy from a City when resolving Military to march, explore, or attack.`}
 							>
 								<GameIcon kind="army" size={14} />
 								<span class="cnd-num">{restingArmies}</span>
@@ -254,7 +254,7 @@
 						{#if hasGov && activeGov}
 							<span
 								class="cnd-gov-badge"
-								title={`Active Government: ${activeGov.name} — ${activeGov.description}`}
+								title={`Active Government: ${activeGov.name} (${activeGov.description})`}
 							>
 								<Crown size={11} />
 								<span>{activeGov.name} +{activeGov.bonus}</span>

@@ -235,15 +235,15 @@ export const focusRowLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "intro",
 			title: "The 6-slot Focus Row",
-			text: "Your empire runs on six Focus Cards arranged across slots [1, 1, 2, 3, 4, 5]. Each slot number is both the card's strength and its Terrain Difficulty ceiling — matching the mountain-ridge Difficulty icon on every map hex. Cards farther right resolve with greater power.",
-			hint: "Click Continue to try your first Culture expansion.",
+			text: "Your empire runs on six Focus Cards across slots [1, 1, 2, 3, 4, 5]. Each slot number is both the card's strength and its {icon:difficulty} Terrain Difficulty limit, matching the {icon:difficulty} badge on every slot and map hex. Cards farther right resolve with greater power.",
+			hint: "Click Continue to try your first {icon:control} Culture expansion.",
 			target: "focus-row",
 		},
 		{
 			id: "play-culture",
-			title: "Expand with Culture (Slot 3)",
-			text: "Culture sits in Slot 3 (Forest · Difficulty ≤ 3). Click the Culture Focus Card, select one or two glowing adjacent hexes on the map, and press Confirm to place Control Tokens.",
-			hint: "Click Culture at the bottom bar, click a highlighted hex next to your territory, then click Confirm in the Action Tray.",
+			title: "Expand with {icon:control} Culture (Slot 3)",
+			text: "Culture sits in Slot 3 (Forest, {icon:difficulty} ≤ 3). Click the Culture Focus Card, select one or two glowing adjacent hexes on the map, and press Confirm to place {icon:control} Control Tokens.",
+			hint: "Click Culture in the bottom Focus Row, pick a highlighted hex next to your territory, then press Confirm in the Action Tray.",
 			target: "focus-card-culture",
 			complete: (s) => s.players[0]!.focusRow[0]!.focusType === "culture",
 			validateMove: (_s, m) =>
@@ -255,23 +255,25 @@ export const focusRowLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "slot-slide",
 			title: "Cards slide right and power up",
-			text: "Every time you resolve a Focus Card, it resets to Slot 1 and every card to its left shifts one slot right. Economy, Growth, and Industry all just grew stronger — while Science is still waiting at Slot 5!",
+			text: "Whenever you resolve a Focus Card, it resets to Slot 1 and every card to its left shifts one slot right. Economy, Growth, and Industry all just grew stronger while Science waits at Slot 5.",
 			target: "focus-row",
 		},
 		{
 			id: "play-science",
-			title: "Advance the Tech Dial with Science",
-			text: "Click Science (Slot 5) and press Confirm. Advancing your Tech Dial by +5 crosses Step 3, unlocking your first Tier II Focus Card upgrade.",
+			title: "Advance the {icon:tech} Tech Dial with Science",
+			text: "Click Science (Slot 5) and press Confirm. Advancing your {icon:tech} Tech Dial by +5 crosses Step 3, unlocking your first Tier II Focus Card upgrade.",
 			hint: "Select the blue Science card in Slot 5, then click Confirm.",
 			target: "focus-card-science",
 			complete: (s) => s.players[0]!.techDial >= 3,
 			validateMove: (_s, m) =>
-				m.type === "playScience" ? undefined : "Select Science (Slot 5) and press Confirm to advance your Tech Dial.",
+				m.type === "playScience"
+					? undefined
+					: "Select Science (Slot 5) and press Confirm to advance your {icon:tech} Tech Dial.",
 		},
 		{
 			id: "upgrade-card",
 			title: "Unlock a Tier II Focus Card",
-			text: "Crossing Tech Dial Step 3 triggered a Technology Upgrade! Pick any Focus Card in the upgrade window to replace it with its stronger Tier II version.",
+			text: "Crossing {icon:tech} Tech Dial Step 3 triggered a Technology Upgrade! Pick any Focus Card in the upgrade window to replace it with its stronger Tier II version.",
 			hint: "Click any Tier II card option in the Technology Upgrade modal.",
 			target: "tech-dial",
 			complete: (s) => s.pending === null && s.players[0]!.focusRow.some((slot) => slot.tier >= 2),
@@ -281,7 +283,7 @@ export const focusRowLesson: TutorialOptions<GameState, Move> = {
 	],
 	completion: {
 		title: "Focus Row mastered",
-		text: "You expanded with Culture, saw slot sliding in action, advanced your Tech Dial, and upgraded a Focus Card to Tier II. Every turn revolves around timing which card you reset to Slot 1.",
+		text: "You expanded with {icon:control} Culture, saw slot sliding in action, advanced your {icon:tech} Tech Dial, and upgraded a Focus Card to Tier II. Every turn revolves around timing which card you reset to Slot 1.",
 		target: "focus-row",
 	},
 };
@@ -354,47 +356,47 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 	steps: [
 		{
 			id: "intro",
-			title: "Cities, Resources & World Wonders",
-			text: "Industry lets you either found a new City or construct a World Wonder. New Cities must sit within 2 spaces of friendly territory, on terrain with Difficulty ≤ your Industry slot, and at distance ≥ 2 from all Cities, City-States, and Forts (pathing around high terrain and Barbarians).",
-			hint: "Click Continue to found your second City.",
+			title: "{icon:city} Cities, {icon:resource} Resources & {icon:wonder} World Wonders",
+			text: "Industry lets you found a new {icon:city} City or construct a {icon:wonder} World Wonder. New {icon:city} Cities must sit within 2 spaces of friendly territory, on terrain with {icon:difficulty} ≤ your Industry slot, and at distance ≥ 2 from all {icon:city} Cities, City-States, and {icon:fort} Forts (pathing around high terrain and Barbarians).",
+			hint: "Click Continue to found your second {icon:city} City.",
 			target: "map",
 		},
 		{
 			id: "build-city",
-			title: "Found a new City with Industry",
-			text: "Click Industry (Slot 4). With Build City active, hover any blocked hex to see the exact reason it can't be targeted, then click a glowing legal site and press Confirm. (Tip: Mature Cities — Capitals, Cities with a Wonder, or Cities next to a friendly District — can deploy units.)",
+			title: "Found a new {icon:city} City with Industry",
+			text: "Click Industry (Slot 4). With Build {icon:city} City active, hover any blocked hex to see why it can't be targeted, then click a glowing legal site and press Confirm. (Tip: Mature {icon:city} Cities, which are Capitals, {icon:city} Cities with a {icon:wonder} Wonder, or {icon:city} Cities next to a friendly {icon:district} District, can deploy units.)",
 			hint: "Click Industry, click a glowing CITY hex on the map, and press Confirm.",
 			target: "focus-card-industry",
 			complete: (s) => countPlayerCities(s, 0) >= 2,
 			validateMove: (_s, m) =>
 				m.type === "playIndustry" && m.buildCityAt !== undefined
 					? undefined
-					: "Select Industry, pick a glowing Build City hex on the map, and click Confirm.",
+					: "Select Industry, pick a glowing Build {icon:city} City hex on the map, and click Confirm.",
 			success:
-				"City founded! Industry reset to Slot 1, but Resources and Trade Tokens still let you build a World Wonder.",
+				"{icon:city} City founded! Industry reset to Slot 1, and your {icon:resource} Resources plus {icon:trade} Trade Tokens still let you build a {icon:wonder} World Wonder.",
 		},
 		{
 			id: "wonders-intro",
-			title: "Fuel World Wonders with Resources (+2)",
-			text: "Each World Wonder costs Production equal to your Industry slot + Trade Tokens + 2 per matching controlled Resource + 2 per controlled Natural Wonder. You control matching Resources and 2 Trade Tokens on Industry — enough to build a Cultural Wonder right now!",
+			title: "Fuel {icon:wonder} World Wonders with {icon:resource} Resources (+2)",
+			text: "Each {icon:wonder} World Wonder costs Production equal to your Industry slot + {icon:trade} Trade Tokens + 2 per matching controlled {icon:resource} Resource + 2 per controlled {icon:naturalWonder} Natural Wonder. You control matching {icon:resource} Resources and 2 {icon:trade} Trade Tokens on Industry, enough to build a Cultural {icon:wonder} Wonder right now!",
 			target: "wonders",
 		},
 		{
 			id: "build-wonder",
-			title: "Construct a World Wonder",
-			text: "Open Industry again, switch to Build Wonder, select an affordable green-bordered World Wonder (matching Resources auto-select for +2 Production each!), spend Trade Tokens with + if needed, and press Confirm.",
-			hint: "Click Industry → Build Wonder → click the highlighted Cultural Wonder → click Confirm.",
+			title: "Construct a {icon:wonder} World Wonder",
+			text: "Open Industry again, switch to Build {icon:wonder} Wonder, select an affordable green-bordered {icon:wonder} World Wonder (matching {icon:resource} Resources auto-select for +2 Production each), spend {icon:trade} Trade Tokens with + if needed, and press Confirm.",
+			hint: "Click Industry → Build {icon:wonder} Wonder → click the highlighted Cultural Wonder → click Confirm.",
 			target: "focus-card-industry",
 			complete: (s) => s.players[0]!.wonders.length >= 1,
 			validateMove: (_s, m) =>
 				m.type === "playIndustry" && m.buildWonderCategory !== undefined
 					? undefined
-					: "Open Industry, switch to Build Wonder, select an affordable Wonder, and press Confirm.",
+					: "Open Industry, switch to Build {icon:wonder} Wonder, select an affordable Wonder, and press Confirm.",
 		},
 	],
 	completion: {
-		title: "Cities & Wonders built",
-		text: "Your Wonder now rests inside your City (also making any new City Mature!) and grants its permanent empire bonus. Controlling Resources and Natural Wonders accelerates Wonder construction dramatically.",
+		title: "{icon:city} Cities & {icon:wonder} Wonders built",
+		text: "Your {icon:wonder} Wonder now rests inside your {icon:city} City (making any new {icon:city} City Mature) and grants its permanent empire bonus. Controlling {icon:resource} Resources and {icon:naturalWonder} Natural Wonders accelerates {icon:wonder} Wonder construction dramatically.",
 		target: "wonders",
 	},
 };
@@ -464,46 +466,47 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 	steps: [
 		{
 			id: "intro",
-			title: "Caravans & Diplomacy",
-			text: "Economy deploys Caravans from your Mature Cities. Sending a Caravan to a City-State or Rival City earns Trade Tokens (stored on Focus Cards, up to 3 per card) and grants a Diplomacy Card with an ongoing bonus.",
+			title: "{icon:caravan} Caravans & Diplomacy",
+			text: "Economy deploys {icon:caravan} Caravans from your Mature {icon:city} Cities. Sending a {icon:caravan} Caravan to a City-State or Rival {icon:city} City earns {icon:trade} Trade Tokens (stored on Focus Cards, up to 3 per card) and grants a Diplomacy Card with an ongoing bonus.",
 			target: "map",
 		},
 		{
 			id: "trade-city-state",
 			title: "Trade with Geneva City-State",
-			text: "Click Economy (Slot 4) to deploy a Caravan from your Capital. Click the golden TRADE hex on Geneva (2 spaces away) and press Confirm to complete the trade route.",
+			text: "Click Economy (Slot 4) to deploy a {icon:caravan} Caravan from your Capital. Click the golden TRADE hex on Geneva (2 spaces away) and press Confirm to complete the trade route.",
 			hint: "Click Economy, click the TRADE-labeled Geneva City-State hex, then press Confirm.",
 			target: "focus-card-economy",
 			complete: (s) => s.players[0]!.diplomacy.some((d) => d.kind === "cityState"),
 			validateMove: (_s, m) =>
 				m.type === "playEconomy" && m.caravanActions.length >= 1
 					? undefined
-					: "Select Economy and route your Caravan to the glowing TRADE City-State hex.",
-			success: "Trade complete! Your Caravan returned to supply, awarding Trade Tokens and Geneva's Diplomacy Card.",
+					: "Select Economy and route your {icon:caravan} Caravan to the glowing TRADE City-State hex.",
+			success:
+				"Trade complete! Your {icon:caravan} Caravan returned to supply, awarding {icon:trade} Trade Tokens and Geneva's Diplomacy Card.",
 		},
 		{
 			id: "trade-rewards",
-			title: "Diplomacy & Trade Tokens",
-			text: "You gained Geneva's Diplomacy Card (+1 extra Tech Dial step on Science!) and Trade Tokens landed on Culture. Trade Tokens can be spent right from the Action Tray to boost a Focus Card's effective Slot value by +1 per token!",
+			title: "Diplomacy & {icon:trade} Trade Tokens",
+			text: "You gained Geneva's Diplomacy Card (+1 extra {icon:tech} Tech Dial step on Science) and {icon:trade} Trade Tokens landed on Culture. Spend {icon:trade} Trade Tokens right from the Action Tray to boost a Focus Card's effective Slot value by +1 per token.",
 			target: "player-roster",
 		},
 		{
 			id: "spend-token",
-			title: "Spend a Trade Token to boost Culture",
-			text: "Click Culture, press the + button next to the Trade Token coin in the Action Tray to spend at least 1 Trade Token (boosting its effective Slot!), pick a glowing hex if you like, and press Confirm.",
-			hint: "Click Culture → click the + token button in the Action Tray top bar → click Confirm.",
+			title: "Spend a {icon:trade} Trade Token to boost Culture",
+			text: "Click Culture, press + next to {icon:trade} in the Action Tray to spend at least 1 {icon:trade} Trade Token (boosting its effective Slot), pick a glowing hex if you like, and press Confirm.",
+			hint: "Click Culture → click + next to {icon:trade} in the Action Tray top bar → click Confirm.",
 			target: "focus-card-culture",
 			complete: (s) =>
 				s.players[0]!.focusRow[0]!.focusType === "culture" && getFocusSlot(s.players[0]!, "culture").tradeTokens <= 1,
 			validateMove: (_s, m) =>
 				m.type === "playCulture" && (m.spendTokens ?? 0) >= 1
 					? undefined
-					: "Select Culture and click the + Trade Token button in the Action Tray to spend at least 1 token before confirming.",
+					: "Select Culture and click + next to {icon:trade} in the Action Tray to spend at least 1 token before confirming.",
 		},
 	],
 	completion: {
 		title: "Trade network established",
-		text: "Caravans fuel your Focus Row with Trade Tokens and unlock powerful City-State and Rival Diplomacy Cards. Remember: each Focus Card can store up to 3 Trade Tokens.",
+		text: "{icon:caravan} Caravans fuel your Focus Row with {icon:trade} Trade Tokens and unlock powerful City-State and Rival Diplomacy Cards. Remember: each Focus Card can store up to 3 {icon:trade} Trade Tokens.",
 		target: "focus-row",
 	},
 };
@@ -557,29 +560,29 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 	steps: [
 		{
 			id: "intro",
-			title: "Armies, Forts & Combat",
-			text: "Military deploys Armies from Mature Cities to march, explore, or attack Barbarians, Forts, and rivals. Combat compares (1d6 + Slot + Bonuses) against Defense (1d6 + Terrain + Fortifications). Defenders win ties — and Military Trade Tokens let you add +1 CV or Reroll your die!",
+			title: "{icon:army} Armies, {icon:fort} Forts & Combat",
+			text: "Military deploys {icon:army} Armies from Mature {icon:city} Cities to march, explore, or attack Barbarians, {icon:fort} Forts, and rivals. Combat compares (1d6 + Slot + Bonuses) against Defense (1d6 + {icon:difficulty} Terrain + Fortifications). Defenders win ties, and Military {icon:trade} Trade Tokens let you add +1 CV or reroll your die.",
 			target: "map",
 		},
 		{
 			id: "attack-fort",
-			title: "Deploy an Army & assault the Fort",
-			text: "Click Military (Slot 5) to deploy an Army from your Capital, then click the red ATTACK hex on the nearby neutral Fort and press Confirm.",
-			hint: "Click Military, click the glowing red ATTACK Fort hex (2 spaces from your Capital), then click Confirm.",
+			title: "Deploy an {icon:army} Army & assault the {icon:fort} Fort",
+			text: "Click Military (Slot 5) to deploy an {icon:army} Army from your Capital, then click the red ATTACK hex on the nearby neutral {icon:fort} Fort and press Confirm.",
+			hint: "Click Military, click the glowing red ATTACK {icon:fort} Fort hex (2 spaces from your Capital), then click Confirm.",
 			target: "focus-card-military",
 			complete: (s) => s.pending?.kind === "combat",
 			validateMove: (_s, m) =>
 				m.type === "playMilitary" && m.armyActions.length >= 1
 					? undefined
-					: "Select Military and send your deployed Army onto the red ATTACK Fort hex.",
+					: "Select Military and send your deployed {icon:army} Army onto the red ATTACK {icon:fort} Fort hex.",
 			success:
-				"Battle joined! Because you have Military Trade Tokens, you can boost your Combat Value or reroll your die.",
+				"Battle joined! With Military {icon:trade} Trade Tokens available, you can boost your Combat Value or reroll your die.",
 		},
 		{
 			id: "boost-combat",
-			title: "Spend a Military Trade Token in battle",
-			text: "In the Battle modal, click +1 CV (1 Token) or Reroll Die (1 Token) to spend a Military Trade Token and tip the odds in your favor.",
-			hint: "Click either +1 CV (1 Token) or Reroll Die (1 Token) in the Battle window.",
+			title: "Spend a Military {icon:trade} Trade Token in battle",
+			text: "In the Battle modal, click +1 CV (1 {icon:trade}) or Reroll Die (1 {icon:trade}) to spend a Military {icon:trade} Trade Token and tip the odds in your favor.",
+			hint: "Click either +1 CV (1 {icon:trade}) or Reroll Die (1 {icon:trade}) in the Battle window.",
 			target: "map",
 			complete: (s) =>
 				s.pending?.kind !== "combat" ||
@@ -588,12 +591,12 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 			validateMove: (_s, m) =>
 				m.type === "combatBoost" && (m.mode === "addStrength" || m.mode === "reroll")
 					? undefined
-					: "Spend a Military Trade Token using +1 CV or Reroll Die before resolving.",
+					: "Spend a Military {icon:trade} Trade Token using +1 CV or Reroll Die before resolving.",
 		},
 		{
 			id: "resolve-combat",
-			title: "Resolve the battle & claim the Fort",
-			text: "Spend your second token if you need extra strength, then click Done / Resolve to capture the Fort and immediately earn the continuous Fortified Victory Card!",
+			title: "Resolve the battle & claim the {icon:fort} Fort",
+			text: "Spend your second {icon:trade} token if you need extra strength, then click Done / Resolve to capture the {icon:fort} Fort and immediately earn the continuous Fortified {icon:victory} Victory Card.",
 			hint: "Click Done / Resolve (or +1 CV if tied/behind) to finish the battle.",
 			target: "map",
 			complete: (s) => s.pending === null && countPlayerForts(s, 0) >= 1,
@@ -601,8 +604,8 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 		},
 	],
 	completion: {
-		title: "Fort captured!",
-		text: "You deployed an Army, boosted Combat with a Military Trade Token, and claimed a Fort — earning the Fortified Victory Card (1+ Forts). Guard it well: Fort Victory Cards are continuous and can be stolen!",
+		title: "{icon:fort} Fort captured!",
+		text: "You deployed an {icon:army} Army, boosted Combat with a Military {icon:trade} Trade Token, and claimed a {icon:fort} Fort, earning the Fortified {icon:victory} Victory Card (1+ {icon:fort} Forts). Guard it well: {icon:fort} Fort {icon:victory} Victory Cards are continuous and can be stolen!",
 		target: "victory-cards",
 	},
 };
@@ -652,62 +655,63 @@ export const explorationAndDistrictsLesson: TutorialOptions<GameState, Move> = {
 	steps: [
 		{
 			id: "intro",
-			title: "Terra Incognita: Exploration, Governments & Districts",
-			text: "In Terra Incognita, the map grows as Caravans and Armies step onto outer map edges. You'll also adopt Government tokens for permanent +1/+2 slot shifts and build specialized Districts next to your Cities.",
+			title: "Exploration, {icon:government} Governments & {icon:district} Districts",
+			text: "In Terra Incognita, the map grows as {icon:caravan} Caravans and {icon:army} Armies step onto outer map edges. You'll also adopt {icon:government} Government tokens for permanent +1/+2 slot shifts and build specialized {icon:district} Districts next to your {icon:city} Cities.",
 			target: "map",
 		},
 		{
 			id: "move-to-edge",
 			title: "Explore from a map edge",
-			text: "Click Economy (Slot 4) to deploy a Caravan from your Capital, then click any green EXPLORE hex on the outer border of the map and press Confirm.",
+			text: "Click Economy (Slot 4) to deploy a {icon:caravan} Caravan from your Capital, then click any green EXPLORE hex on the outer border of the map and press Confirm.",
 			hint: "Click Economy, click a glowing EXPLORE edge hex on your Capital tile, then click Confirm.",
 			target: "focus-card-economy",
 			complete: (s) => s.pending?.kind === "exploreTile",
 			validateMove: (_s, m) =>
 				m.type === "playEconomy" && m.caravanActions.length >= 1
 					? undefined
-					: "Select Economy and send a Caravan to a green EXPLORE hex on the map border.",
+					: "Select Economy and send a {icon:caravan} Caravan to a green EXPLORE hex on the map border.",
 			success: "Uncharted territory discovered! Preview Side A/B and rotation before placing the new tile.",
 		},
 		{
 			id: "place-tile",
 			title: "Place the newly explored map tile",
-			text: "Use Side A/B and Prev/Next in the Explore bar to preview valid placements (each new tile touches at least 4 existing hexes and spawns a new neutral Fort!), then click Place Tile Here.",
+			text: "Use Side A/B and Prev/Next in the Explore bar to preview valid placements (each new tile touches at least 4 existing hexes and spawns a neutral {icon:fort} Fort), then click Place Tile Here.",
 			hint: "Click Place Tile Here in the Explore Uncharted Tile bar.",
 			target: "map",
 			complete: (s) => s.players[0]!.tilesExplored >= 1,
 			validateMove: (_s, m) =>
 				m.type === "placeExploredTile" ? undefined : "Click Place Tile Here to attach the newly explored map tile.",
-			success: "New land charted! End of Round 1 just reached the Government section on the Event Dial.",
+			success:
+				"New land charted! End of Round 1 just reached the {icon:government} Government section on the {icon:event} Event Dial.",
 		},
 		{
 			id: "adopt-government",
-			title: "Adopt a Government token (+1/+2 slot shift)",
-			text: "When the Event Dial hits Government, you may adopt the Government tied to either of your two Slot-1 Focus Cards. Pick either Government card in the modal for a permanent slot shift!",
-			hint: "Click either of the two Slot-1 Government cards in the Government Adoption modal.",
+			title: "Adopt a {icon:government} Government (+1/+2 slot shift)",
+			text: "When the {icon:event} Event Dial hits {icon:government} Government, you may adopt the {icon:government} Government tied to either of your two Slot-1 Focus Cards. Pick either {icon:government} Government card in the modal for a permanent slot shift.",
+			hint: "Click either of the two Slot-1 {icon:government} Government cards in the Government Adoption modal.",
 			target: "focus-row",
 			complete: (s) => s.pending === null && s.players[0]!.government !== null,
 			validateMove: (_s, m) =>
 				m.type === "adoptGovernment" && m.slotIndex !== null
 					? undefined
-					: "Choose one of your two Slot-1 Government cards to adopt it.",
+					: "Choose one of your two Slot-1 {icon:government} Government cards to adopt it.",
 		},
 		{
 			id: "place-district",
-			title: "Build a District with Growth",
-			text: "Now click Growth (shifted up to Slot 4!), choose any District type (Campus, Commercial Hub, Industrial Zone, Encampment, or Theater Square), click a glowing hex adjacent to your Capital, and press Confirm.",
-			hint: "Click Growth → pick a District type → click a highlighted BUILD hex adjacent to your Capital → click Confirm.",
+			title: "Build a {icon:district} District with Growth",
+			text: "Now click Growth (shifted up to Slot 4), choose any {icon:district} District type (Campus, Commercial Hub, Industrial Zone, Encampment, or Theater Square), click a glowing hex adjacent to your Capital, and press Confirm.",
+			hint: "Click Growth → pick a {icon:district} District type → click a highlighted BUILD hex adjacent to your Capital → click Confirm.",
 			target: "focus-card-growth",
 			complete: (s) => countPlayerDistricts(s, 0) >= 1,
 			validateMove: (_s, m) =>
 				m.type === "playGrowth" && (m.districts?.length ?? 0) >= 1
 					? undefined
-					: "Select Growth, choose a District, click a glowing hex adjacent to your Capital, and press Confirm.",
+					: "Select Growth, choose a {icon:district} District, click a glowing hex adjacent to your Capital, and press Confirm.",
 		},
 	],
 	completion: {
 		title: "Explorer & Empire Builder",
-		text: "You expanded the world map, adopted a Government for permanent slot power, and built a District that will activate whenever the Event Dial reaches a District section!",
+		text: "You expanded the world map, adopted a {icon:government} Government for permanent slot power, and built a {icon:district} District that activates whenever the {icon:event} Event Dial reaches a {icon:district} District section!",
 		target: "focus-row",
 	},
 };
@@ -752,31 +756,34 @@ export const victoryAndEventDialLesson: TutorialOptions<GameState, Move> = {
 	steps: [
 		{
 			id: "event-dial",
-			title: "The 6-section Event Dial",
-			text: "At the end of every round, the Event Dial advances one wedge clockwise — driving Barbarian spawns and raids, District activations, Government adoption, and World Wonder discounts/cycling. Click the Event Dial pill anytime to inspect upcoming events.",
+			title: "The 6-section {icon:event} Event Dial",
+			text: "At the end of every round, the {icon:event} Event Dial advances one wedge clockwise, driving Barbarian spawns and raids, {icon:district} District activations, {icon:government} Government adoption, and {icon:wonder} World Wonder discounts or cycling. Click the {icon:event} Event Dial pill anytime to inspect upcoming events.",
 			target: "event-dial",
 		},
 		{
 			id: "victory-cards",
-			title: "Claim 4 of 5 Victory Cards to win",
-			text: "Five Victory Cards are active each game: 2 continuous Fort cards (marked Hold — losing a Fort loses the marker) and 3 permanent Standard cards (each offering two agendas joined by OR). You already hold 3 of 4 — and Technophile only needs Tech Level IV (Step 19)!",
+			title: "Claim 4 of 5 {icon:victory} Victory Cards to win",
+			text: "Five {icon:victory} Victory Cards are active each game: 2 continuous {icon:fort} Fort cards (marked Hold, where losing a {icon:fort} Fort loses the marker) and 3 permanent Standard cards (each offering two agendas joined by OR). You already hold 3 of 4, and Technophile only needs {icon:tech} Tech Level IV (Step 19).",
 			target: "victory-cards",
 		},
 		{
 			id: "trigger-tech-iv",
-			title: "Cross Step 19 for Tech Level IV",
-			text: "Your Tech Dial is at 16/24. Click Science (Slot 5) and press Confirm to advance +5 steps past Step 19 — triggering a Tier IV Focus Card upgrade and completing Technophile!",
+			title: "Cross Step 19 for {icon:tech} Tech Level IV",
+			text: "Your {icon:tech} Tech Dial is at 16/24. Click Science (Slot 5) and press Confirm to advance +5 steps past Step 19, triggering a Tier IV Focus Card upgrade and completing Technophile.",
 			hint: "Click Science (Slot 5), then click Confirm in the Action Tray.",
 			target: "focus-card-science",
 			complete: (s) => s.pending?.kind === "techUpgrade" && s.players[0]!.techLevel >= 4,
 			validateMove: (_s, m) =>
-				m.type === "playScience" ? undefined : "Select Science (Slot 5) and press Confirm to reach Tech Level IV.",
-			success: "Tech Level IV reached! Choose your Tier IV Focus Card upgrade to finish the round and claim victory.",
+				m.type === "playScience"
+					? undefined
+					: "Select Science (Slot 5) and press Confirm to reach {icon:tech} Tech Level IV.",
+			success:
+				"{icon:tech} Tech Level IV reached! Choose your Tier IV Focus Card upgrade to finish the round and claim victory.",
 		},
 		{
 			id: "upgrade-and-win",
 			title: "Upgrade to Tier IV & win the round!",
-			text: "Pick any Focus Card to upgrade to Tier IV. Victory Cards are checked at the end of the round BEFORE the Event Dial advances — with 4 of 5 Victory Cards complete, your civilization triumphs!",
+			text: "Pick any Focus Card to upgrade to Tier IV. {icon:victory} Victory Cards are checked at the end of the round BEFORE the {icon:event} Event Dial advances. With 4 of 5 {icon:victory} Victory Cards complete, your civilization triumphs!",
 			hint: "Click any Tier IV Focus Card in the Technology Upgrade modal.",
 			target: "tech-dial",
 			complete: (s) => s.ended && s.winners.includes(0),
@@ -785,8 +792,8 @@ export const victoryAndEventDialLesson: TutorialOptions<GameState, Move> = {
 		},
 	],
 	completion: {
-		title: "A New Dawn — Victory!",
-		text: "You claimed 4 of 5 Victory Cards before the Event Dial advanced, winning the game! If multiple players reach 4+ Victory Cards on the same round, ties break by World Wonders, then controlled spaces, then Tech Dial progress.",
+		title: "{icon:victory} A New Dawn: Victory!",
+		text: "You claimed 4 of 5 {icon:victory} Victory Cards before the {icon:event} Event Dial advanced, winning the game! If multiple players reach 4+ {icon:victory} Victory Cards on the same round, ties break by {icon:wonder} World Wonders, then {icon:control} controlled spaces, then {icon:tech} Tech Dial progress.",
 		target: "victory-cards",
 	},
 };

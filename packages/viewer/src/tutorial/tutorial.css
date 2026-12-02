@@ -137,7 +137,25 @@
 }
 
 .bgs-tutorial-guide [hidden] {
-	display: none;
+	display: none !important;
+}
+
+.cnd-inline-icon-wrap {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	vertical-align: -0.18em;
+	margin: 0 2px;
+	padding: 1px 3px;
+	border-radius: 4px;
+	background: rgba(233, 223, 200, 0.08);
+	border: 1px solid rgba(200, 155, 75, 0.28);
+	line-height: 1;
+}
+
+.cnd-inline-game-icon {
+	display: block;
+	flex-shrink: 0;
 }
 
 .bgs-tutorial-guide small {

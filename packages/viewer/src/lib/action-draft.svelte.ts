@@ -360,7 +360,7 @@ export function previewFocusCardHover(state: GameState, playerIndex: number, foc
 	const badgeText = `Tech ${player.techDial} → ${dial}${tierNote}`;
 	const detailText =
 		unlockTiers.length > 0
-			? `Advance Tech Dial +${steps} (${player.techDial} → ${dial}) — unlocks a Tier ${unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")} upgrade!`
+			? `Advance Tech Dial +${steps} (${player.techDial} → ${dial}), unlocking a Tier ${unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")} upgrade!`
 			: `Advance Tech Dial +${steps} (${player.techDial} → ${dial}) toward your next Focus Card upgrade.`;
 
 	return {
@@ -1932,7 +1932,7 @@ export function explainHexBlocker(
 
 		// Growth Reinforce
 		if (draft.growthReinforce.length >= caps.maxReinforces) {
-			return `Reinforce limit reached (${caps.maxReinforces}) — spend Trade Tokens for extra reinforces`;
+			return `Reinforce limit reached (${caps.maxReinforces}): spend Trade Tokens for extra reinforces`;
 		}
 		if (!space.control) {
 			return "No Control Token here to reinforce";

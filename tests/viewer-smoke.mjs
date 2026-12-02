@@ -616,7 +616,7 @@ async function run() {
 		await page.waitForSelector('[data-action-tray="industry"]', { timeout: 3000 });
 		// Ensure Build City mode is selected
 		await page.locator('[data-action-tray="industry"] button', { hasText: "Build City" }).click();
-		const industryHintText = await page.locator('[data-action-tray="industry"]').innerText();
+		const industryHintText = (await page.locator('[data-action-tray="industry"]').innerText()).replace(/\s+/g, " ");
 		assert.ok(
 			industryHintText.includes("Cities, City-States & Forts"),
 			`Expected accurate Build City hint mentioning Forts, got: "${industryHintText}"`
@@ -926,6 +926,21 @@ async function run() {
 			Math.abs(tutorialLayout.focusBottom - tutorialLayout.vh) <= 2,
 			`Expected Focus Row docked flush to bottom of viewport, got ${JSON.stringify(tutorialLayout)}`
 		);
+		const guideIconCheck = await page.evaluate(() => {
+			const guide = document.querySelector(".bgs-tutorial-guide");
+			const text = guide?.textContent ?? "";
+			const diffIcons = guide?.querySelectorAll('[data-game-icon="difficulty"]').length ?? 0;
+			return { text, diffIcons };
+		});
+		assert.ok(
+			guideIconCheck.diffIcons >= 2,
+			`Expected inline difficulty GameIcons rendered inside tutorial step 1, got ${guideIconCheck.diffIcons}`
+		);
+		assert.ok(
+			!guideIconCheck.text.includes("{icon:"),
+			`Found unhydrated {icon:...} token in tutorial text: "${guideIconCheck.text}"`
+		);
+		assert.ok(!guideIconCheck.text.includes("—"), `Unexpected em dash in tutorial text: "${guideIconCheck.text}"`);
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="culture"]');

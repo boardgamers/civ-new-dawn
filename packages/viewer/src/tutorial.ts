@@ -3,6 +3,7 @@ import { mountTutorialGuide } from "@boardgamers/protocol/tutorial/dom";
 import { wrapper } from "civ-new-dawn-engine";
 import { mount, tick, unmount } from "svelte";
 import App from "./components/App.svelte";
+import { hydrateInlineGameIcons } from "./lib/game-icons.js";
 import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import "./styles/theme.css";
 import { lessons } from "./tutorial/lessons.js";
@@ -59,6 +60,16 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 	await tick();
 
 	const cleanupGuide = mountTutorialGuide(guide, controller, { nextChapter });
+	// Hydrate `{icon:<kind>}` tokens synchronously after mountTutorialGuide updates textContent.
+	const renderGuideIcons = () => {
+		for (const headingEl of guide.querySelectorAll<HTMLElement>(".bgs-tutorial-heading strong")) {
+			hydrateInlineGameIcons(headingEl, 16);
+		}
+		for (const pEl of guide.querySelectorAll<HTMLElement>(".bgs-tutorial-body p, .bgs-tutorial-feedback")) {
+			hydrateInlineGameIcons(pEl, 15);
+		}
+	};
+	const unsubscribeIcons = controller.subscribe(renderGuideIcons);
 	const resize = new ResizeObserver(() => {
 		target.style.setProperty("--tutorial-height", `${guide.getBoundingClientRect().height}px`);
 	});
@@ -66,6 +77,7 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 
 	return () => {
 		resize.disconnect();
+		unsubscribeIcons();
 		cleanupGuide();
 		unsubscribe();
 		controller.destroy();

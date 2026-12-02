@@ -278,7 +278,7 @@
 								{/each}
 							{:else}
 								<div class="cnd-insp-sub cnd-insp-muted">
-									No currently face-up Wonders use {rMeta.label} — future Era decks may.
+									No currently face-up Wonders use {rMeta.label}; future Era decks may.
 								</div>
 							{/if}
 						</div>
@@ -483,7 +483,7 @@
 			{#if pinned && isExploreEdge}
 				<div class="cnd-insp-row cnd-insp-explore">
 					<Compass size={13} />
-					<span>Exploration edge — Caravans or Armies here can spend 1 move to reveal a new map tile.</span>
+					<span>Exploration edge: <GameIcon kind="caravan" size={13} /> Caravans or <GameIcon kind="army" size={13} /> Armies here can spend 1 move to reveal a new map tile.</span>
 				</div>
 			{/if}
 

@@ -141,7 +141,7 @@
 				class:selected={isSelected}
 				data-roster-player={p.seat}
 				style={`--p-col:${pCol};`}
-				title={`${p.name} (${lDef.name}) — Hover to highlight territory · Click to focus Capital & inspect Focus Row`}
+				title={`${p.name} (${lDef.name}): Hover to highlight territory · Click to focus Capital & inspect Focus Row`}
 				onmouseenter={() => onHoverPlayer(p.seat)}
 				onmouseleave={() => {
 					if (hoveredPlayerId === p.seat) {
@@ -346,7 +346,7 @@
 						<div
 							class="cnd-mini-focus"
 							style={`--mf-accent:${meta.colorVar};`}
-							title={`${meta.label} — ${card.name} (Tier ${TIER_ROMAN[slot.tier]}, Slot ${rawSlot} / ${terrainLbl}${effSlot > rawSlot ? `, Effective ${effSlot}` : ""}): ${card.description}`}
+							title={`${meta.label} · ${card.name} (Tier ${TIER_ROMAN[slot.tier]}, Slot ${rawSlot} / ${terrainLbl}${effSlot > rawSlot ? `, Effective ${effSlot}` : ""}): ${card.description}`}
 						>
 							<div class="cnd-mf-top">
 								<span class="cnd-mf-slot cnd-num">

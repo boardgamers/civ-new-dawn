@@ -101,12 +101,12 @@
 
 	function eraTooltip(era: "ancient" | "medieval" | "modern"): string {
 		if (era === "ancient") {
-			return "Ancient Era Wonder — stacked at the top of its category deck.";
+			return "Ancient Era Wonder: stacked at the top of its category deck.";
 		}
 		if (era === "medieval") {
-			return "Medieval Era Wonder — revealed after Ancient Wonders in this deck.";
+			return "Medieval Era Wonder: revealed after Ancient Wonders in this deck.";
 		}
-		return "Modern Era Wonder — stacked at the bottom of its category deck.";
+		return "Modern Era Wonder: stacked at the bottom of its category deck.";
 	}
 
 	function wedgePath(index: number, rOuter = 82, rInner = 28): string {
@@ -593,7 +593,7 @@
 
 								<span
 									class="cnd-stat-pill"
-									title={`Cities: ${cityCount} (${matureCount} Mature — Capitals, Cities with a Wonder, or Cities adjacent to a friendly District deploy Armies & Caravans).`}
+									title={`Cities: ${cityCount} (${matureCount} Mature: Capitals, Cities with a Wonder, or Cities adjacent to a friendly District deploy Armies & Caravans).`}
 									aria-label={`${cityCount} Cities`}
 								>
 									<GameIcon kind="city" size={16} />
@@ -691,7 +691,7 @@
 									</div>
 									{#each p.diplomacy as dip (dip.id)}
 										<div class="cnd-dip-item" title={dip.description}>
-											<span class="cnd-dip-name">{dip.name}</span> — {dip.description}
+											<span class="cnd-dip-name">{dip.name}:</span> {dip.description}
 										</div>
 									{/each}
 								</div>

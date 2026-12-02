@@ -31,15 +31,14 @@
 		Crown,
 		Dices,
 		RotateCcw,
-		Shield,
 		Sparkles,
 		Star,
 		Swords,
-		Trophy,
 		X,
 	} from "lucide-svelte";
 	import { FOCUS_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import DistrictIcon from "./DistrictIcon.svelte";
+	import GameIcon from "./GameIcon.svelte";
 
 	interface Props {
 		state: GameState;
@@ -189,7 +188,7 @@
 					</div>
 					<div class="cnd-cv-lines">
 						<div>Base Bonus <strong class="cnd-num">+{c.attackerBaseBonus}</strong></div>
-						<div>Trade Tokens <strong class="cnd-num">+{c.attackerTokensSpent}</strong></div>
+						<div><GameIcon kind="trade" size={12} /> Trade Tokens <strong class="cnd-num">+{c.attackerTokensSpent}</strong></div>
 					</div>
 					<div class="cnd-cv-total" class:winning={attTotal > defTotal}>
 						<span>Total CV</span>
@@ -218,7 +217,7 @@
 					</div>
 					<div class="cnd-cv-lines">
 						<div>Base Defense <strong class="cnd-num">+{c.defenderBaseBonus}</strong></div>
-						<div>Trade Tokens <strong class="cnd-num">+{c.defenderTokensSpent}</strong></div>
+						<div><GameIcon kind="trade" size={12} /> Trade Tokens <strong class="cnd-num">+{c.defenderTokensSpent}</strong></div>
 					</div>
 					<div class="cnd-cv-total" class:winning={defTotal >= attTotal}>
 						<span>Total Def</span>
@@ -230,7 +229,7 @@
 			<div class="cnd-modal-foot">
 				{#if isMyPrompt}
 					<span class="cnd-foot-info">
-						Military Trade Tokens available: <strong class="cnd-num">{actorMilTokens}</strong>
+						Military <GameIcon kind="trade" size={13} /> Trade Tokens available: <strong class="cnd-num">{actorMilTokens}</strong>
 					</span>
 					<div class="cnd-foot-btns">
 						<button
@@ -239,7 +238,7 @@
 							disabled={actorMilTokens <= 0}
 							onclick={() => onSubmit({ type: "combatBoost", mode: "addStrength" })}
 						>
-							<Shield size={14} /> +1 CV (1 Token)
+							<GameIcon kind="army" size={14} /> +1 CV (1 <GameIcon kind="trade" size={13} />)
 						</button>
 						<button
 							type="button"
@@ -247,7 +246,7 @@
 							disabled={actorMilTokens <= 0}
 							onclick={() => onSubmit({ type: "combatBoost", mode: "reroll" })}
 						>
-							<RotateCcw size={14} /> Reroll Die (1 Token)
+							<RotateCcw size={14} /> Reroll Die (1 <GameIcon kind="trade" size={13} />)
 						</button>
 						<button
 							type="button"
@@ -272,8 +271,8 @@
 	<div class="cnd-modal-backdrop" data-prompt-modal="techUpgrade">
 		<div class="cnd-modal">
 			<div class="cnd-modal-head">
-				<Sparkles size={18} class="cnd-ico-gold" />
-				<h2 class="cnd-serif">Technology Upgrade — Tier {TIER_ROMAN[pending.unlockedTier]}</h2>
+				<GameIcon kind="tech" size={18} />
+				<h2 class="cnd-serif">Technology Upgrade: Tier {TIER_ROMAN[pending.unlockedTier]}</h2>
 			</div>
 			<p class="cnd-modal-sub">
 				{#if isMyPrompt}
@@ -408,7 +407,7 @@
 						class="cnd-btn cnd-btn-sm cnd-btn-primary"
 						onclick={() => onSubmit({ type: "skipExplore" })}
 					>
-						No Valid Fit — Skip Exploration
+						No Valid Fit (Skip Exploration)
 					</button>
 				{/if}
 			</div>
@@ -422,7 +421,7 @@
 		<div class="cnd-dock-head">
 			<DistrictIcon district={ctx.item.districtType} size={15} />
 			<strong class="cnd-serif">Activate {ctx.def.name} ({ctx.item.districtKey})</strong>
-			<span class="cnd-dock-sub">{ctx.player.name} — {ctx.def.description}</span>
+			<span class="cnd-dock-sub">{ctx.player.name}: {ctx.def.description}</span>
 		</div>
 
 		{#if isMyPrompt}
@@ -480,7 +479,7 @@
 							class="cnd-btn cnd-btn-sm cnd-btn-primary"
 							onclick={() => onSubmit({ type: "resolveDistrict", skip: true })}
 						>
-							No Legal Adjacent Hex — Skip
+							No Legal Adjacent Hex (Skip)
 						</button>
 					{:else}
 						{#each ctx.theaterPlaceHexes as sp (sp.key)}
@@ -523,7 +522,7 @@
 	<div class="cnd-modal-backdrop" data-prompt-modal="governmentAdoption">
 		<div class="cnd-modal">
 			<div class="cnd-modal-head">
-				<Crown size={18} class="cnd-ico-gold" />
+				<GameIcon kind="government" size={18} />
 				<h2 class="cnd-serif">Government Adoption</h2>
 			</div>
 			<p class="cnd-modal-sub">
@@ -574,7 +573,7 @@
 		<div class="cnd-modal">
 			<div class="cnd-modal-head">
 				<Sparkles size={18} class="cnd-ico-gold" />
-				<h2 class="cnd-serif">Capitalism — Bonus Slot-1 Action</h2>
+				<h2 class="cnd-serif">Capitalism: Bonus Slot-1 Action</h2>
 			</div>
 			<p class="cnd-modal-sub">
 				{#if isMyPrompt}
@@ -679,8 +678,8 @@
 	<div class="cnd-modal-backdrop" data-prompt-modal="gameOver">
 		<div class="cnd-modal">
 			<div class="cnd-modal-head">
-				<Trophy size={18} class="cnd-ico-gold" />
-				<h2 class="cnd-serif">A New Dawn — Victory!</h2>
+				<GameIcon kind="victory" size={18} />
+				<h2 class="cnd-serif">A New Dawn: Victory!</h2>
 				<button
 					type="button"
 					class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto"

@@ -1,6 +1,6 @@
 # New Dawn: Terra Incognita
 
-**New Dawn: Terra Incognita** is a 2–5 player strategic civilization game played on an evolving hexagonal world map. Every game uses the complete, unified _Terra Incognita_ ruleset — including the 6-slot Focus Row, Armies, Forts, Districts, Governments, Map Exploration, City-States, and 18 Historic Leaders.
+**New Dawn: Terra Incognita** is a 2–5 player strategic civilization game played on an evolving hexagonal world map. Every game uses the complete, unified _Terra Incognita_ ruleset, including the 6-slot Focus Row, Armies, Forts, Districts, Governments, Map Exploration, City-States, and 18 Historic Leaders.
 
 ---
 
@@ -8,7 +8,7 @@
 
 Be the first civilization to claim **4 of the 5 active Victory Cards** at the end of a round:
 
-- **2 Fort Victory Cards** (_Hold_ — continuous): control **1+ Fort** (_Fortified_) and **2+ Forts** (_Expeditionary_). If a rival captures your Fort, you immediately lose the matching marker.
+- **2 Fort Victory Cards** (_Hold_, continuous): control **1+ Fort** (_Fortified_) and **2+ Forts** (_Expeditionary_). If a rival captures your Fort, you immediately lose the matching marker.
 - **3 Standard Victory Cards** (permanent): each card shows **two agendas separated by OR**. Satisfying either agenda permanently awards a Victory Marker that cannot be lost.
 
 Victory is checked **at the end of every round, before the Event Dial advances**. If multiple players reach 4+ Victory Cards on the same round, ties break by:
@@ -42,7 +42,7 @@ Your Focus Row has six positions with slot values **`[1, 1, 2, 3, 4, 5]`** (two 
   - **Desert:** Difficulty 4
   - **Mountain / Natural Wonder:** Difficulty 5
   - **Water:** Impassable until Tier III–IV movement cards or naval abilities (e.g., Indonesia).
-- **Slot Sliding:** After resolving a Focus Card, slide it all the way left to **Slot 1** and shift every card that was to its left one space right — powering them up for future turns.
+- **Slot Sliding:** After resolving a Focus Card, slide it all the way left to **Slot 1** and shift every card that was to its left one space right, powering them up for future turns.
 - **Trade Tokens (max 3 per card):** Earned from Caravan trades, Districts, Barbarians, and abilities. When resolving a card, spend Trade Tokens stored on it for `+1` effective slot (Culture/Economy/Military/Science), `+1` Wonder Production (Industry), extra Reinforces (Growth), or `+1` Combat Value / Die Reroll (Military combat).
 
 ---

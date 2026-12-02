@@ -259,7 +259,7 @@ async function main() {
 
 	// 7. Upload rules page to CMS
 	await request(`/admin/page/${GAME_SLUG}:rules/en`, "PUT", {
-		title: "New Dawn: Terra Incognita — how to play",
+		title: "New Dawn: Terra Incognita: how to play",
 		content: rulesContent,
 	});
 	console.log(`Uploaded rules page to /admin/page/${GAME_SLUG}:rules/en.`);

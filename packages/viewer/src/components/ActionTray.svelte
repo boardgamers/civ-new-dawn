@@ -326,7 +326,7 @@
 							</select>
 							<span>→</span>
 							<select bind:value={draft.swapTake}>
-								<option value="">—</option>
+								<option value="">None</option>
 								{#each ALL_RESOURCES as r (r)}
 									{#if gameState.resourceSupply[r] > 0}
 										<option value={r}>{RESOURCE_META[r].label}</option>
@@ -397,7 +397,7 @@
 						</div>
 					{:else}
 						<span class="cnd-hint cnd-hint-inline">
-							Pick friendly tokens (≤ <GameIcon kind="difficulty" size={12} /> {caps.maxReinfDiff}). Spend Trade Tokens for extra reinforces.
+							Pick friendly <GameIcon kind="control" size={12} /> tokens (≤ <GameIcon kind="difficulty" size={12} /> {caps.maxReinfDiff}). Spend <GameIcon kind="trade" size={12} /> Trade Tokens for extra reinforces.
 						</span>
 					{/if}
 
@@ -444,7 +444,7 @@
 							{#if draft.cityTarget}
 								City site at ({draft.cityTarget.q}, {draft.cityTarget.r}).
 							{:else}
-								Pick a glowing hex (≤ <GameIcon kind="difficulty" size={12} /> {effSlot}, dist ≥ 2 from Cities, City-States &amp; Forts; paths around high terrain/Barbarians).
+								Pick a glowing hex (≤ <GameIcon kind="difficulty" size={12} /> {effSlot}, dist ≥ 2 from <GameIcon kind="city" size={12} /> Cities, City-States &amp; <GameIcon kind="fort" size={12} /> Forts; paths around high terrain/Barbarians).
 							{/if}
 						</span>
 					{:else}
@@ -471,7 +471,7 @@
 										class:active={draft.wonderCategory === cat}
 										class:affordable={prod.affordable}
 										style={`--w-col:${cMeta.colorVar};`}
-										title={`${wDef.name} (${cMeta.label} · ${wDef.era}) — ${wDef.description} [Production ${prod.production}/${prod.cost}]`}
+										title={`${wDef.name} (${cMeta.label} · ${wDef.era}): ${wDef.description} [Production ${prod.production}/${prod.cost}]`}
 										onclick={() => draft.selectWonderCategory(gameState, player.seat, cat)}
 									>
 										<WonderArt wonderId={wDef.id} category={cat} size="sm" />
@@ -778,10 +778,12 @@
 	}
 
 	.cnd-hint-inline {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		flex-wrap: wrap;
+		display: inline;
+		line-height: 1.4;
+	}
+
+	.cnd-hint-inline :global(.cnd-game-icon) {
+		vertical-align: -2px;
 	}
 
 	.cnd-inline-select {
