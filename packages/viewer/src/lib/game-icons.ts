@@ -13,7 +13,8 @@ export type GameIconKind =
 	| "government"
 	| "event"
 	| "resource"
-	| "naturalWonder";
+	| "naturalWonder"
+	| "combat";
 
 export const GAME_ICON_COLORS: Record<GameIconKind, string> = {
 	victory: "var(--cnd-gold-bright)",
@@ -31,6 +32,7 @@ export const GAME_ICON_COLORS: Record<GameIconKind, string> = {
 	event: "var(--cnd-accent-sea-bright)",
 	resource: "#d7b46a",
 	naturalWonder: "var(--cnd-accent-sea-bright)",
+	combat: "var(--cnd-focus-military)",
 };
 
 export const GAME_ICON_LABELS: Record<GameIconKind, string> = {
@@ -49,6 +51,7 @@ export const GAME_ICON_LABELS: Record<GameIconKind, string> = {
 	event: "Event Dial",
 	resource: "Resource",
 	naturalWonder: "Natural Wonder",
+	combat: "Combat Strength",
 };
 
 export type IconShape =
@@ -200,6 +203,25 @@ export const GAME_ICON_SHAPES: Record<GameIconKind, readonly IconShape[]> = {
 	naturalWonder: [
 		{ tag: "polygon", points: "10,1.6 12.4,7.6 18.4,10 12.4,12.4 10,18.4 7.6,12.4 1.6,10 7.6,7.6", fill: "main" },
 		{ tag: "circle", cx: "10", cy: "10", r: "2.2", fill: "#f7e39c" },
+	],
+	combat: [
+		{
+			tag: "path",
+			d: "M16.8 3.2L15.6 7.4L7.4 15.6L5.6 13.8L13.8 5.6L16.8 3.2Z",
+			fill: "main",
+		},
+		{
+			tag: "path",
+			d: "M3.2 3.2L4.4 7.4L12.6 15.6L14.4 13.8L6.2 5.6L3.2 3.2Z",
+			fill: "main",
+		},
+		{
+			tag: "path",
+			d: "M4.5 12.4L7.6 15.5M4.2 15.8L6.2 13.8M15.5 12.4L12.4 15.5M15.8 15.8L13.8 13.8",
+			stroke: "var(--cnd-gold-bright)",
+			strokeWidth: "1.9",
+			strokeLinecap: "round",
+		},
 	],
 };
 

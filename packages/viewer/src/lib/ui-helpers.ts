@@ -451,13 +451,13 @@ export function getDynamicFocusCardSegments(
 				cv += 2;
 			}
 			const terrainNote = tier >= 3 ? "Water/Mtn" : `{icon:difficulty} ≤ {num:${effSlot}}`;
-			template = `Move {num:${count}} {icon:army} up to {num:${move}} (${terrainNote}, +{num:${cv}} CV)`;
+			template = `Move {num:${count}} {icon:army} up to {num:${move}} (${terrainNote}, {icon:combat} {num:+${cv}})`;
 			if (cid === "unique_trajan") {
 				template += " + reinforce 1 {icon:control}";
 			} else if (cid === "unique_tomyris") {
-				template += "; +2 vs Barb & +1 {icon:trade}";
+				template += "; {icon:combat} +2 vs Barb & +1 {icon:trade}";
 			} else if (cid === "unique_tamar") {
-				template += "; +2 vs {icon:city}/{icon:fort}";
+				template += "; {icon:combat} +2 vs {icon:city}/{icon:fort}";
 			} else if (tier === 1) {
 				template += " to explore or attack";
 			}

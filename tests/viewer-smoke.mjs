@@ -1005,10 +1005,10 @@ async function run() {
 		await page.locator(".cnd-hex-cell.interactive", { hasText: "ATTACK" }).first().click({ force: true });
 		await page.click("[data-confirm-action]");
 		await page.waitForSelector('[data-prompt-modal="combat"]', { timeout: 3000 });
-		await page.locator('[data-prompt-modal="combat"] button', { hasText: "+1 CV" }).click();
+		await page.locator('[data-prompt-modal="combat"] button', { hasText: "+1 Combat" }).click();
 		await page.waitForTimeout(150);
 		if ((await page.locator('[data-prompt-modal="combat"]').count()) > 0) {
-			await page.locator('[data-prompt-modal="combat"] button', { hasText: "+1 CV" }).click();
+			await page.locator('[data-prompt-modal="combat"] button', { hasText: "+1 Combat" }).click();
 		}
 		await assertChapterCompleted("armies-forts-and-combat");
 

@@ -561,7 +561,7 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "intro",
 			title: "{icon:army} Armies, {icon:fort} Forts & Combat",
-			text: "Military deploys {icon:army} Armies from Mature {icon:city} Cities to march, explore, or attack Barbarians, {icon:fort} Forts, and rivals. Combat compares (1d6 + Slot + Bonuses) against Defense (1d6 + {icon:difficulty} Terrain + Fortifications). Defenders win ties, and Military {icon:trade} Trade Tokens let you add +1 CV or reroll your die.",
+			text: "Military deploys {icon:army} Armies from Mature {icon:city} Cities to march, explore, or attack Barbarians, {icon:fort} Forts, and rivals. {icon:combat} Combat compares Attack (1d6 + Slot + Bonuses) against Defense (1d6 + {icon:difficulty} Terrain + Fortifications). Defenders win ties, and Military {icon:trade} Trade Tokens let you add {icon:combat} +1 Combat or reroll your die.",
 			target: "map",
 		},
 		{
@@ -581,8 +581,8 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "boost-combat",
 			title: "Spend a Military {icon:trade} Trade Token in battle",
-			text: "In the Battle modal, click +1 CV (1 {icon:trade}) or Reroll Die (1 {icon:trade}) to spend a Military {icon:trade} Trade Token and tip the odds in your favor.",
-			hint: "Click either +1 CV (1 {icon:trade}) or Reroll Die (1 {icon:trade}) in the Battle window.",
+			text: "In the Battle modal, click {icon:combat} +1 Combat (1 {icon:trade}) or Reroll Die (1 {icon:trade}) to spend a Military {icon:trade} Trade Token and tip the odds in your favor.",
+			hint: "Click either +1 Combat (1 {icon:trade}) or Reroll Die (1 {icon:trade}) in the Battle window.",
 			target: "map",
 			complete: (s) =>
 				s.pending?.kind !== "combat" ||
@@ -591,13 +591,13 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 			validateMove: (_s, m) =>
 				m.type === "combatBoost" && (m.mode === "addStrength" || m.mode === "reroll")
 					? undefined
-					: "Spend a Military {icon:trade} Trade Token using +1 CV or Reroll Die before resolving.",
+					: "Spend a Military {icon:trade} Trade Token using +1 Combat or Reroll Die before resolving.",
 		},
 		{
 			id: "resolve-combat",
 			title: "Resolve the battle & claim the {icon:fort} Fort",
 			text: "Spend your second {icon:trade} token if you need extra strength, then click Done / Resolve to capture the {icon:fort} Fort and immediately earn the continuous Fortified {icon:victory} Victory Card.",
-			hint: "Click Done / Resolve (or +1 CV if tied/behind) to finish the battle.",
+			hint: "Click Done / Resolve (or +1 Combat if tied/behind) to finish the battle.",
 			target: "map",
 			complete: (s) => s.pending === null && countPlayerForts(s, 0) >= 1,
 			validateMove: (_s, m) => (m.type === "combatBoost" ? undefined : "Resolve the battle in the Battle modal."),

@@ -85,9 +85,9 @@ Deploy (from a **Mature City**) or move **1 Army** (2 Armies at Tier II+) up to 
 
 - Moving onto a hostile hex (Barbarian, neutral/rival Fort, rival City-State, District, City, Control Token, or enemy unit) initiates **Combat** (max 1 battle per turn).
 - **Combat Resolution:** Both sides roll **1d6**:
-  - **Attacker CV:** `1d6 + Military Slot + Tier/Leader/Wonder/Diplomacy bonuses`
-  - **Defender Defense:** `1d6 + Terrain Defense + Structure Defense` (Control `+0/+1` if reinforced, District `+2`, Fort `+3`, City `+4`, Capital `+5`, garrisoned Army `+1`, adjacent Encampment `+1`).
-  - Before resolving, Attacker then Defender may spend **Military Trade Tokens** for **+1 CV** or to **Reroll** their die.
+  - **Attack (Combat Strength):** `1d6 + Military Slot + Tier/Leader/Wonder/Diplomacy bonuses`
+  - **Defense:** `1d6 + Terrain Defense + Structure Defense` (Control `+0/+1` if reinforced, District `+2`, Fort `+3`, City `+4`, Capital `+5`, garrisoned Army `+1`, adjacent Encampment `+1`).
+  - Before resolving, Attacker then Defender may spend **Military Trade Tokens** for **+1 Combat** or to **Reroll** their die.
   - **Defender wins ties.** If the Attacker wins, the Army captures the space/Fort/City (raiding a rival Capital steals a Wonder or up to 2 Trade Tokens). If repelled, the attacking Army returns to supply.
 
 ### Science

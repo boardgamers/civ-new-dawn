@@ -191,7 +191,7 @@
 						<div><GameIcon kind="trade" size={12} /> Trade Tokens <strong class="cnd-num">+{c.attackerTokensSpent}</strong></div>
 					</div>
 					<div class="cnd-cv-total" class:winning={attTotal > defTotal}>
-						<span>Total CV</span>
+						<span><GameIcon kind="combat" size={13} /> Attack</span>
 						<strong class="cnd-num">{attTotal}</strong>
 					</div>
 				</div>
@@ -220,7 +220,7 @@
 						<div><GameIcon kind="trade" size={12} /> Trade Tokens <strong class="cnd-num">+{c.defenderTokensSpent}</strong></div>
 					</div>
 					<div class="cnd-cv-total" class:winning={defTotal >= attTotal}>
-						<span>Total Def</span>
+						<span>Defense</span>
 						<strong class="cnd-num">{defTotal}</strong>
 					</div>
 				</div>
@@ -238,7 +238,7 @@
 							disabled={actorMilTokens <= 0}
 							onclick={() => onSubmit({ type: "combatBoost", mode: "addStrength" })}
 						>
-							<GameIcon kind="army" size={14} /> +1 CV (1 <GameIcon kind="trade" size={13} />)
+							<GameIcon kind="combat" size={14} /> +1 Combat (1 <GameIcon kind="trade" size={13} />)
 						</button>
 						<button
 							type="button"
