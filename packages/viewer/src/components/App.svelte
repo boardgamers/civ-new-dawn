@@ -288,7 +288,7 @@
 			onToggleTheme={() => store.toggleTheme()}
 		/>
 
-		<main class="cnd-main">
+		<main class="cnd-main" class:has-drawer={activeDrawer !== null}>
 			<HexMap
 				state={gameState}
 				preferences={store.preferences}
@@ -301,12 +301,37 @@
 				onHexHover={handleHexHover}
 			/>
 
+			<!-- Floating Contextual Action Tray (anchored above Focus Row — zero map shift!) -->
+			{#if canPlayFocusCard && draft.selectedFocus}
+				<ActionTray
+					state={gameState}
+					player={viewedPlayer}
+					{draft}
+					onSubmit={submitMove}
+					onClose={() => draft.reset()}
+				/>
+			{/if}
+
 			<Drawers
 				state={gameState}
 				{viewedPlayer}
 				preferences={store.preferences}
 				{activeDrawer}
 				onClose={() => (activeDrawer = null)}
+			/>
+
+			<!-- Prompts & Modals (floating bar for Explore/District, modal overlay for Combat/Tech/Gov/Draft/GameOver) -->
+			<PromptModal
+				state={gameState}
+				{viewerSeat}
+				preferences={store.preferences}
+				{exploreIndex}
+				{exploreSide}
+				onExploreChange={(nextIdx, nextSide) => {
+					exploreIndex = nextIdx;
+					exploreSide = nextSide;
+				}}
+				onSubmit={submitMove}
 			/>
 		</main>
 
@@ -320,31 +345,6 @@
 				</button>
 			</div>
 		{/if}
-
-		<!-- Contextual Action Tray (when Focus Card selected on your turn) -->
-		{#if canPlayFocusCard && draft.selectedFocus}
-			<ActionTray
-				state={gameState}
-				player={viewedPlayer}
-				{draft}
-				onSubmit={submitMove}
-				onClose={() => draft.reset()}
-			/>
-		{/if}
-
-		<!-- Prompts & Modals (docked for Explore/District, modal overlay for Combat/Tech/Gov/Draft/GameOver) -->
-		<PromptModal
-			state={gameState}
-			{viewerSeat}
-			preferences={store.preferences}
-			{exploreIndex}
-			{exploreSide}
-			onExploreChange={(nextIdx, nextSide) => {
-				exploreIndex = nextIdx;
-				exploreSide = nextSide;
-			}}
-			onSubmit={submitMove}
-		/>
 
 		<!-- Bottom-docked 6-Slot Extended Focus Row -->
 		<FocusRow

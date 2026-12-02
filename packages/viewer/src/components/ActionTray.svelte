@@ -21,9 +21,39 @@
 		type Move,
 		type PlayerState,
 	} from "civ-new-dawn-engine";
-	import { Check, Coins, Minus, Plus, RotateCcw, Sparkles, X } from "lucide-svelte";
+	import {
+		Atom,
+		Building2,
+		Check,
+		Coins,
+		FlaskConical,
+		Hammer,
+		Hexagon,
+		Landmark,
+		LayoutGrid,
+		Minus,
+		Move as MoveIcon,
+		Palette,
+		Plus,
+		RotateCcw,
+		ShieldPlus,
+		Sparkles,
+		Sprout,
+		Swords,
+		Truck,
+		X,
+	} from "lucide-svelte";
 	import type { ActionDraft } from "../lib/action-draft.svelte.js";
-	import { DISTRICT_META, FOCUS_META, RESOURCE_META, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import {
+		DISTRICT_META,
+		FOCUS_META,
+		RESOURCE_META,
+		TIER_ROMAN,
+		WONDER_CATEGORY_META,
+	} from "../lib/ui-helpers.js";
+	import DistrictIcon from "./DistrictIcon.svelte";
+	import ResourceIcon from "./ResourceIcon.svelte";
+	import WonderArt from "./WonderArt.svelte";
 
 	interface Props {
 		state: GameState;
@@ -94,19 +124,41 @@
 {#if focus && slot && card}
 	{@const fMeta = FOCUS_META[focus]}
 	<div class="cnd-tray" data-action-tray={focus} style={`--tray-accent: ${fMeta.colorVar};`}>
-		<!-- Tray Header: Card identity + Trade Token Spend + Confirm/Cancel -->
+		<!-- Floating Tray Header: Card identity + Trade Token Spend + Confirm/Cancel -->
 		<div class="cnd-tray-top">
 			<div class="cnd-tray-title">
-				<span class="cnd-tray-badge">{fMeta.label} {TIER_ROMAN[card.tier]}</span>
+				<span class="cnd-tray-badge" title={`${fMeta.label} Focus Card (Tier ${TIER_ROMAN[card.tier]})`}>
+					{#if focus === "culture"}
+						<Palette size={12} />
+					{:else if focus === "economy"}
+						<Coins size={12} />
+					{:else if focus === "growth"}
+						<Sprout size={12} />
+					{:else if focus === "industry"}
+						<Hammer size={12} />
+					{:else if focus === "military"}
+						<Swords size={12} />
+					{:else}
+						<FlaskConical size={12} />
+					{/if}
+					<span>{fMeta.label} {TIER_ROMAN[card.tier]}</span>
+				</span>
 				<strong class="cnd-serif">{card.name}</strong>
-				<span class="cnd-tray-slot cnd-num">Eff. Slot {effSlot}</span>
+				<span
+					class="cnd-tray-slot cnd-num"
+					title={`Effective Slot ${effSlot}: determines terrain difficulty ceiling, movement range, Tech steps, and base Wonder Production.`}
+				>
+					Slot {effSlot}
+				</span>
 			</div>
 
 			<!-- Trade Token Spend Control -->
 			{#if slot.tradeTokens > 0}
-				<div class="cnd-token-ctrl" title="Spend Trade Tokens from this Focus Card">
-					<Coins size={13} />
-					<span>Tokens:</span>
+				<div
+					class="cnd-token-ctrl"
+					title="Spend Trade Tokens stored on this Focus Card to boost slot strength, Wonder Production, or extra Growth reinforces."
+				>
+					<Coins size={12} />
 					<button
 						type="button"
 						class="cnd-btn cnd-btn-sm cnd-btn-icon"
@@ -114,7 +166,7 @@
 						aria-label="Spend fewer trade tokens"
 						onclick={() => draft.setSpendTokens(gameState, player.seat, draft.spendTokens - 1)}
 					>
-						<Minus size={12} />
+						<Minus size={11} />
 					</button>
 					<span class="cnd-num cnd-tok-val">{draft.spendTokens}/{slot.tradeTokens}</span>
 					<button
@@ -124,15 +176,15 @@
 						aria-label="Spend more trade tokens"
 						onclick={() => draft.setSpendTokens(gameState, player.seat, draft.spendTokens + 1)}
 					>
-						<Plus size={12} />
+						<Plus size={11} />
 					</button>
 				</div>
 			{/if}
 
 			<div class="cnd-tray-actions">
-				<button type="button" class="cnd-btn cnd-btn-sm" onclick={() => onClose()}>
+				<button type="button" class="cnd-btn cnd-btn-sm" title="Cancel action selection" onclick={() => onClose()}>
 					<X size={13} />
-					<span>Cancel</span>
+					<span class="cnd-hide-xs">Cancel</span>
 				</button>
 				<button
 					type="button"
@@ -142,7 +194,7 @@
 					onclick={confirm}
 				>
 					<Check size={13} />
-					<span>Confirm {fMeta.label}</span>
+					<span>Confirm</span>
 				</button>
 			</div>
 		</div>
@@ -157,8 +209,10 @@
 							type="button"
 							class="cnd-seg"
 							class:active={draft.cultureMode === "place"}
+							title={`Place up to ${caps.maxPlacements} control token(s) within range ${caps.maxRange} on terrain difficulty ≤ ${effSlot}.`}
 							onclick={() => (draft.cultureMode = "place")}
 						>
+							<Hexagon size={12} />
 							Place Control ({draft.cultureTargets.length}/{caps.maxPlacements})
 						</button>
 						{#if card.tier >= 2}
@@ -166,9 +220,11 @@
 								type="button"
 								class="cnd-seg"
 								class:active={draft.cultureMode === "move"}
+								title="Relocate 1 of your existing control tokens to a legal destination hex."
 								onclick={() => (draft.cultureMode = "move")}
 							>
-								Move Token {draft.cultureMoveTo ? "✓" : ""}
+								<MoveIcon size={12} />
+								Move {draft.cultureMoveTo ? "✓" : ""}
 							</button>
 						{/if}
 						{#if card.tier >= 4}
@@ -176,21 +232,21 @@
 								type="button"
 								class="cnd-seg"
 								class:active={draft.cultureMode === "replace"}
+								title="Mass Media: unreinforce a rival reinforced token or replace a rival unreinforced control token."
 								onclick={() => (draft.cultureMode = "replace")}
 							>
+								<Sparkles size={12} />
 								Mass Media {draft.cultureReplaceTarget ? "✓" : ""}
 							</button>
 						{/if}
 					</div>
 					<span class="cnd-hint">
 						{#if draft.cultureMode === "place"}
-							Click glowing map hexes (range {caps.maxRange}, difficulty ≤ {effSlot}) to place control tokens.
+							Pick glowing hexes (range {caps.maxRange}, diff ≤ {effSlot}).
 						{:else if draft.cultureMode === "move"}
-							{draft.cultureMoveFrom
-								? "Now click a highlighted destination hex."
-								: "Click one of your control tokens on the map to relocate it."}
+							{draft.cultureMoveFrom ? "Pick destination hex." : "Pick a friendly token to relocate."}
 						{:else}
-							Click a highlighted rival control token to unreinforce or replace it.
+							Pick a highlighted rival token.
 						{/if}
 					</span>
 					{#if draft.cultureTargets.length > 0 || draft.cultureMoveFrom || draft.cultureReplaceTarget}
@@ -213,7 +269,9 @@
 				{@const usedIds = new Set(draft.caravanActions.map((a) => a.unitId).filter(Boolean))}
 				{@const queuedDeploys = draft.caravanActions.filter((a) => a.deployAt).length}
 				<div class="cnd-tray-row">
-					<span class="cnd-label">Caravans ({draft.caravanActions.length}/{maxCaravans}):</span>
+					<span class="cnd-label" title="Move or deploy Caravans to trade with City-States/Cities or explore map edges">
+						<Truck size={12} /> {draft.caravanActions.length}/{maxCaravans}
+					</span>
 					<div class="cnd-chip-group">
 						{#each existingCaravans as car, i (car.id)}
 							{@const used = usedIds.has(car.id)}
@@ -225,7 +283,7 @@
 								disabled={used || draft.caravanActions.length >= maxCaravans}
 								onclick={() => (draft.activeCaravanSource = { kind: "unit", id: car.id })}
 							>
-								Caravan #{i + 1} ({car.pos.q},{car.pos.r}){used ? " ✓" : ""}
+								<Truck size={12} /> #{i + 1} ({car.pos.q},{car.pos.r}){used ? " ✓" : ""}
 							</button>
 						{/each}
 						{#if existingCaravans.length + queuedDeploys < player.maxCaravans}
@@ -238,14 +296,16 @@
 									class="cnd-seg"
 									class:active
 									disabled={draft.caravanActions.length >= maxCaravans}
+									title="Deploy a fresh Caravan from this City and move it onto a highlighted hex."
 									onclick={() => (draft.activeCaravanSource = { kind: "deploy", coord: city.coord })}
 								>
+									<Building2 size={12} />
 									Deploy @ {city.city?.isCapital ? "Capital" : `City ${i + 1}`}
 								</button>
 							{/each}
 						{/if}
 					</div>
-					<label class="cnd-inline-select">
+					<label class="cnd-inline-select" title="Diplomacy card gained when your Caravan trades with a rival City">
 						<span>Rival Trade:</span>
 						<select bind:value={draft.tradeDiplomacyType}>
 							{#each ALL_PLAYER_DIPLOMACY_TYPES as dType (dType)}
@@ -254,7 +314,7 @@
 						</select>
 					</label>
 					{#if card.tier >= 3 && player.resources.length > 0}
-						<label class="cnd-inline-select">
+						<label class="cnd-inline-select" title="Economy III+: optionally swap 1 owned Resource with the supply">
 							<span>Swap:</span>
 							<select bind:value={draft.swapGive}>
 								<option value="">None</option>
@@ -284,7 +344,7 @@
 							<RotateCcw size={12} /> Clear
 						</button>
 					{:else}
-						<span class="cnd-hint">Click a highlighted map hex to move, trade, or explore at map edge.</span>
+						<span class="cnd-hint">Pick a glowing hex to move, trade, or explore.</span>
 					{/if}
 				</div>
 			{:else if focus === "growth"}
@@ -297,16 +357,20 @@
 							class="cnd-seg"
 							class:active={draft.growthMode === "district"}
 							disabled={player.availableDistricts.length === 0}
+							title="Build a District adjacent to one of your Cities. Districts activate during District Event Dial sections."
 							onclick={() => (draft.growthMode = "district")}
 						>
-							Place District ({draft.growthDistricts.length}/{caps.maxDistricts})
+							<LayoutGrid size={12} />
+							District ({draft.growthDistricts.length}/{caps.maxDistricts})
 						</button>
 						<button
 							type="button"
 							class="cnd-seg"
 							class:active={draft.growthMode === "reinforce"}
+							title={`Flip unreinforced Control Tokens to Reinforced (+1 Defense, immune to Barbarian raids). Diff ≤ ${caps.maxReinfDiff}.`}
 							onclick={() => (draft.growthMode = "reinforce")}
 						>
+							<ShieldPlus size={12} />
 							Reinforce ({draft.growthReinforce.length}/{caps.maxReinforces})
 						</button>
 					</div>
@@ -321,17 +385,17 @@
 									class="cnd-seg"
 									class:active={draft.selectedDistrictType === distType}
 									disabled={isUsed}
-									title={DISTRICTS[distType].description}
+									title={`${dMeta.label}: ${DISTRICTS[distType].description} (Triggers on District Event Dial sections.)`}
 									onclick={() => (draft.selectedDistrictType = distType)}
 								>
-									<span class="cnd-dot" style={`background:${dMeta.color};`}></span>
-									{dMeta.label}{isUsed ? " ✓" : ""}
+									<DistrictIcon district={distType} size={13} />
+									<span>{dMeta.label}{isUsed ? " ✓" : ""}</span>
 								</button>
 							{/each}
 						</div>
 					{:else}
 						<span class="cnd-hint">
-							Click highlighted friendly control tokens (diff ≤ {caps.maxReinfDiff}). Trade Tokens grant extra reinforces.
+							Pick friendly tokens (diff ≤ {caps.maxReinfDiff}). Spend Trade Tokens for extra reinforces.
 						</span>
 					{/if}
 
@@ -355,16 +419,20 @@
 							type="button"
 							class="cnd-seg"
 							class:active={draft.industryMode === "city"}
+							title={`Found a new City on a highlighted hex (difficulty ≤ ${effSlot}, distance ≥ 2 from Cities/City-States).`}
 							onclick={() => (draft.industryMode = "city")}
 						>
+							<Building2 size={12} />
 							Build City {draft.cityTarget ? "✓" : ""}
 						</button>
 						<button
 							type="button"
 							class="cnd-seg"
 							class:active={draft.industryMode === "wonder"}
+							title="Construct one of the 4 face-up World Wonders using Industry slot value, matching Resources (+2 each), Natural Wonders (+2 each), and Trade Tokens."
 							onclick={() => (draft.industryMode = "wonder")}
 						>
+							<Landmark size={12} />
 							Build Wonder {draft.wonderCategory ? "✓" : ""}
 						</button>
 					</div>
@@ -372,14 +440,15 @@
 					{#if draft.industryMode === "city"}
 						<span class="cnd-hint">
 							{draft.cityTarget
-								? `City site selected at (${draft.cityTarget.q}, ${draft.cityTarget.r}).`
-								: `Click a highlighted map hex (difficulty ≤ ${effSlot}, distance ≥ 2 from Cities/City-States).`}
+								? `City site at (${draft.cityTarget.q}, ${draft.cityTarget.r}).`
+								: `Pick a glowing hex (diff ≤ ${effSlot}, dist ≥ 2 from Cities).`}
 						</span>
 					{:else}
 						<div class="cnd-wonder-strip">
 							{#each ALL_WONDER_CATEGORIES as cat (cat)}
 								{@const mSlot = gameState.wonderMarket[cat]}
 								{@const wDef = mSlot.wonderId ? WONDER_BY_ID[mSlot.wonderId] : null}
+								{@const cMeta = WONDER_CATEGORY_META[cat]}
 								{#if wDef}
 									{@const prod = computeWonderProduction(
 										gameState,
@@ -397,13 +466,18 @@
 										class="cnd-wonder-mini"
 										class:active={draft.wonderCategory === cat}
 										class:affordable={prod.affordable}
-										title={wDef.description}
+										style={`--w-col:${cMeta.colorVar};`}
+										title={`${wDef.name} (${cMeta.label} · ${wDef.era}) — ${wDef.description} [Production ${prod.production}/${prod.cost}]`}
 										onclick={() => draft.selectWonderCategory(gameState, player.seat, cat)}
 									>
-										<span class="cnd-w-name">{wDef.name}</span>
-										<span class="cnd-w-cost cnd-num">
-											{prod.production}/{prod.cost}
-											{#if mSlot.discount > 0}<em class="cnd-w-disc">-{mSlot.discount}</em>{/if}
+										<WonderArt wonderId={wDef.id} category={cat} size="sm" />
+										<span class="cnd-w-mini-text">
+											<span class="cnd-w-name">{wDef.name}</span>
+											<span class="cnd-w-cost cnd-num">
+												<Hammer size={10} />
+												{prod.production}/{prod.cost}
+												{#if mSlot.discount > 0}<em class="cnd-w-disc">-{mSlot.discount}</em>{/if}
+											</span>
 										</span>
 									</button>
 								{/if}
@@ -423,13 +497,17 @@
 											class="cnd-seg"
 											class:active={picked > 0}
 											disabled={owned === 0}
+											title={`${RESOURCE_META[res].label}: contributes +2 Production toward ${wDef.name} (${picked}/${owned} included).`}
 											onclick={() => draft.toggleWonderResource(gameState, player.seat, res)}
 										>
-											{RESOURCE_META[res].label} ({picked}/{owned})
+											<ResourceIcon resource={res} size={12} />
+											<span>{RESOURCE_META[res].label} ({picked}/{owned})</span>
 										</button>
 									{/each}
 									{#if playerCities.length > 1}
-										<span class="cnd-hint">City: {draft.wonderCityAt ? `(${draft.wonderCityAt.q},${draft.wonderCityAt.r})` : "Pick on map"}</span>
+										<span class="cnd-hint">
+											City: {draft.wonderCityAt ? `(${draft.wonderCityAt.q},${draft.wonderCityAt.r})` : "Pick on map"}
+										</span>
 									{/if}
 								</div>
 							{/if}
@@ -441,7 +519,9 @@
 				{@const usedIds = new Set(draft.armyActions.map((a) => a.unitId).filter(Boolean))}
 				{@const queuedDeploys = draft.armyActions.filter((a) => a.deployAt).length}
 				<div class="cnd-tray-row">
-					<span class="cnd-label">Armies ({draft.armyActions.length}/{maxArmies}):</span>
+					<span class="cnd-label" title="Move or deploy Armies to march, explore map edges, or attack hostile hexes">
+						<Swords size={12} /> {draft.armyActions.length}/{maxArmies}
+					</span>
 					<div class="cnd-chip-group">
 						{#each existingArmies as army, i (army.id)}
 							{@const used = usedIds.has(army.id)}
@@ -453,7 +533,7 @@
 								disabled={used || draft.armyActions.length >= maxArmies}
 								onclick={() => (draft.activeArmySource = { kind: "unit", id: army.id })}
 							>
-								Army #{i + 1} ({army.pos.q},{army.pos.r}){used ? " ✓" : ""}
+								<Swords size={12} /> #{i + 1} ({army.pos.q},{army.pos.r}){used ? " ✓" : ""}
 							</button>
 						{/each}
 						{#if existingArmies.length + queuedDeploys < player.maxArmies}
@@ -465,8 +545,10 @@
 									class="cnd-seg"
 									class:active
 									disabled={draft.armyActions.length >= maxArmies}
+									title="Deploy a fresh Army from this City and move or attack a highlighted hex."
 									onclick={() => (draft.activeArmySource = { kind: "deploy", coord: city.coord })}
 								>
+									<Building2 size={12} />
 									Deploy @ {city.city?.isCapital ? "Capital" : `City ${i + 1}`}
 								</button>
 							{/each}
@@ -483,27 +565,31 @@
 							<RotateCcw size={12} /> Clear
 						</button>
 					{:else}
-						<span class="cnd-hint">Click a highlighted hex to march, explore at edge, or attack crimson hostile hexes.</span>
+						<span class="cnd-hint">Pick a glowing hex to march, explore, or attack.</span>
 					{/if}
 				</div>
 			{:else if focus === "science"}
 				<div class="cnd-tray-row">
-					<div class="cnd-sci-preview">
-						<Sparkles size={14} />
+					<div
+						class="cnd-sci-preview"
+						title="Advancing your Tech Dial unlocks Focus Card upgrades at milestones 3, 6 (Tier II), 10, 14 (Tier III), and 19, 24 (Tier IV). After 24, the dial loops back to 15."
+					>
+						<FlaskConical size={14} />
 						<span>
 							Tech Dial <strong class="cnd-num">+{scienceDialPreview.steps}</strong>
 							({player.techDial} → <strong class="cnd-num">{scienceDialPreview.nextDial}</strong>)
 						</span>
 						{#if scienceDialPreview.triggers.length > 0}
 							<span class="cnd-upgrade-tag">
-								Triggers Tier {scienceDialPreview.triggers.map((t) => TIER_ROMAN[t as 2 | 3 | 4]).join(", ")} Upgrade!
+								<Sparkles size={11} />
+								Tier {scienceDialPreview.triggers.map((t) => TIER_ROMAN[t as 2 | 3 | 4]).join(", ")} Upgrade
 							</span>
 						{/if}
 					</div>
 
 					{#if card.tier === 2}
-						<label class="cnd-inline-select">
-							<span>Mathematics +1 Token on:</span>
+						<label class="cnd-inline-select" title="Mathematics (Tier II): place +1 Trade Token on any Focus Card">
+							<span>+1 Token:</span>
 							<select bind:value={draft.scienceBonusTokenCard}>
 								{#each ALL_FOCUS_TYPES as ft (ft)}
 									<option value={ft}>{FOCUS_META[ft].label}</option>
@@ -511,12 +597,12 @@
 							</select>
 						</label>
 					{:else if card.tier === 3}
-						<label class="cnd-inline-select">
-							<span>Gain Resource:</span>
+						<label class="cnd-inline-select" title="Scientific Theory (Tier III): take 1 Resource token from the supply">
+							<span>Resource:</span>
 							<select bind:value={draft.scienceBonusResource}>
 								{#each ALL_RESOURCES as r (r)}
 									{#if gameState.resourceSupply[r] > 0}
-										<option value={r}>{RESOURCE_META[r].label} ({gameState.resourceSupply[r]} left)</option>
+										<option value={r}>{RESOURCE_META[r].label} ({gameState.resourceSupply[r]})</option>
 									{/if}
 								{/each}
 							</select>
@@ -526,9 +612,11 @@
 							type="button"
 							class="cnd-seg"
 							class:active={draft.scienceNukeMode}
+							title="Nuclear Fission (Tier IV): optionally remove all units & control tokens in a target hex and its adjacent hexes."
 							onclick={() => (draft.scienceNukeMode = !draft.scienceNukeMode)}
 						>
-							Nuclear Strike {draft.scienceNukeTarget ? `(${draft.scienceNukeTarget.q},${draft.scienceNukeTarget.r})` : "(Optional)"}
+							<Atom size={12} />
+							Nuclear Strike {draft.scienceNukeTarget ? `(${draft.scienceNukeTarget.q},${draft.scienceNukeTarget.r})` : ""}
 						</button>
 					{/if}
 				</div>
@@ -538,21 +626,37 @@
 {/if}
 
 <style>
+	/* Floating overlay anchored above Focus Row inside .cnd-main — ZERO map layout shift! */
 	.cnd-tray {
-		flex-shrink: 0;
-		width: 100%;
-		background: var(--cnd-bg-elevated);
-		border-top: 2px solid var(--tray-accent);
-		box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.42);
+		position: absolute;
+		left: 50%;
+		bottom: 12px;
+		transform: translateX(-50%);
+		width: max-content;
+		min-width: min(560px, calc(100% - 24px));
+		max-width: calc(100% - 24px);
+		border-radius: 12px;
+		background:
+			radial-gradient(
+				ellipse 60% 85% at 12% 0%,
+				color-mix(in srgb, var(--tray-accent) 20%, transparent) 0%,
+				transparent 70%
+			),
+			var(--cnd-bg-elevated);
+		border: 1px solid color-mix(in srgb, var(--tray-accent) 44%, var(--cnd-border));
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--tray-accent) 16%, var(--cnd-card-inset)),
+			var(--cnd-shadow-lg);
 		backdrop-filter: blur(12px);
-		z-index: 28;
+		z-index: 32;
+		overflow: hidden;
 	}
 
 	.cnd-tray-top {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 7px 12px;
+		gap: 8px;
+		padding: 7px 11px;
 		border-bottom: 1px solid var(--cnd-border-subtle);
 		flex-wrap: wrap;
 	}
@@ -565,10 +669,13 @@
 	}
 
 	.cnd-tray-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		padding: 2px 7px;
-		border-radius: 5px;
-		background: color-mix(in srgb, var(--tray-accent) 22%, transparent);
-		border: 1px solid var(--tray-accent);
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--tray-accent) 18%, transparent);
+		border: 1px solid color-mix(in srgb, var(--tray-accent) 52%, transparent);
 		color: var(--tray-accent);
 		font-size: 10.5px;
 		font-weight: 800;
@@ -580,26 +687,27 @@
 		padding: 2px 7px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
+		border: 1px solid color-mix(in srgb, var(--cnd-gold) 45%, transparent);
 		color: var(--cnd-gold-bright);
-		font-size: 11px;
-		font-weight: 700;
+		font-size: 10.5px;
+		font-weight: 800;
 	}
 
 	.cnd-token-ctrl {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		padding: 2px 7px;
+		gap: 4px;
+		padding: 2px 6px;
 		border-radius: 7px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border);
-		font-size: 11.5px;
+		font-size: 11px;
 		font-weight: 600;
 		color: var(--cnd-gold-bright);
 	}
 
 	.cnd-tok-val {
-		min-width: 24px;
+		min-width: 22px;
 		text-align: center;
 		font-weight: 800;
 	}
@@ -612,14 +720,16 @@
 	}
 
 	.cnd-tray-body {
-		padding: 7px 12px 8px;
+		padding: 7px 11px 8px;
 		overflow-x: auto;
+		max-height: 150px;
+		overflow-y: auto;
 	}
 
 	.cnd-tray-row {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 7px;
 		flex-wrap: wrap;
 		font-size: 12px;
 	}
@@ -637,7 +747,7 @@
 		align-items: center;
 		gap: 5px;
 		padding: 4px 9px;
-		border-radius: 6px;
+		border-radius: 7px;
 		border: 1px solid var(--cnd-border);
 		background: var(--cnd-bg-subtle);
 		font-size: 11.5px;
@@ -656,14 +766,11 @@
 		color: var(--cnd-gold-bright);
 	}
 
-	.cnd-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-	}
-
 	.cnd-label {
-		font-weight: 700;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-weight: 800;
 		color: var(--cnd-text-muted);
 		font-size: 11.5px;
 	}
@@ -700,31 +807,66 @@
 	.cnd-wonder-mini {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 4px 8px;
-		border-radius: 7px;
-		border: 1px solid var(--cnd-border);
-		background: var(--cnd-bg-subtle);
+		gap: 7px;
+		padding: 4px 8px 4px 5px;
+		border-radius: 8px;
+		border: 1px solid color-mix(in srgb, var(--w-col) 40%, var(--cnd-border));
+		background:
+			radial-gradient(
+				ellipse 90% 80% at 15% 50%,
+				color-mix(in srgb, var(--w-col) 16%, transparent) 0%,
+				transparent 75%
+			),
+			var(--cnd-card-surface);
+		box-shadow: inset 0 0 0 1px var(--cnd-card-inset);
 		font-size: 11.5px;
 		font-weight: 600;
+		text-align: left;
+		transition:
+			border-color 140ms ease,
+			box-shadow 140ms ease,
+			transform 120ms ease;
+	}
+
+	.cnd-wonder-mini:hover {
+		border-color: color-mix(in srgb, var(--w-col) 75%, var(--cnd-gold-bright));
+		transform: translateY(-1px);
 	}
 
 	.cnd-wonder-mini.affordable {
-		border-color: rgba(69, 190, 123, 0.55);
+		border-color: color-mix(in srgb, var(--cnd-success) 68%, var(--cnd-border));
 	}
 
 	.cnd-wonder-mini.active {
-		background: var(--cnd-gold-soft);
 		border-color: var(--cnd-gold-bright);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 42%, transparent),
+			0 0 0 1px var(--cnd-gold-bright);
 		color: var(--cnd-gold-bright);
 	}
 
+	.cnd-w-mini-text {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		line-height: 1.15;
+	}
+
+	.cnd-w-name {
+		font-weight: 700;
+	}
+
 	.cnd-w-cost {
-		padding: 1px 5px;
-		border-radius: 4px;
-		background: rgba(0, 0, 0, 0.25);
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
 		font-size: 10.5px;
 		font-weight: 800;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-wonder-mini.affordable .cnd-w-cost {
+		color: var(--cnd-success);
 	}
 
 	.cnd-w-disc {
@@ -739,15 +881,39 @@
 		gap: 6px;
 		color: var(--cnd-focus-science);
 		font-size: 12px;
+		flex-wrap: wrap;
 	}
 
 	.cnd-upgrade-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		padding: 2px 7px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 11px;
-		font-weight: 700;
+		font-size: 10.5px;
+		font-weight: 800;
+	}
+
+	@media (min-width: 820px) {
+		:global(.cnd-main.has-drawer) .cnd-tray {
+			left: calc((100% - 392px) / 2);
+			min-width: 0;
+			max-width: calc(100% - 416px);
+		}
+	}
+
+	@media (max-width: 760px) {
+		.cnd-tray {
+			bottom: 8px;
+			width: calc(100% - 16px);
+			min-width: 0;
+			max-width: calc(100% - 16px);
+		}
+		.cnd-hide-xs {
+			display: none;
+		}
 	}
 </style>

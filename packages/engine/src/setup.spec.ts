@@ -4,7 +4,7 @@ import { ALL_LEADER_IDS, LEADER_BY_ID } from "./content/leaders.js";
 import { DISTRICTS, GOVERNMENTS, UNIQUE_FOCUS_CARDS, getFocusCard } from "./content/cards.js";
 import { MAP_TILE_BY_ID, MAP_TILES } from "./content/tiles.js";
 import { CITY_STATES } from "./content/city-states.js";
-import { WORLD_WONDERS } from "./content/wonders.js";
+import { WONDER_BY_ID, WORLD_WONDERS } from "./content/wonders.js";
 import { ALL_VICTORY_CARDS } from "./content/victory.js";
 import { findEnclosedHoles, hexKey, validateTilePlacement } from "./hex.js";
 import { countPlayerCities, countPlayerForts } from "./helpers.js";
@@ -22,7 +22,43 @@ describe("Terra Incognita Setup & Content", () => {
 		assert.equal(Object.keys(GOVERNMENTS).length, 6);
 		assert.equal(ALL_VICTORY_CARDS.length, 12);
 		assert.equal(CITY_STATES.length, 12);
-		assert.equal(WORLD_WONDERS.length, 24);
+		assert.equal(WORLD_WONDERS.length, 36);
+		for (const cat of ["cultural", "economic", "military", "scientific"] as const) {
+			const catWonders = WORLD_WONDERS.filter((w) => w.category === cat);
+			assert.equal(catWonders.length, 9, `Expected 9 ${cat} wonders`);
+			for (const era of ["ancient", "medieval", "modern"] as const) {
+				assert.equal(catWonders.filter((w) => w.era === era).length, 3, `Expected 3 ${era} ${cat} wonders`);
+			}
+		}
+		// Spot-check official FFG A New Dawn + Terra Incognita categories, eras & costs
+		assert.deepEqual(
+			{ c: WONDER_BY_ID["oracle"]!.category, e: WONDER_BY_ID["oracle"]!.era, k: WONDER_BY_ID["oracle"]!.cost },
+			{ c: "scientific", e: "ancient", k: 8 }
+		);
+		assert.deepEqual(
+			{ c: WONDER_BY_ID["petra"]!.category, e: WONDER_BY_ID["petra"]!.era, k: WONDER_BY_ID["petra"]!.cost },
+			{ c: "military", e: "ancient", k: 7 }
+		);
+		assert.deepEqual(
+			{
+				c: WONDER_BY_ID["great_lighthouse"]!.category,
+				e: WONDER_BY_ID["great_lighthouse"]!.era,
+				k: WONDER_BY_ID["great_lighthouse"]!.cost,
+			},
+			{ c: "economic", e: "ancient", k: 8 }
+		);
+		assert.deepEqual(
+			{
+				c: WONDER_BY_ID["stonehenge"]!.category,
+				e: WONDER_BY_ID["stonehenge"]!.era,
+				k: WONDER_BY_ID["stonehenge"]!.cost,
+			},
+			{ c: "cultural", e: "ancient", k: 7 }
+		);
+		assert.deepEqual(
+			{ c: WONDER_BY_ID["pyramids"]!.category, e: WONDER_BY_ID["pyramids"]!.era, k: WONDER_BY_ID["pyramids"]!.cost },
+			{ c: "scientific", e: "ancient", k: 9 }
+		);
 		assert.equal(MAP_TILES.length, 21);
 		assert.deepEqual([...FOCUS_BAR_SLOT_VALUES], [1, 1, 2, 3, 4, 5]);
 

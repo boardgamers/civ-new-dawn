@@ -11,19 +11,37 @@
 		getPlayerControlledResources,
 		getPlayerVictoryCardCount,
 		GOVERNMENTS,
+		isMatureCity,
 		LEADER_BY_ID,
 		VICTORY_CARD_BY_ID,
 		WONDER_BY_ID,
+		type EventIcon,
 		type GameState,
 		type PlayerState,
+		type VictoryAgendaId,
+		type WonderCategory,
 	} from "civ-new-dawn-engine";
 	import {
 		BookOpen,
+		Building2,
+		Castle,
 		CheckCircle2,
+		Coins,
 		Compass,
 		Crown,
+		FlaskConical,
+		Gem,
+		Hammer,
+		Handshake,
+		Hexagon,
 		Landmark,
+		Layers,
+		LayoutGrid,
+		Mountain,
+		Palette,
 		Shield,
+		Sparkles,
+		Swords,
 		Trophy,
 		Users,
 		X,
@@ -36,7 +54,9 @@
 		TIER_ROMAN,
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
+	import ResourceIcon from "./ResourceIcon.svelte";
 	import type { DrawerKind } from "./TopBar.svelte";
+	import WonderArt from "./WonderArt.svelte";
 
 	interface Props {
 		state: GameState;
@@ -57,6 +77,30 @@
 		}
 		return entries.filter(({ entry }) => entry.type === journalFilter);
 	});
+
+	function countPlayerMatureCities(seat: number): number {
+		let count = 0;
+		for (const sp of Object.values(gameState.map)) {
+			if (sp.city?.owner === seat && isMatureCity(gameState, sp, seat)) {
+				count += 1;
+			}
+		}
+		return count;
+	}
+
+	function cleanAgendaDescription(desc: string): string {
+		return desc.replace(/\s*\(continuous\)\.?/gi, ".").replace(/\.\.$/, ".");
+	}
+
+	function eraTooltip(era: "ancient" | "medieval" | "modern"): string {
+		if (era === "ancient") {
+			return "Ancient Era Wonder — stacked at the top of its category deck.";
+		}
+		if (era === "medieval") {
+			return "Medieval Era Wonder — revealed after Ancient Wonders in this deck.";
+		}
+		return "Modern Era Wonder — stacked at the bottom of its category deck.";
+	}
 
 	function wedgePath(index: number, rOuter = 82, rInner = 28): string {
 		const startDeg = index * 60 - 120;
@@ -79,6 +123,56 @@
 		const a = (midDeg * Math.PI) / 180;
 		return { x: 100 + r * Math.cos(a), y: 100 + r * Math.sin(a) };
 	}
+
+	function agendaIconKind(id: VictoryAgendaId): string {
+		switch (id) {
+			case "fortified":
+			case "expeditionary":
+				return "castle";
+			case "civilized":
+				return "palette";
+			case "money_grubber":
+			case "hoarder":
+				return "coins";
+			case "warmonger":
+			case "destroyer":
+				return "swords";
+			case "paranoid":
+			case "technophile":
+			case "scholarly":
+				return "science";
+			case "explorer":
+				return "compass";
+			case "aesthetic":
+				return "mountain";
+			case "populous":
+				return "city";
+			case "preservationist":
+			case "expansionist":
+				return "hex";
+			case "progressive":
+				return "district";
+			case "industrious":
+				return "wonder";
+			case "diplomatic":
+			case "patron":
+				return "handshake";
+			case "defensive":
+				return "shield";
+			case "investor":
+				return "gem";
+			case "governor":
+				return "crown";
+		}
+	}
+
+	function eventIconKind(ic: EventIcon): string {
+		return ic;
+	}
+
+	function categoryIconKind(cat: WonderCategory): WonderCategory {
+		return cat;
+	}
 </script>
 
 {#if activeDrawer}
@@ -86,21 +180,26 @@
 		<div class="cnd-drawer-head">
 			{#if activeDrawer === "eventDial"}
 				<Compass size={16} class="cnd-ico-gold" />
-				<h3 class="cnd-serif">6-Section Event Dial</h3>
+				<h3 class="cnd-serif">Event Dial</h3>
 			{:else if activeDrawer === "victory"}
 				<Trophy size={16} class="cnd-ico-gold" />
-				<h3 class="cnd-serif">Victory Cards (4 of 5 to Win)</h3>
+				<h3 class="cnd-serif">Victory Cards</h3>
 			{:else if activeDrawer === "wonders"}
 				<Landmark size={16} class="cnd-ico-gold" />
-				<h3 class="cnd-serif">World Wonders Market</h3>
+				<h3 class="cnd-serif">World Wonders</h3>
 			{:else if activeDrawer === "players"}
 				<Users size={16} class="cnd-ico-gold" />
-				<h3 class="cnd-serif">Civilizations & Diplomacy</h3>
+				<h3 class="cnd-serif">Civilizations</h3>
 			{:else if activeDrawer === "journal"}
 				<BookOpen size={16} class="cnd-ico-gold" />
 				<h3 class="cnd-serif">Action Journal</h3>
 			{/if}
-			<button type="button" class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto" aria-label="Close drawer" onclick={onClose}>
+			<button
+				type="button"
+				class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto"
+				aria-label="Close drawer"
+				onclick={onClose}
+			>
 				<X size={14} />
 			</button>
 		</div>
@@ -109,7 +208,7 @@
 			<!-- EVENT DIAL -->
 			{#if activeDrawer === "eventDial"}
 				<div class="cnd-dial-visual">
-					<svg viewBox="0 0 200 200" width="188" height="188">
+					<svg viewBox="0 0 200 200" width="184" height="184">
 						{#each EVENT_DIAL_SECTIONS as sec (sec.index)}
 							{@const isCur = sec.index === gameState.eventDial}
 							{@const isNext = sec.index === (gameState.eventDial + 1) % 6}
@@ -155,19 +254,30 @@
 					{#each EVENT_DIAL_SECTIONS as sec (sec.index)}
 						{@const isCur = sec.index === gameState.eventDial}
 						{@const isNext = sec.index === (gameState.eventDial + 1) % 6}
-						<div class="cnd-card-box" class:highlight={isCur}>
+						<div class="cnd-card-box cnd-framed-card" style="--card-tint: var(--cnd-gold);" class:highlight={isCur}>
 							<div class="cnd-box-head">
 								<strong class="cnd-num">Section {sec.index + 1}</strong>
 								{#if isCur}
-									<span class="cnd-badge-gold">Current</span>
+									<span class="cnd-badge-gold" title="Current Event Dial position">Active</span>
 								{:else if isNext}
-									<span class="cnd-badge-info">Next End of Round</span>
+									<span class="cnd-badge-info" title="Will trigger at the end of this round after victory check">Next</span>
 								{/if}
 							</div>
 							{#each sec.icons as ic (ic)}
 								{@const meta = EVENT_ICON_META[ic]}
-								<div class="cnd-event-line">
-									<span class="cnd-dot-sm" style={`background:${meta.color};`}></span>
+								{@const kind = eventIconKind(ic)}
+								<div class="cnd-event-line" title={meta.description}>
+									<span class="cnd-event-ico" style={`color:${meta.color};`}>
+										{#if kind === "barbarianSpawn" || kind === "barbarianMove"}
+											<Swords size={13} />
+										{:else if kind === "district"}
+											<LayoutGrid size={13} />
+										{:else if kind === "government"}
+											<Crown size={13} />
+										{:else}
+											<Landmark size={13} />
+										{/if}
+									</span>
 									<div>
 										<strong>{meta.label}:</strong> {meta.description}
 									</div>
@@ -180,9 +290,16 @@
 			<!-- VICTORY CARDS -->
 			{:else if activeDrawer === "victory"}
 				<div class="cnd-vc-summary">
-					<span>Viewing progress for <strong>{viewedPlayer.name}</strong></span>
-					<span class="cnd-badge-gold cnd-num">
-						{getPlayerVictoryCardCount(gameState, viewedPlayer.seat)} / 4 Needed
+					<span class="cnd-vc-viewer">
+						<span class="cnd-dot-sm" style={`background:${getPlayerColor(viewedPlayer, preferences)};`}></span>
+						<strong>{viewedPlayer.name}</strong>
+					</span>
+					<span
+						class="cnd-badge-gold cnd-num"
+						title="Complete 4 of the 5 active Victory Cards to win. Victory is checked at the end of each round before advancing the Event Dial."
+					>
+						<Trophy size={11} />
+						{getPlayerVictoryCardCount(gameState, viewedPlayer.seat)} / 4 to Win
 					</span>
 				</div>
 
@@ -191,30 +308,94 @@
 						{@const def = VICTORY_CARD_BY_ID[vc.cardId]}
 						{#if def}
 							{@const viewerDone = vc.completedBy.includes(viewedPlayer.seat)}
-							<div class="cnd-card-box" class:highlight={viewerDone}>
-								<div class="cnd-box-head">
-									<span class="cnd-vc-kind" class:fort={vc.kind === "fort"}>
-										{#if vc.kind === "fort"}
-											<Shield size={11} /> Fort · Continuous
-										{:else}
-											<Trophy size={11} /> Standard · Permanent
+							{@const isFort = vc.kind === "fort"}
+							<div
+								class="cnd-card-box cnd-framed-card cnd-vc-card"
+								class:highlight={viewerDone}
+								class:is-fort={isFort}
+								style={`--card-tint:${isFort ? "var(--cnd-focus-military)" : "var(--cnd-gold)"};`}
+							>
+								{#if isFort || viewerDone}
+									<div class="cnd-box-head cnd-vc-head">
+										{#if isFort}
+											<span
+												class="cnd-hold-pill"
+												title="Continuous requirement: you must hold the required Forts to keep this Victory Marker. Losing a Fort removes the marker."
+											>
+												<Castle size={11} /> Hold
+											</span>
 										{/if}
-									</span>
-									{#if viewerDone}
-										<span class="cnd-done-pill"><CheckCircle2 size={12} /> Claimed</span>
-									{/if}
-								</div>
+										{#if viewerDone}
+											<span
+												class="cnd-done-pill cnd-ml-auto"
+												title={isFort
+													? "You currently hold this Fort Victory Card."
+													: "Permanently claimed! Standard Victory Markers cannot be lost."}
+											>
+												<CheckCircle2 size={11} /> Claimed
+											</span>
+										{/if}
+									</div>
+								{/if}
 
-								{#each def.agendas as ag (ag.id)}
+								{#each def.agendas as ag, agIdx (ag.id)}
 									{@const prog = computeAgendaProgress(gameState, viewedPlayer.seat, ag.id)}
+									{@const ico = agendaIconKind(ag.id)}
+									{#if agIdx > 0}
+										<div
+											class="cnd-or-divider"
+											title="Complete either agenda on this card to permanently claim its Victory Marker."
+										>
+											<span>OR</span>
+										</div>
+									{/if}
 									<div class="cnd-agenda-row">
 										<div class="cnd-agenda-top">
-											<strong>{ag.name}</strong>
-											<span class="cnd-num" class:met={prog.met}>
-												{Math.min(prog.current, prog.target)} / {prog.target}
+											<span class="cnd-agenda-name">
+												<span class="cnd-agenda-ico">
+													{#if ico === "castle"}
+														<Castle size={12} />
+													{:else if ico === "palette"}
+														<Palette size={12} />
+													{:else if ico === "coins"}
+														<Coins size={12} />
+													{:else if ico === "swords"}
+														<Swords size={12} />
+													{:else if ico === "science"}
+														<FlaskConical size={12} />
+													{:else if ico === "compass"}
+														<Compass size={12} />
+													{:else if ico === "mountain"}
+														<Mountain size={12} />
+													{:else if ico === "city"}
+														<Building2 size={12} />
+													{:else if ico === "hex"}
+														<Hexagon size={12} />
+													{:else if ico === "district"}
+														<LayoutGrid size={12} />
+													{:else if ico === "wonder"}
+														<Landmark size={12} />
+													{:else if ico === "handshake"}
+														<Handshake size={12} />
+													{:else if ico === "shield"}
+														<Shield size={12} />
+													{:else if ico === "gem"}
+														<Gem size={12} />
+													{:else}
+														<Crown size={12} />
+													{/if}
+												</span>
+												<strong>{ag.name}</strong>
+											</span>
+											<span
+												class="cnd-num cnd-agenda-val"
+												class:met={prog.met}
+												title={`${viewedPlayer.name}'s progress toward ${ag.name}: ${prog.current} / ${prog.target}`}
+											>
+												{Math.min(prog.current, prog.target)}/{prog.target}
 											</span>
 										</div>
-										<div class="cnd-agenda-desc">{ag.description}</div>
+										<div class="cnd-agenda-desc">{cleanAgendaDescription(ag.description)}</div>
 										<div class="cnd-prog-bar">
 											<div
 												class="cnd-prog-fill"
@@ -225,12 +406,9 @@
 									</div>
 								{/each}
 
-								<!-- Completion markers per player -->
-								<div class="cnd-vc-owners">
-									<span class="cnd-vc-olbl">Markers:</span>
-									{#if vc.completedBy.length === 0}
-										<span class="cnd-dim">None yet</span>
-									{:else}
+								{#if vc.completedBy.length > 0}
+									<div class="cnd-vc-owners" title="Civilizations with a Victory Marker on this card">
+										<Trophy size={11} class="cnd-ico-gold" />
 										{#each vc.completedBy as seat (seat)}
 											{@const owner = gameState.players[seat]}
 											{#if owner}
@@ -240,8 +418,8 @@
 												</span>
 											{/if}
 										{/each}
-									{/if}
-								</div>
+									</div>
+								{/if}
 							</div>
 						{/if}
 					{/each}
@@ -249,37 +427,87 @@
 
 			<!-- WORLD WONDERS MARKET -->
 			{:else if activeDrawer === "wonders"}
-				<div class="cnd-stack">
+				<div class="cnd-wonder-stack">
 					{#each ALL_WONDER_CATEGORIES as cat (cat)}
 						{@const slot = gameState.wonderMarket[cat]}
 						{@const wDef = slot.wonderId ? WONDER_BY_ID[slot.wonderId] : null}
 						{@const cMeta = WONDER_CATEGORY_META[cat]}
 						{@const deckLeft = gameState.wonderDecks[cat].length}
-						<div class="cnd-card-box cnd-wonder-card" style={`--w-col:${cMeta.colorVar};`}>
+						{@const catKind = categoryIconKind(cat)}
+						<div
+							class="cnd-card-box cnd-framed-card cnd-wonder-card"
+							class:has-deck={deckLeft > 0}
+							data-wonder-cat={cat}
+							style={`--w-col:${cMeta.colorVar}; --card-tint:${cMeta.colorVar};`}
+						>
 							<div class="cnd-box-head">
-								<span class="cnd-w-cat">{cMeta.label}</span>
-								<span class="cnd-dim cnd-num">{deckLeft} left in deck</span>
-							</div>
-							{#if wDef}
-								<div class="cnd-w-title-row">
-									<strong class="cnd-serif">{wDef.name}</strong>
-									<span class="cnd-era-pill">{wDef.era}</span>
-								</div>
-								<div class="cnd-w-meta">
-									<span class="cnd-badge-gold cnd-num">Cost {wDef.cost}</span>
-									{#if slot.discount > 0}
-										<span class="cnd-done-pill cnd-num">Discount -{slot.discount}</span>
+								<span class="cnd-w-cat" title={`${cMeta.label} World Wonder deck`}>
+									{#if catKind === "cultural"}
+										<Palette size={12} />
+									{:else if catKind === "economic"}
+										<Coins size={12} />
+									{:else if catKind === "military"}
+										<Swords size={12} />
+									{:else}
+										<FlaskConical size={12} />
 									{/if}
-									{#each wDef.resources as res (res)}
-										<span class="cnd-res-chip">
-											<span class="cnd-dot-sm" style={`background:${RESOURCE_META[res].color};`}></span>
-											{RESOURCE_META[res].label}
-										</span>
-									{/each}
+									<span>{cMeta.label}</span>
+								</span>
+
+								<div class="cnd-w-head-right">
+									{#if wDef}
+										<span class="cnd-era-pill" title={eraTooltip(wDef.era)}>{wDef.era}</span>
+									{/if}
+									<span
+										class="cnd-deck-badge cnd-num"
+										data-wonder-deck-count={cat}
+										title={deckLeft > 0
+											? `${deckLeft} more ${cMeta.label} Wonder${deckLeft === 1 ? "" : "s"} stacked face-down in this deck`
+											: `No face-down Wonders remaining in the ${cMeta.label} deck`}
+										aria-label={`${deckLeft} more wonders stacked in the ${cMeta.label} deck`}
+									>
+										<Layers size={11} />
+										{deckLeft}
+									</span>
 								</div>
-								<p class="cnd-w-desc">{wDef.description}</p>
+							</div>
+
+							{#if wDef}
+								<div class="cnd-w-main">
+									<WonderArt wonderId={wDef.id} category={cat} size="md" />
+									<div class="cnd-w-info">
+										<strong class="cnd-serif cnd-w-title">{wDef.name}</strong>
+										<div class="cnd-w-meta">
+											<span
+												class="cnd-badge-gold cnd-num"
+												title={`Production Cost ${wDef.cost}: pay with Industry slot value + Trade Tokens + matching Resources (+2 each) + Natural Wonders (+2 each).`}
+											>
+												<Hammer size={10} />
+												{wDef.cost}
+											</span>
+											{#if slot.discount > 0}
+												<span
+													class="cnd-done-pill cnd-num"
+													title={`Event Dial discount: -${slot.discount} Production cost on this Wonder.`}
+												>
+													-{slot.discount}
+												</span>
+											{/if}
+											{#each wDef.resources as res (res)}
+												<span
+													class="cnd-res-chip"
+													title={`${RESOURCE_META[res].label}: each controlled ${RESOURCE_META[res].label} grants +2 Production toward ${wDef.name}.`}
+												>
+													<ResourceIcon resource={res} size={11} />
+													<span>{RESOURCE_META[res].label}</span>
+												</span>
+											{/each}
+										</div>
+										<p class="cnd-w-desc">{wDef.description}</p>
+									</div>
+								</div>
 							{:else}
-								<p class="cnd-dim">No more {cMeta.label} Wonders remaining.</p>
+								<p class="cnd-dim cnd-w-empty">Deck exhausted.</p>
 							{/if}
 						</div>
 					{/each}
@@ -294,61 +522,151 @@
 						{@const pRes = getPlayerControlledResources(gameState, p.seat)}
 						{@const pNw = countPlayerNaturalWonders(gameState, p.seat)}
 						{@const pGov = p.government ? GOVERNMENTS[p.government] : null}
-						<div class="cnd-card-box cnd-player-card" style={`--p-col:${pCol};`} class:highlight={p.seat === gameState.activePlayer}>
+						{@const cityCount = countPlayerCities(gameState, p.seat)}
+						{@const matureCount = countPlayerMatureCities(p.seat)}
+						{@const distCount = countPlayerDistricts(gameState, p.seat)}
+						{@const fortCount = countPlayerForts(gameState, p.seat)}
+						{@const ctrlCount = countPlayerControlTokens(gameState, p.seat)}
+						{@const tokenCount = p.focusRow.reduce((sum, s) => sum + s.tradeTokens, 0)}
+						{@const vcCount = getPlayerVictoryCardCount(gameState, p.seat)}
+						<div
+							class="cnd-card-box cnd-framed-card cnd-player-card"
+							data-player-card={p.seat}
+							style={`--p-col:${pCol}; --card-tint:${pCol};`}
+							class:highlight={p.seat === gameState.activePlayer}
+						>
 							<div class="cnd-box-head">
-								<span class="cnd-dot-lg" style={`background:${pCol};`}></span>
-								<div>
-									<strong class="cnd-serif">{p.name}</strong>
-									<span class="cnd-dim"> · {lDef.name}</span>
+								<div class="cnd-p-identity">
+									<span class="cnd-civ-emblem" style={`--emblem-col:${pCol};`} aria-hidden="true">
+										<Crown size={12} />
+									</span>
+									<div class="cnd-p-names">
+										<strong class="cnd-serif">{p.name}</strong>
+										<span class="cnd-p-leader">{lDef.name}</span>
+									</div>
 								</div>
-								<span class="cnd-badge-gold cnd-num cnd-ml-auto">
-									{getPlayerVictoryCardCount(gameState, p.seat)}/4 VC
+								<span
+									class="cnd-badge-gold cnd-num"
+									title={`${vcCount} of 4 Victory Cards claimed (${p.name} wins at 4 of 5).`}
+									aria-label={`${vcCount} of 4 Victory Cards`}
+								>
+									<Trophy size={11} />
+									{vcCount}/4
 								</span>
 							</div>
 
-							<div class="cnd-p-stats">
-								<span>Tech <strong class="cnd-num">{p.techDial}</strong> ({TIER_ROMAN[p.techLevel]})</span>
-								<span>Cities <strong class="cnd-num">{countPlayerCities(gameState, p.seat)}</strong></span>
-								<span>Districts <strong class="cnd-num">{countPlayerDistricts(gameState, p.seat)}</strong></span>
-								<span>Forts <strong class="cnd-num">{countPlayerForts(gameState, p.seat)}</strong></span>
-								<span>Control <strong class="cnd-num">{countPlayerControlTokens(gameState, p.seat)}</strong></span>
+							<!-- Crisp Icon+Value Stat Pills -->
+							<div class="cnd-p-stat-grid">
+								<span
+									class="cnd-stat-pill cnd-stat-tech"
+									title={`Tech Dial: ${p.techDial}/24 · Tech Level ${TIER_ROMAN[p.techLevel]} (unlocks Focus Card upgrades at steps 3, 6, 10, 14, 19, 24).`}
+									aria-label={`Tech ${p.techDial}, Level ${TIER_ROMAN[p.techLevel]}`}
+								>
+									<FlaskConical size={12} />
+									<strong class="cnd-num">{p.techDial}</strong>
+									<span class="cnd-stat-sub">{TIER_ROMAN[p.techLevel]}</span>
+								</span>
+
+								<span
+									class="cnd-stat-pill"
+									title={`Cities: ${cityCount} (${matureCount} Mature — a City surrounded by 6 friendly spaces gains +2 Defense and bonus Trade/District yields).`}
+									aria-label={`${cityCount} Cities`}
+								>
+									<Building2 size={12} />
+									<strong class="cnd-num">{cityCount}</strong>
+								</span>
+
+								<span
+									class="cnd-stat-pill"
+									title={`Districts: ${distCount} / 5 built (activate during District Event Dial sections).`}
+									aria-label={`${distCount} Districts`}
+								>
+									<LayoutGrid size={12} />
+									<strong class="cnd-num">{distCount}</strong>
+								</span>
+
+								<span
+									class="cnd-stat-pill"
+									title={`Forts: ${fortCount} controlled (Forts count toward the 2 continuous Fort Victory Cards).`}
+									aria-label={`${fortCount} Forts`}
+								>
+									<Castle size={12} />
+									<strong class="cnd-num">{fortCount}</strong>
+								</span>
+
+								<span
+									class="cnd-stat-pill"
+									title={`Control Tokens: ${ctrlCount} / ${p.maxControlTokens} on the map.`}
+									aria-label={`${ctrlCount} Control Tokens`}
+								>
+									<Hexagon size={12} />
+									<strong class="cnd-num">{ctrlCount}</strong>
+								</span>
+
+								<span
+									class="cnd-stat-pill cnd-stat-gold"
+									title={`Trade Tokens: ${tokenCount} stored across Focus Cards (max 3 per card; spend for extra power, Production, or Combat boosts).`}
+									aria-label={`${tokenCount} Trade Tokens`}
+								>
+									<Coins size={12} />
+									<strong class="cnd-num">{tokenCount}</strong>
+								</span>
 							</div>
 
-							<div class="cnd-p-ability">
-								<strong>{lDef.abilityName}:</strong> {lDef.abilityDescription}
+							<div class="cnd-p-ability" title={`Civilization ability for ${lDef.name} (${lDef.civilization})`}>
+								<Sparkles size={12} class="cnd-p-ab-ico" />
+								<span><strong>{lDef.abilityName}:</strong> {lDef.abilityDescription}</span>
 							</div>
 
 							{#if pGov}
-								<div class="cnd-p-line">
-									<Crown size={12} /> Government: <strong>{pGov.name}</strong> (+{pGov.bonus} {pGov.focusType})
+								<div class="cnd-p-line" title={`Active Government: ${pGov.description}`}>
+									<Crown size={12} class="cnd-ico-gold" />
+									<span><strong>{pGov.name}</strong> (+{pGov.bonus} {pGov.focusType})</span>
 								</div>
 							{/if}
 
 							{#if pRes.length > 0 || pNw > 0}
 								<div class="cnd-p-tags">
 									{#each pRes as r, idx (`${r}-${idx}`)}
-										<span class="cnd-res-chip">
-											<span class="cnd-dot-sm" style={`background:${RESOURCE_META[r].color};`}></span>
+										<span
+											class="cnd-res-chip"
+											title={`${RESOURCE_META[r].label}: +2 Production toward matching World Wonders.`}
+										>
+											<ResourceIcon resource={r} size={11} />
 											{RESOURCE_META[r].label}
 										</span>
 									{/each}
 									{#if pNw > 0}
-										<span class="cnd-badge-gold">★ {pNw} Natural Wonder{pNw > 1 ? "s" : ""}</span>
+										<span
+											class="cnd-badge-gold"
+											title={`${pNw} controlled Natural Wonder${pNw > 1 ? "s" : ""}: reusable +2 Production each toward any World Wonder.`}
+										>
+											<Mountain size={11} /> {pNw} Natural
+										</span>
 									{/if}
 								</div>
 							{/if}
 
 							{#if p.wonders.length > 0}
-								<div class="cnd-p-line">
-									<Landmark size={12} /> Wonders: {p.wonders.map((id) => WONDER_BY_ID[id]?.name ?? id).join(", ")}
+								<div class="cnd-p-tags">
+									{#each p.wonders as wId (wId)}
+										{@const wObj = WONDER_BY_ID[wId]}
+										<span class="cnd-wonder-pill" title={wObj ? `${wObj.name}: ${wObj.description}` : wId}>
+											<Landmark size={11} />
+											{wObj?.name ?? wId}
+										</span>
+									{/each}
 								</div>
 							{/if}
 
 							{#if p.diplomacy.length > 0}
 								<div class="cnd-p-dip">
-									<strong>Diplomacy ({p.diplomacy.length}):</strong>
+									<div class="cnd-p-dip-head" title="Active Diplomacy & City-State cards">
+										<Handshake size={12} />
+										<strong>Diplomacy ({p.diplomacy.length})</strong>
+									</div>
 									{#each p.diplomacy as dip (dip.id)}
-										<div class="cnd-dip-item">
+										<div class="cnd-dip-item" title={dip.description}>
 											<span class="cnd-dip-name">{dip.name}</span> — {dip.description}
 										</div>
 									{/each}
@@ -423,7 +741,7 @@
 		top: 0;
 		right: 0;
 		bottom: 0;
-		width: min(390px, 100%);
+		width: min(392px, 100%);
 		display: flex;
 		flex-direction: column;
 		background: var(--cnd-bg-panel-solid);
@@ -447,8 +765,10 @@
 		font-size: 15px;
 	}
 
-	.cnd-drawer-head :global(.cnd-ico-gold) {
+	.cnd-drawer-head :global(.cnd-ico-gold),
+	.cnd-drawer-body :global(.cnd-ico-gold) {
 		color: var(--cnd-gold-bright);
+		flex-shrink: 0;
 	}
 
 	.cnd-ml-auto {
@@ -459,7 +779,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 10px 12px 16px;
+		padding: 10px 12px 18px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -468,23 +788,61 @@
 	.cnd-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 9px;
 	}
 
-	.cnd-card-box {
+	.cnd-wonder-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: 10px;
+		gap: 13px;
+		padding-bottom: 4px;
+	}
+
+	/* Bespoke tabletop strategy card frame — zero thick flat accent stripes */
+	.cnd-card-box {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 10px 11px;
 		border-radius: 10px;
-		background: var(--cnd-bg-subtle);
+		background: var(--cnd-card-surface);
 		border: 1px solid var(--cnd-border);
+		box-shadow:
+			inset 0 0 0 1px var(--cnd-card-inset),
+			var(--cnd-card-shadow);
 		font-size: 12px;
+	}
+
+	.cnd-framed-card {
+		border-color: color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 42%, var(--cnd-border));
+		background:
+			radial-gradient(
+				ellipse 95% 58% at 18% 0%,
+				color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 18%, transparent) 0%,
+				transparent 74%
+			),
+			var(--cnd-card-surface);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 14%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow);
+	}
+
+	.cnd-framed-card::before {
+		content: "";
+		position: absolute;
+		inset: 4px;
+		border-radius: 7px;
+		border: 1px solid color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 16%, transparent);
+		pointer-events: none;
 	}
 
 	.cnd-card-box.highlight {
 		border-color: var(--cnd-gold-bright);
-		background: var(--cnd-gold-soft);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 34%, var(--cnd-card-inset)),
+			0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 35%, transparent),
+			var(--cnd-card-shadow);
 	}
 
 	.cnd-box-head {
@@ -494,10 +852,11 @@
 		gap: 6px;
 	}
 
+	/* Event Dial */
 	.cnd-dial-visual {
 		display: flex;
 		justify-content: center;
-		padding: 4px 0;
+		padding: 2px 0;
 	}
 
 	.cnd-event-line {
@@ -512,6 +871,14 @@
 		color: var(--cnd-text);
 	}
 
+	.cnd-event-ico {
+		display: inline-flex;
+		align-items: center;
+		margin-top: 2px;
+		flex-shrink: 0;
+	}
+
+	/* Victory Cards */
 	.cnd-vc-summary {
 		display: flex;
 		align-items: center;
@@ -520,21 +887,55 @@
 		color: var(--cnd-text-muted);
 	}
 
-	.cnd-vc-kind {
+	.cnd-vc-viewer {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--cnd-text);
+	}
+
+	.cnd-vc-head {
+		margin-bottom: -1px;
+	}
+
+	.cnd-hold-pill {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		padding: 1px 7px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--cnd-focus-military) 18%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cnd-focus-military) 55%, transparent);
+		color: var(--cnd-focus-military);
 		font-size: 10.5px;
 		font-weight: 800;
 		text-transform: uppercase;
-		color: var(--cnd-gold-bright);
+		letter-spacing: 0.04em;
 	}
 
-	.cnd-vc-kind.fort {
-		color: var(--cnd-focus-military);
+	.cnd-or-divider {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 1px 0;
+		color: var(--cnd-text-dim);
+		font-size: 9.5px;
+		font-weight: 800;
+		letter-spacing: 0.1em;
+	}
+
+	.cnd-or-divider::before,
+	.cnd-or-divider::after {
+		content: "";
+		flex: 1;
+		height: 1px;
+		background: linear-gradient(90deg, transparent, var(--cnd-border), transparent);
 	}
 
 	.cnd-badge-gold {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		padding: 2px 7px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
@@ -571,17 +972,35 @@
 		display: flex;
 		flex-direction: column;
 		gap: 3px;
-		padding-top: 4px;
-		border-top: 1px solid var(--cnd-border-subtle);
 	}
 
 	.cnd-agenda-top {
 		display: flex;
 		justify-content: space-between;
-		align-items: baseline;
+		align-items: center;
+		gap: 6px;
 	}
 
-	.cnd-agenda-top .met {
+	.cnd-agenda-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		color: var(--cnd-text);
+	}
+
+	.cnd-agenda-ico {
+		display: inline-flex;
+		align-items: center;
+		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-agenda-val {
+		font-size: 11.5px;
+		font-weight: 700;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-agenda-val.met {
 		color: var(--cnd-success);
 		font-weight: 800;
 	}
@@ -589,19 +1008,21 @@
 	.cnd-agenda-desc {
 		font-size: 11.5px;
 		color: var(--cnd-text-muted);
+		line-height: 1.32;
 	}
 
 	.cnd-prog-bar {
 		width: 100%;
 		height: 5px;
 		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.1);
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
 		overflow: hidden;
 	}
 
 	.cnd-prog-fill {
 		height: 100%;
-		background: var(--cnd-gold);
+		background: linear-gradient(90deg, var(--cnd-gold) 0%, var(--cnd-gold-bright) 100%);
 		border-radius: 999px;
 	}
 
@@ -614,16 +1035,14 @@
 		align-items: center;
 		gap: 5px;
 		flex-wrap: wrap;
-		padding-top: 4px;
+		padding-top: 5px;
+		border-top: 1px solid var(--cnd-border-subtle);
 		font-size: 11px;
 	}
 
-	.cnd-vc-olbl {
-		color: var(--cnd-text-dim);
-	}
-
 	.cnd-owner-chip,
-	.cnd-res-chip {
+	.cnd-res-chip,
+	.cnd-wonder-pill {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
@@ -631,27 +1050,53 @@
 		border-radius: 999px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 11px;
+		font-size: 10.5px;
 		font-weight: 600;
 	}
 
+	.cnd-wonder-pill {
+		color: var(--cnd-gold-bright);
+		border-color: color-mix(in srgb, var(--cnd-gold) 45%, transparent);
+	}
+
+	/* World Wonders Market — Stacked Deck Cards */
 	.cnd-wonder-card {
-		border-left: 4px solid var(--w-col);
+		z-index: 1;
+	}
+
+	.cnd-wonder-card.has-deck::after {
+		content: "";
+		position: absolute;
+		left: 5px;
+		right: -4px;
+		top: 5px;
+		bottom: -5px;
+		border-radius: 10px;
+		background: var(--cnd-card-stack-bg);
+		border: 1px solid color-mix(in srgb, var(--w-col) 35%, var(--cnd-card-stack-border));
+		box-shadow:
+			3px 3px 0 -1px var(--cnd-card-stack-bg),
+			3px 3px 0 0 color-mix(in srgb, var(--w-col) 22%, var(--cnd-card-stack-border)),
+			0 6px 14px rgba(0, 0, 0, 0.28);
+		z-index: -1;
+		pointer-events: none;
 	}
 
 	.cnd-w-cat {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 		font-size: 10.5px;
 		font-weight: 800;
 		text-transform: uppercase;
+		letter-spacing: 0.05em;
 		color: var(--w-col);
 	}
 
-	.cnd-w-title-row {
-		display: flex;
+	.cnd-w-head-right {
+		display: inline-flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 6px;
-		font-size: 14px;
+		gap: 5px;
 	}
 
 	.cnd-era-pill {
@@ -659,48 +1104,166 @@
 		border-radius: 4px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 10px;
+		font-size: 9.5px;
+		font-weight: 700;
 		text-transform: uppercase;
+		letter-spacing: 0.04em;
 		color: var(--cnd-text-muted);
+	}
+
+	.cnd-deck-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--w-col) 15%, var(--cnd-bg-subtle));
+		border: 1px solid color-mix(in srgb, var(--w-col) 40%, var(--cnd-border));
+		color: var(--cnd-text);
+		font-size: 10.5px;
+		font-weight: 800;
+	}
+
+	.cnd-w-main {
+		display: flex;
+		align-items: flex-start;
+		gap: 9px;
+	}
+
+	.cnd-w-info {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		min-width: 0;
+		flex: 1;
+	}
+
+	.cnd-w-title {
+		font-size: 14px;
+		line-height: 1.2;
+		color: var(--cnd-text);
 	}
 
 	.cnd-w-meta {
 		display: flex;
 		align-items: center;
-		gap: 5px;
+		gap: 4px;
 		flex-wrap: wrap;
 	}
 
 	.cnd-w-desc {
 		margin: 0;
-		font-size: 11.5px;
+		font-size: 11px;
 		color: var(--cnd-text-muted);
-		line-height: 1.38;
+		line-height: 1.35;
 	}
 
-	.cnd-player-card {
-		border-left: 4px solid var(--p-col);
+	.cnd-w-empty {
+		margin: 2px 0 0;
+		font-size: 11.5px;
 	}
 
-	.cnd-p-stats {
+	/* Players & Diplomacy */
+	.cnd-p-identity {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.cnd-civ-emblem {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		background: radial-gradient(
+			circle at 35% 30%,
+			color-mix(in srgb, var(--emblem-col) 85%, #ffffff) 0%,
+			var(--emblem-col) 68%,
+			color-mix(in srgb, var(--emblem-col) 70%, #000000) 100%
+		);
+		border: 1.5px solid color-mix(in srgb, var(--emblem-col) 45%, var(--cnd-gold-bright));
+		box-shadow:
+			inset 0 1px 2px rgba(255, 255, 255, 0.35),
+			0 0 8px color-mix(in srgb, var(--emblem-col) 40%, transparent);
+		color: #fff8e7;
+		flex-shrink: 0;
+	}
+
+	.cnd-p-names {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.2;
+	}
+
+	.cnd-p-names strong {
+		font-size: 13.5px;
+		color: var(--cnd-text);
+	}
+
+	.cnd-p-leader {
+		font-size: 11px;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-p-stat-grid {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
-		font-size: 11.5px;
-		color: var(--cnd-text-muted);
-		padding: 4px 0;
+		gap: 5px;
+		padding: 6px 0 5px;
 		border-top: 1px solid var(--cnd-border-subtle);
 		border-bottom: 1px solid var(--cnd-border-subtle);
 	}
 
-	.cnd-p-stats strong {
+	.cnd-stat-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 7px;
+		border-radius: 6px;
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
+		font-size: 11.5px;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-stat-pill strong {
 		color: var(--cnd-text);
+		font-weight: 800;
+	}
+
+	.cnd-stat-sub {
+		font-size: 10px;
+		font-weight: 700;
+		opacity: 0.85;
+	}
+
+	.cnd-stat-tech {
+		color: var(--cnd-focus-science);
+		border-color: color-mix(in srgb, var(--cnd-focus-science) 32%, var(--cnd-border-subtle));
+	}
+
+	.cnd-stat-gold {
+		color: var(--cnd-gold-bright);
+		border-color: color-mix(in srgb, var(--cnd-gold) 32%, var(--cnd-border-subtle));
 	}
 
 	.cnd-p-ability {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
 		font-size: 11.5px;
 		color: var(--cnd-text-muted);
 		line-height: 1.35;
+	}
+
+	.cnd-p-ability :global(.cnd-p-ab-ico) {
+		color: var(--cnd-gold-bright);
+		margin-top: 2px;
+		flex-shrink: 0;
 	}
 
 	.cnd-p-ability strong {
@@ -710,9 +1273,13 @@
 	.cnd-p-line {
 		display: flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
 		font-size: 11.5px;
 		color: var(--cnd-text-muted);
+	}
+
+	.cnd-p-line strong {
+		color: var(--cnd-text);
 	}
 
 	.cnd-p-tags {
@@ -724,14 +1291,24 @@
 	.cnd-p-dip {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 4px;
 		font-size: 11.5px;
 		color: var(--cnd-text-muted);
 	}
 
+	.cnd-p-dip-head {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		color: var(--cnd-text);
+	}
+
 	.cnd-dip-item {
-		padding-left: 8px;
-		border-left: 2px solid var(--cnd-border);
+		padding: 4px 7px;
+		border-radius: 6px;
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
+		line-height: 1.32;
 	}
 
 	.cnd-dip-name {
@@ -739,6 +1316,7 @@
 		font-weight: 700;
 	}
 
+	/* Journal */
 	.cnd-j-filters {
 		display: flex;
 		gap: 6px;
@@ -759,7 +1337,11 @@
 	}
 
 	.cnd-log-item.is-event {
-		border-left: 3px solid var(--cnd-gold);
+		border-color: color-mix(in srgb, var(--cnd-gold) 52%, var(--cnd-border));
+		background:
+			radial-gradient(ellipse 90% 70% at 0% 50%, var(--cnd-gold-soft) 0%, transparent 72%),
+			var(--cnd-bg-subtle);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold) 15%, transparent);
 	}
 
 	.cnd-log-meta {
@@ -797,14 +1379,6 @@
 	.cnd-dot-sm {
 		width: 8px;
 		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-		margin-top: 3px;
-	}
-
-	.cnd-dot-lg {
-		width: 11px;
-		height: 11px;
 		border-radius: 50%;
 		flex-shrink: 0;
 	}

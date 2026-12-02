@@ -83,7 +83,12 @@
 <header class="cnd-topbar">
 	<!-- Left: Round + Turn Status -->
 	<div class="cnd-tb-left">
-		<span class="cnd-round-chip cnd-num" title="Current Round">R{gameState.round}</span>
+		<span
+			class="cnd-round-chip cnd-num"
+			title={`Round ${gameState.round}: each player takes 1 turn per round, then Victory Cards are checked before advancing the Event Dial.`}
+		>
+			R{gameState.round}
+		</span>
 
 		<div class="cnd-turn-badge" class:my-turn={isMyTurn}>
 			<span class="cnd-turn-dot" style={`background:${activeColor};`}></span>
@@ -115,10 +120,10 @@
 		<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24) -->
 		<div
 			class="cnd-tech-pill"
-			title={`Tech Dial ${viewedPlayer.techDial}/24 — Tech Level ${TIER_ROMAN[viewedPlayer.techLevel]} (Milestones: 3, 6, 10, 14, 19, 24)`}
+			title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Unlocks Focus Card upgrades at steps 3 & 6 (II), 10 & 14 (III), 19 & 24 (IV). Loops 24 → 15.`}
 		>
 			<FlaskConical size={13} class="cnd-sci-ico" />
-			<span class="cnd-tech-lvl cnd-num">L{TIER_ROMAN[viewedPlayer.techLevel]}</span>
+			<span class="cnd-tech-lvl cnd-num">{TIER_ROMAN[viewedPlayer.techLevel]}</span>
 			<div class="cnd-tech-track">
 				<div class="cnd-tech-fill" style={`width:${techPct}%;`}></div>
 				{#each TECH_BREAKPOINTS as bp (bp.step)}
@@ -138,11 +143,11 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "eventDial"}
 			data-drawer-btn="eventDial"
-			title="6-Section Event Dial"
+			title={`Event Dial Section ${gameState.eventDial + 1}/6 (${dialSection.icons.map((i) => EVENT_ICON_META[i].label).join(" + ")}). Advances at the end of every round.`}
 			onclick={() => onToggleDrawer("eventDial")}
 		>
 			<Compass size={13} />
-			<span class="cnd-num">Dial {gameState.eventDial + 1}/6</span>
+			<span class="cnd-num">{gameState.eventDial + 1}/6</span>
 			<span class="cnd-hide-sm cnd-dial-icons">
 				{dialSection.icons.map((i) => EVENT_ICON_META[i].short).join(" + ")}
 			</span>
@@ -154,7 +159,7 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "victory"}
 			data-drawer-btn="victory"
-			title="Victory Cards (4 of 5 to win)"
+			title="Victory Cards: claim 4 of 5 active Victory Cards to win (checked at end of round)."
 			onclick={() => onToggleDrawer("victory")}
 		>
 			<Trophy size={13} />
@@ -168,7 +173,7 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "wonders"}
 			data-drawer-btn="wonders"
-			title="World Wonders Market"
+			title="World Wonders Market: view the 4 face-up Wonders and stacked era decks."
 			onclick={() => onToggleDrawer("wonders")}
 		>
 			<Landmark size={13} />
@@ -181,7 +186,7 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "players"}
 			data-drawer-btn="players"
-			title="Players, Leaders & Diplomacy"
+			title="Civilizations: compare Tech, Cities, Districts, Forts, Control, Wonders & Diplomacy."
 			onclick={() => onToggleDrawer("players")}
 		>
 			<Users size={13} />
@@ -194,7 +199,7 @@
 			class="cnd-pill"
 			class:active={activeDrawer === "journal"}
 			data-drawer-btn="journal"
-			title="Action Journal"
+			title="Action Journal: chronological log of moves and round events."
 			onclick={() => onToggleDrawer("journal")}
 		>
 			<BookOpen size={13} />

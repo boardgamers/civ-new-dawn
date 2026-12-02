@@ -16,7 +16,22 @@
 		type ResourceType,
 		type Terrain,
 	} from "civ-new-dawn-engine";
-	import { Compass, LocateFixed, Minus, Plus } from "lucide-svelte";
+	import {
+		Building2,
+		Castle,
+		Compass,
+		Crown,
+		Flag,
+		Hexagon,
+		Landmark,
+		LocateFixed,
+		Minus,
+		Mountain,
+		Plus,
+		Shield,
+		Swords,
+		Truck,
+	} from "lucide-svelte";
 	import {
 		DISTRICT_META,
 		FOCUS_META,
@@ -28,6 +43,8 @@
 		TERRAIN_LABELS,
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
+	import DistrictIcon from "./DistrictIcon.svelte";
+	import ResourceIcon from "./ResourceIcon.svelte";
 
 	export interface ExplorePreviewHex {
 		coord: HexCoord;
@@ -882,22 +899,37 @@
 			</div>
 			<div class="cnd-inspector-body">
 				{#if sp.naturalWonder}
-					<div class="cnd-insp-row cnd-insp-gold">★ {sp.naturalWonder} (+2 Wonder Prod)</div>
+					<div class="cnd-insp-row cnd-insp-gold">
+						<Mountain size={12} />
+						<strong>{sp.naturalWonder}</strong>
+						<span class="cnd-insp-dim">(+2 Wonder Prod)</span>
+					</div>
 				{/if}
 				{#if sp.resource}
-					<div class="cnd-insp-row">Resource: <strong>{RESOURCE_META[sp.resource].label}</strong></div>
+					<div class="cnd-insp-row">
+						<ResourceIcon resource={sp.resource} size={12} />
+						<strong>{RESOURCE_META[sp.resource].label}</strong>
+						<span class="cnd-insp-dim">(+2 matching Wonder)</span>
+					</div>
 				{/if}
 				{#if sp.city}
 					{@const owner = gameState.players[sp.city.owner]}
 					{@const mature = isMatureCity(gameState, sp, sp.city.owner)}
 					<div class="cnd-insp-row">
 						<span class="cnd-seat-dot" style={`background:${seatColor(sp.city.owner)};`}></span>
-						{owner?.name} — <strong>{sp.city.isCapital ? "Capital" : "City"}</strong>
+						{#if sp.city.isCapital}
+							<Crown size={12} class="cnd-insp-gold" />
+						{:else}
+							<Building2 size={12} />
+						{/if}
+						<span>{owner?.name}</span>
+						<strong>{sp.city.isCapital ? "Capital" : "City"}</strong>
 						{#if mature}<span class="cnd-tag-gold">Mature</span>{/if}
 					</div>
 					{#if sp.city.wonders.length > 0}
-						<div class="cnd-insp-sub">
-							Wonders: {sp.city.wonders.map((id) => WONDER_BY_ID[id]?.name ?? id).join(", ")}
+						<div class="cnd-insp-sub cnd-insp-row">
+							<Landmark size={11} class="cnd-insp-gold" />
+							{sp.city.wonders.map((id) => WONDER_BY_ID[id]?.name ?? id).join(", ")}
 						</div>
 					{/if}
 				{/if}
@@ -905,39 +937,55 @@
 					{@const owner = gameState.players[sp.district.owner]}
 					<div class="cnd-insp-row">
 						<span class="cnd-seat-dot" style={`background:${seatColor(sp.district.owner)};`}></span>
-						{owner?.name} — <strong>{DISTRICTS[sp.district.type].name}</strong>
+						<DistrictIcon district={sp.district.type} size={12} />
+						<span>{owner?.name}</span>
+						<strong>{DISTRICTS[sp.district.type].name}</strong>
 					</div>
 				{/if}
 				{#if sp.control}
 					{@const owner = gameState.players[sp.control.owner]}
 					<div class="cnd-insp-row">
 						<span class="cnd-seat-dot" style={`background:${seatColor(sp.control.owner)};`}></span>
-						{owner?.name} Control {#if sp.control.reinforced}<span class="cnd-tag-gold">Reinforced</span>{/if}
+						<Hexagon size={12} />
+						<span>{owner?.name} Control</span>
+						{#if sp.control.reinforced}
+							<span class="cnd-tag-gold"><Shield size={9} /> Reinforced</span>
+						{/if}
 					</div>
 				{/if}
 				{#if sp.fort}
 					<div class="cnd-insp-row">
-						Fort Citadel —
+						<Castle size={12} />
+						<span>Fort</span>
 						<strong>
-							{sp.fort.owner !== null ? `${gameState.players[sp.fort.owner]?.name} (Owned)` : "Neutral"}
+							{sp.fort.owner !== null ? gameState.players[sp.fort.owner]?.name : "Neutral"}
 						</strong>
 					</div>
 				{/if}
 				{#if sp.cityState}
 					{@const cs = CITY_STATE_BY_ID[sp.cityState.id]}
 					<div class="cnd-insp-row">
-						City-State: <strong>{cs.name}</strong> (Def {cs.defense})
+						<Flag size={12} />
+						<strong>{cs.name}</strong>
+						<span class="cnd-insp-dim">(Def {cs.defense})</span>
 					</div>
 					<div class="cnd-insp-sub">{cs.diplomacyBonus}</div>
 				{/if}
 				{#if hasBarb}
-					<div class="cnd-insp-row cnd-insp-danger">⚔ Barbarian Garrison</div>
+					<div class="cnd-insp-row cnd-insp-danger">
+						<Swords size={12} /> Barbarian
+					</div>
 				{/if}
 				{#each spUnits as u (u.id)}
 					{@const owner = gameState.players[u.owner]}
 					<div class="cnd-insp-row">
 						<span class="cnd-seat-dot" style={`background:${seatColor(u.owner)};`}></span>
-						{owner ? LEADER_BY_ID[owner.leader].civilization : `P${u.owner + 1}`}
+						{#if u.kind === "army"}
+							<Swords size={12} />
+						{:else}
+							<Truck size={12} />
+						{/if}
+						<span>{owner ? LEADER_BY_ID[owner.leader].civilization : `P${u.owner + 1}`}</span>
 						<strong>{u.kind === "army" ? "Army" : "Caravan"}</strong>
 					</div>
 				{/each}
@@ -958,10 +1006,14 @@
 		</button>
 	</div>
 
-	<!-- Unexplored Tiles Counter Badge (bottom-right of map stage) -->
-	<div class="cnd-unexplored-pill" title="Facedown map tiles remaining to explore">
+	<!-- Unexplored Tiles Counter Badge (top-right beside zoom controls — stays clear of floating Action Tray) -->
+	<div
+		class="cnd-unexplored-pill"
+		title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
+	>
 		<Compass size={13} />
-		<span>{gameState.unexploredTileStack.length} Unexplored</span>
+		<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
+		<span class="cnd-unexp-lbl">Unexplored</span>
 	</div>
 </div>
 
@@ -1012,33 +1064,37 @@
 
 	.cnd-unexplored-pill {
 		position: absolute;
-		bottom: 10px;
-		right: 10px;
+		top: 10px;
+		right: 54px;
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		padding: 4px 10px;
+		padding: 5px 10px;
 		border-radius: 999px;
 		background: var(--cnd-bg-panel);
 		border: 1px solid var(--cnd-border);
+		box-shadow:
+			inset 0 0 0 1px var(--cnd-card-inset),
+			var(--cnd-shadow-sm);
+		backdrop-filter: blur(8px);
 		font-size: 11.5px;
 		font-weight: 600;
 		color: var(--cnd-text-muted);
-		box-shadow: var(--cnd-shadow-sm);
-		pointer-events: none;
-		z-index: 10;
+		z-index: 14;
 	}
 
 	.cnd-inspector {
 		position: absolute;
 		top: 10px;
 		left: 10px;
-		max-width: min(260px, calc(100% - 70px));
+		max-width: min(270px, calc(100% - 70px));
 		padding: 8px 10px;
 		border-radius: 10px;
 		background: var(--cnd-bg-panel);
 		border: 1px solid var(--cnd-border);
-		box-shadow: var(--cnd-shadow-md);
+		box-shadow:
+			inset 0 0 0 1px var(--cnd-card-inset),
+			var(--cnd-shadow-md);
 		backdrop-filter: blur(10px);
 		font-size: 12px;
 		pointer-events: none;
@@ -1117,7 +1173,15 @@
 		flex-shrink: 0;
 	}
 
+	.cnd-insp-dim {
+		font-size: 11px;
+		color: var(--cnd-text-dim);
+	}
+
 	.cnd-tag-gold {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
 		padding: 0 5px;
 		border-radius: 4px;
 		background: var(--cnd-gold-soft);

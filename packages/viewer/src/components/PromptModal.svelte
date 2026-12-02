@@ -38,7 +38,8 @@
 		Trophy,
 		X,
 	} from "lucide-svelte";
-	import { DISTRICT_META, FOCUS_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import { FOCUS_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import DistrictIcon from "./DistrictIcon.svelte";
 
 	interface Props {
 		state: GameState;
@@ -417,10 +418,9 @@
 <!-- 4. DISTRICT ACTIVATION PANEL (Non-blocking docked panel so map hexes stay visible!) -->
 {:else if pending?.kind === "districtActivation" && districtContext}
 	{@const ctx = districtContext}
-	{@const dMeta = DISTRICT_META[ctx.item.districtType]}
 	<div class="cnd-dock-prompt" data-prompt-modal="districtActivation">
 		<div class="cnd-dock-head">
-			<span class="cnd-dot-lg" style={`background:${dMeta.color};`}></span>
+			<DistrictIcon district={ctx.item.districtType} size={15} />
 			<strong class="cnd-serif">Activate {ctx.def.name} ({ctx.item.districtKey})</strong>
 			<span class="cnd-dock-sub">{ctx.player.name} — {ctx.def.description}</span>
 		</div>
@@ -650,7 +650,10 @@
 						onclick={() => onSubmit({ type: "draftLeader", leader: lid })}
 					>
 						<div class="cnd-lc-head">
-							<strong class="cnd-serif">{l.name}</strong>
+							<span class="cnd-lc-name">
+								<span class="cnd-lc-dot" style={`background:${l.color};`}></span>
+								<strong class="cnd-serif">{l.name}</strong>
+							</span>
 							<span>{l.civilization}</span>
 						</div>
 						<div class="cnd-lc-ab">
@@ -810,9 +813,17 @@
 		gap: 8px;
 		padding: 12px;
 		border-radius: 10px;
-		background: var(--cnd-bg-subtle);
-		border: 1px solid var(--cnd-border);
-		border-top: 3px solid var(--side-col);
+		background:
+			radial-gradient(
+				ellipse 100% 58% at 50% 0%,
+				color-mix(in srgb, var(--side-col) 22%, transparent) 0%,
+				transparent 74%
+			),
+			var(--cnd-card-surface);
+		border: 1px solid color-mix(in srgb, var(--side-col) 48%, var(--cnd-border));
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--side-col) 16%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow);
 	}
 
 	.cnd-side-head {
@@ -939,11 +950,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		padding: 9px;
-		border-radius: 9px;
-		background: var(--cnd-bg-subtle);
-		border: 1px solid var(--cnd-border);
-		border-top: 3px solid var(--u-accent);
+		padding: 10px;
+		border-radius: 10px;
+		background:
+			radial-gradient(
+				ellipse 105% 58% at 50% 0%,
+				color-mix(in srgb, var(--u-accent) 20%, transparent) 0%,
+				transparent 74%
+			),
+			var(--cnd-card-surface);
+		border: 1px solid color-mix(in srgb, var(--u-accent) 44%, var(--cnd-border));
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--u-accent) 16%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow);
 	}
 
 	.cnd-uc-head {
@@ -994,16 +1013,28 @@
 		color: var(--cnd-gold-bright);
 	}
 
-	/* Docked Non-blocking Prompts (Explore & District Activation) */
+	/* Floating Non-blocking Prompts (Explore & District Activation) — zero map shift */
 	.cnd-dock-prompt {
-		flex-shrink: 0;
+		position: absolute;
+		left: 50%;
+		bottom: 12px;
+		transform: translateX(-50%);
+		width: max-content;
+		min-width: min(520px, calc(100% - 24px));
+		max-width: calc(100% - 24px);
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
 		padding: 9px 12px;
-		background: var(--cnd-bg-elevated);
-		border-top: 2px solid var(--cnd-gold-bright);
-		box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.45);
+		border-radius: 12px;
+		background:
+			radial-gradient(ellipse 65% 85% at 15% 0%, var(--cnd-gold-soft) 0%, transparent 72%),
+			var(--cnd-bg-elevated);
+		border: 1px solid var(--cnd-gold);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 22%, var(--cnd-card-inset)),
+			var(--cnd-shadow-lg);
+		backdrop-filter: blur(12px);
 		z-index: 35;
 	}
 
@@ -1043,12 +1074,6 @@
 		font-weight: 700;
 	}
 
-	.cnd-dot-lg {
-		width: 11px;
-		height: 11px;
-		border-radius: 50%;
-	}
-
 	.cnd-inline-lbl {
 		display: inline-flex;
 		align-items: center;
@@ -1079,9 +1104,17 @@
 		gap: 4px;
 		padding: 12px;
 		border-radius: 10px;
-		border: 1px solid var(--cnd-border);
-		border-top: 3px solid var(--g-accent);
-		background: var(--cnd-bg-card);
+		border: 1px solid color-mix(in srgb, var(--g-accent) 46%, var(--cnd-border));
+		background:
+			radial-gradient(
+				ellipse 100% 60% at 50% 0%,
+				color-mix(in srgb, var(--g-accent) 22%, transparent) 0%,
+				transparent 74%
+			),
+			var(--cnd-card-surface);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--g-accent) 16%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow);
 		text-align: left;
 		font-size: 12px;
 		color: var(--cnd-text-muted);
@@ -1132,11 +1165,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
-		padding: 9px;
-		border-radius: 9px;
-		border: 1px solid var(--cnd-border);
-		border-left: 4px solid var(--l-col);
-		background: var(--cnd-bg-card);
+		padding: 10px;
+		border-radius: 10px;
+		border: 1px solid color-mix(in srgb, var(--l-col) 46%, var(--cnd-border));
+		background:
+			radial-gradient(
+				ellipse 90% 58% at 14% 0%,
+				color-mix(in srgb, var(--l-col) 20%, transparent) 0%,
+				transparent 72%
+			),
+			var(--cnd-card-surface);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--l-col) 15%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow);
 		text-align: left;
 		font-size: 11.5px;
 		color: var(--cnd-text-muted);
@@ -1149,8 +1190,22 @@
 	.cnd-lc-head {
 		display: flex;
 		justify-content: space-between;
-		align-items: baseline;
+		align-items: center;
 		gap: 6px;
+	}
+
+	.cnd-lc-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.cnd-lc-dot {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		flex-shrink: 0;
+		box-shadow: 0 0 6px var(--l-col);
 	}
 
 	.cnd-lc-head strong {
@@ -1202,6 +1257,14 @@
 		height: 8px;
 		border-radius: 50%;
 		margin-right: 6px;
+	}
+
+	@media (min-width: 820px) {
+		:global(.cnd-main.has-drawer) .cnd-dock-prompt {
+			left: calc((100% - 392px) / 2);
+			min-width: 0;
+			max-width: calc(100% - 416px);
+		}
 	}
 
 	@media (max-width: 600px) {

@@ -91,8 +91,16 @@
 				>
 					<!-- Slot Header Rail [1 | 1 | 2 | 3 | 4 | 5] + Terrain Icon -->
 					<div class="cnd-slot-rail">
-						<span class="cnd-slot-badge cnd-num">{rawSlotVal}</span>
-						<span class="cnd-slot-terrain">
+						<span
+							class="cnd-slot-badge cnd-num"
+							title={`Focus Slot ${rawSlotVal} (${terrainSlot.label}): resolves at strength ${rawSlotVal} (up to Difficulty ${rawSlotVal} terrain). Playing a Focus Card slides it to Slot 1 and shifts earlier cards right.`}
+						>
+							{rawSlotVal}
+						</span>
+						<span
+							class="cnd-slot-terrain"
+							title={`Terrain ceiling: ${terrainSlot.label} (Difficulty ${rawSlotVal})`}
+						>
 							{#if terrainSlot.terrain === "grassland"}
 								<Sprout size={11} />
 							{:else if terrainSlot.terrain === "hills"}
@@ -107,7 +115,10 @@
 							<span>{terrainSlot.label}</span>
 						</span>
 						{#if effSlotVal > rawSlotVal}
-							<span class="cnd-eff-badge cnd-num" title={`Effective Slot ${effSlotVal} (shifted right)`}>
+							<span
+								class="cnd-eff-badge cnd-num"
+								title={`Effective Slot ${effSlotVal}: shifted right from Slot ${rawSlotVal} by Government, Wonder, Diplomacy, or Leader bonuses.`}
+							>
 								→ {effSlotVal}
 							</span>
 						{/if}
@@ -115,7 +126,7 @@
 
 					<!-- Card Title Row -->
 					<div class="cnd-card-head">
-						<span class="cnd-focus-icon">
+						<span class="cnd-focus-icon" title={`${meta.label} Focus Card`}>
 							{#if slot.focusType === "culture"}
 								<Palette size={14} />
 							{:else if slot.focusType === "economy"}
@@ -134,7 +145,13 @@
 							<span class="cnd-card-focus-label">{meta.label}</span>
 							<span class="cnd-card-name cnd-serif">{card.name}</span>
 						</div>
-						<span class="cnd-tier-badge" class:unique={card.uniqueForLeader !== undefined}>
+						<span
+							class="cnd-tier-badge"
+							class:unique={card.uniqueForLeader !== undefined}
+							title={card.uniqueForLeader
+								? `Unique Leader Focus Card (Tier ${TIER_ROMAN[slot.tier]}) — unlocked via the Tech Dial.`
+								: `Tier ${TIER_ROMAN[slot.tier]} Focus Card — advance the Science Tech Dial to unlock higher tiers (II–IV).`}
+						>
 							{#if card.uniqueForLeader}
 								<Star size={10} />
 							{/if}
@@ -143,12 +160,15 @@
 					</div>
 
 					<!-- Concise Rules Summary -->
-					<p class="cnd-card-desc">{card.description}</p>
+					<p class="cnd-card-desc" title={card.description}>{card.description}</p>
 
 					<!-- Footer Badges: Trade Tokens, Resting Units, Conquered CS, Government -->
 					<div class="cnd-card-foot">
 						<!-- Trade Tokens (0..3) -->
-						<div class="cnd-token-stack" title={`${slot.tradeTokens} / 3 Trade Tokens`}>
+						<div
+							class="cnd-token-stack"
+							title={`${slot.tradeTokens} / 3 Trade Tokens on ${meta.label}. Spend tokens when resolving this card for +1 effective slot, +1 Wonder Production, extra Reinforce, or +1 Combat / die reroll.`}
+						>
 							{#each [0, 1, 2] as pipIdx (pipIdx)}
 								<span class="cnd-token-pip" class:filled={pipIdx < slot.tradeTokens}></span>
 							{/each}
@@ -159,13 +179,19 @@
 
 						<!-- Resting Caravans / Armies -->
 						{#if slot.focusType === "economy" && restingCaravans > 0}
-							<span class="cnd-mini-chip" title={`${restingCaravans} Caravan(s) resting in supply`}>
+							<span
+								class="cnd-mini-chip"
+								title={`${restingCaravans} Caravan(s) in supply — deploy from a City when resolving Economy to trade or explore.`}
+							>
 								<Truck size={11} />
 								<span class="cnd-num">{restingCaravans}</span>
 							</span>
 						{/if}
 						{#if slot.focusType === "military" && restingArmies > 0}
-							<span class="cnd-mini-chip" title={`${restingArmies} Army/Armies resting in supply`}>
+							<span
+								class="cnd-mini-chip"
+								title={`${restingArmies} Army/Armies in supply — deploy from a City when resolving Military to march, explore, or attack.`}
+							>
 								<Shield size={11} />
 								<span class="cnd-num">{restingArmies}</span>
 							</span>
@@ -173,7 +199,10 @@
 
 						<!-- Conquered City-States -->
 						{#if conqueredCs.length > 0}
-							<span class="cnd-mini-chip cnd-chip-cs" title={`Conquered City-States: ${conqueredCs.join(", ")}`}>
+							<span
+								class="cnd-mini-chip cnd-chip-cs"
+								title={`Conquered City-States (${conqueredCs.join(", ")}): grants a permanent bonus to ${meta.label}.`}
+							>
 								<Landmark size={11} />
 								<span class="cnd-num">{conqueredCs.length}</span>
 							</span>
@@ -181,7 +210,10 @@
 
 						<!-- Active Government Badge -->
 						{#if hasGov && activeGov}
-							<span class="cnd-gov-badge" title={activeGov.description}>
+							<span
+								class="cnd-gov-badge"
+								title={`Active Government: ${activeGov.name} — ${activeGov.description}`}
+							>
 								<Crown size={10} />
 								<span>{activeGov.name} +{activeGov.bonus}</span>
 							</span>
@@ -224,11 +256,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
-		padding: 6px 8px 7px;
-		border-radius: 9px;
-		border: 1px solid var(--cnd-border);
-		border-top: 3px solid var(--card-accent);
-		background: var(--cnd-bg-card);
+		padding: 7px 9px 7px;
+		border-radius: 10px;
+		border: 1px solid color-mix(in srgb, var(--card-accent) 44%, var(--cnd-border));
+		background:
+			radial-gradient(
+				ellipse 115% 60% at 50% 0%,
+				color-mix(in srgb, var(--card-accent) 22%, transparent) 0%,
+				transparent 74%
+			),
+			var(--cnd-card-surface);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 16%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow);
 		text-align: left;
 		color: var(--cnd-text);
 		transition:
@@ -237,20 +277,61 @@
 			box-shadow 150ms ease,
 			background 150ms ease;
 		min-width: 0;
+		overflow: hidden;
+	}
+
+	.cnd-focus-card::before,
+	.cnd-focus-card::after {
+		content: "";
+		position: absolute;
+		top: 4px;
+		width: 7px;
+		height: 7px;
+		border-top: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--cnd-card-corner));
+		pointer-events: none;
+		opacity: 0.85;
+	}
+
+	.cnd-focus-card::before {
+		left: 4px;
+		border-left: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--cnd-card-corner));
+		border-top-left-radius: 3px;
+	}
+
+	.cnd-focus-card::after {
+		right: 4px;
+		border-right: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--cnd-card-corner));
+		border-top-right-radius: 3px;
 	}
 
 	.cnd-focus-card.playable:hover:not(:disabled) {
 		transform: translateY(-3px);
-		border-color: var(--card-accent);
-		background: var(--cnd-bg-card-hover);
-		box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+		border-color: color-mix(in srgb, var(--card-accent) 78%, var(--cnd-gold-bright));
+		background:
+			radial-gradient(
+				ellipse 120% 66% at 50% 0%,
+				color-mix(in srgb, var(--card-accent) 30%, transparent) 0%,
+				transparent 76%
+			),
+			var(--cnd-bg-card-hover);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 32%, var(--cnd-card-inset)),
+			var(--cnd-card-shadow-hover);
 	}
 
 	.cnd-focus-card.selected {
 		transform: translateY(-4px);
 		border-color: var(--cnd-gold-bright);
+		background:
+			radial-gradient(
+				ellipse 120% 68% at 50% 0%,
+				color-mix(in srgb, var(--card-accent) 32%, transparent) 0%,
+				transparent 78%
+			),
+			var(--cnd-bg-card-hover);
 		box-shadow:
-			0 0 0 1.5px var(--cnd-gold-bright),
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 55%, transparent),
+			0 0 0 1px var(--cnd-gold-bright),
 			0 8px 22px var(--cnd-gold-glow);
 	}
 
@@ -316,10 +397,12 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 24px;
-		height: 24px;
-		border-radius: 6px;
-		background: color-mix(in srgb, var(--card-accent) 20%, transparent);
+		width: 25px;
+		height: 25px;
+		border-radius: 7px;
+		background: color-mix(in srgb, var(--card-accent) 18%, transparent);
+		border: 1px solid color-mix(in srgb, var(--card-accent) 42%, transparent);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 		color: var(--card-accent);
 		flex-shrink: 0;
 	}

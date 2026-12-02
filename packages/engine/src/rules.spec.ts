@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getFocusCard, getStandardFocusCard } from "./content/cards.js";
 import { VICTORY_CARD_BY_ID } from "./content/victory.js";
+import { WONDER_BY_ID } from "./content/wonders.js";
 import {
 	addTradeTokens,
 	advanceTechDial,
@@ -255,6 +256,7 @@ describe("Terra Incognita Focus Row & Core Actions", () => {
 		state.players[0]!.focusRow = [...state.players[0]!.focusRow.filter((s) => s.focusType !== "industry"), iSlot2];
 		state.players[0]!.resources.push("marble", "mercury", "diamond", "oil");
 		const wonderBefore = state.wonderMarket.cultural.wonderId!;
+		const wonderDef = WONDER_BY_ID[wonderBefore]!;
 		const cap0 = getPlayerCapital(state, 0)!;
 
 		state = applyMove(
@@ -263,7 +265,7 @@ describe("Terra Incognita Focus Row & Core Actions", () => {
 				type: "playIndustry",
 				buildWonderCategory: "cultural",
 				wonderCityAt: cap0.coord,
-				spendResources: ["marble", "diamond"],
+				spendResources: [...wonderDef.resources],
 				spendTokens: 1,
 			},
 			0
