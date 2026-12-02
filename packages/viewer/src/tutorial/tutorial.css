@@ -1,4 +1,10 @@
 /* Historical Atlas styling for @boardgamers/protocol/tutorial/dom guide */
+:has(> .cnd-tutorial-session) {
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+}
+
 .cnd-tutorial-session {
 	display: flex;
 	flex-direction: column;
@@ -21,6 +27,8 @@
 .cnd-tutorial-game-host {
 	flex: 1;
 	min-height: 0;
+	display: flex;
+	flex-direction: column;
 	position: relative;
 	overflow: hidden;
 }
@@ -146,8 +154,14 @@
 
 .bgs-tutorial-highlight {
 	outline: 2px dashed #f0d080;
-	outline-offset: 3px;
+	outline-offset: 2px;
 	box-shadow: 0 0 18px rgba(227, 190, 118, 0.45);
+}
+
+.cnd-main.bgs-tutorial-highlight,
+.cnd-focus-dock.bgs-tutorial-highlight {
+	outline-offset: -3px;
+	box-shadow: inset 0 0 22px rgba(227, 190, 118, 0.35);
 }
 
 .bgs-tutorial-guide .bgs-tutorial-next-chapter {

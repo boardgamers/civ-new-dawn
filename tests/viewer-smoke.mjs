@@ -53,6 +53,7 @@ function findCachedChromium() {
 }
 
 function startStaticServer() {
+	// Mirror the real BGS iframe HTML (no host layout CSS on html/body/#app)
 	const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -60,12 +61,10 @@ function startStaticServer() {
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Civ New Dawn Bundle Smoke Test</title>
 	<link rel="stylesheet" href="/new-dawn-viewer.css" />
-	<style>
-		html, body, #app { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
-	</style>
 </head>
 <body>
 	<div id="app"></div>
+	<p id="tutorial-error" role="alert" hidden></p>
 	<script src="/new-dawn-viewer.iife.js"></script>
 </body>
 </html>`;
@@ -898,6 +897,35 @@ async function run() {
 
 		// Chapter 1: focus-row-and-slots (end-to-end)
 		await launchChapter(allChapters[0]);
+		const tutorialLayout = await page.evaluate(() => {
+			const appRect = document.querySelector("#app")?.getBoundingClientRect();
+			const sessionRect = document.querySelector(".cnd-tutorial-session")?.getBoundingClientRect();
+			const mapRect = document.querySelector(".cnd-main")?.getBoundingClientRect();
+			const focusRect = document.querySelector(".cnd-focus-dock")?.getBoundingClientRect();
+			return {
+				vh: window.innerHeight,
+				appH: appRect?.height ?? 0,
+				sessionH: sessionRect?.height ?? 0,
+				mapH: mapRect?.height ?? 0,
+				focusBottom: focusRect?.bottom ?? 0,
+			};
+		});
+		assert.ok(
+			tutorialLayout.appH >= tutorialLayout.vh - 2,
+			`Expected #app to fill viewport height in tutorial, got ${JSON.stringify(tutorialLayout)}`
+		);
+		assert.ok(
+			tutorialLayout.sessionH >= tutorialLayout.vh - 2,
+			`Expected .cnd-tutorial-session to fill viewport height, got ${JSON.stringify(tutorialLayout)}`
+		);
+		assert.ok(
+			tutorialLayout.mapH >= 350,
+			`Expected tutorial map (.cnd-main) to fill available height (not collapse to 150px), got ${JSON.stringify(tutorialLayout)}`
+		);
+		assert.ok(
+			Math.abs(tutorialLayout.focusBottom - tutorialLayout.vh) <= 2,
+			`Expected Focus Row docked flush to bottom of viewport, got ${JSON.stringify(tutorialLayout)}`
+		);
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="culture"]');
