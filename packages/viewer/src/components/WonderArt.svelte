@@ -4,7 +4,7 @@
 	interface Props {
 		wonderId: string;
 		category: WonderCategory;
-		size?: "sm" | "md";
+		size?: "xs" | "sm" | "md";
 	}
 
 	let { wonderId, category, size = "md" }: Props = $props();
@@ -710,6 +710,12 @@
 		width: 44px;
 		height: 28px;
 		border-radius: 5px;
+	}
+
+	.cnd-wa-xs {
+		width: 34px;
+		height: 22px;
+		border-radius: 4px;
 	}
 
 	.cnd-wonder-art svg {

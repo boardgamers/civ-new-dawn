@@ -23,14 +23,10 @@
 	} from "civ-new-dawn-engine";
 	import {
 		Atom,
-		Building2,
 		Check,
 		Coins,
 		FlaskConical,
 		Hammer,
-		Hexagon,
-		Landmark,
-		LayoutGrid,
 		Minus,
 		Move as MoveIcon,
 		Palette,
@@ -40,7 +36,6 @@
 		Sparkles,
 		Sprout,
 		Swords,
-		Truck,
 		X,
 	} from "lucide-svelte";
 	import type { ActionDraft } from "../lib/action-draft.svelte.js";
@@ -52,6 +47,7 @@
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
 	import DistrictIcon from "./DistrictIcon.svelte";
+	import GameIcon from "./GameIcon.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import WonderArt from "./WonderArt.svelte";
 
@@ -158,7 +154,7 @@
 					class="cnd-token-ctrl"
 					title="Spend Trade Tokens stored on this Focus Card to boost slot strength, Wonder Production, or extra Growth reinforces."
 				>
-					<Coins size={12} />
+					<GameIcon kind="trade" size={14} />
 					<button
 						type="button"
 						class="cnd-btn cnd-btn-sm cnd-btn-icon"
@@ -212,7 +208,7 @@
 							title={`Place up to ${caps.maxPlacements} control token(s) within range ${caps.maxRange} on terrain difficulty ≤ ${effSlot}.`}
 							onclick={() => (draft.cultureMode = "place")}
 						>
-							<Hexagon size={12} />
+							<GameIcon kind="control" size={14} />
 							Place Control ({draft.cultureTargets.length}/{caps.maxPlacements})
 						</button>
 						{#if card.tier >= 2}
@@ -270,7 +266,7 @@
 				{@const queuedDeploys = draft.caravanActions.filter((a) => a.deployAt).length}
 				<div class="cnd-tray-row">
 					<span class="cnd-label" title="Move or deploy Caravans to trade with City-States/Cities or explore map edges">
-						<Truck size={12} /> {draft.caravanActions.length}/{maxCaravans}
+						<GameIcon kind="caravan" size={15} /> {draft.caravanActions.length}/{maxCaravans}
 					</span>
 					<div class="cnd-chip-group">
 						{#each existingCaravans as car, i (car.id)}
@@ -283,7 +279,7 @@
 								disabled={used || draft.caravanActions.length >= maxCaravans}
 								onclick={() => (draft.activeCaravanSource = { kind: "unit", id: car.id })}
 							>
-								<Truck size={12} /> #{i + 1} ({car.pos.q},{car.pos.r}){used ? " ✓" : ""}
+								<GameIcon kind="caravan" size={14} /> #{i + 1} ({car.pos.q},{car.pos.r}){used ? " ✓" : ""}
 							</button>
 						{/each}
 						{#if existingCaravans.length + queuedDeploys < player.maxCaravans}
@@ -299,7 +295,7 @@
 									title="Deploy a fresh Caravan from this City and move it onto a highlighted hex."
 									onclick={() => (draft.activeCaravanSource = { kind: "deploy", coord: city.coord })}
 								>
-									<Building2 size={12} />
+									<GameIcon kind="city" size={14} />
 									Deploy @ {city.city?.isCapital ? "Capital" : `City ${i + 1}`}
 								</button>
 							{/each}
@@ -360,7 +356,7 @@
 							title="Build a District adjacent to one of your Cities. Districts activate during District Event Dial sections."
 							onclick={() => (draft.growthMode = "district")}
 						>
-							<LayoutGrid size={12} />
+							<GameIcon kind="district" size={14} />
 							District ({draft.growthDistricts.length}/{caps.maxDistricts})
 						</button>
 						<button
@@ -422,7 +418,7 @@
 							title={`Found a new City on a highlighted hex (difficulty ≤ ${effSlot}, distance ≥ 2 from Cities/City-States).`}
 							onclick={() => (draft.industryMode = "city")}
 						>
-							<Building2 size={12} />
+							<GameIcon kind="city" size={14} />
 							Build City {draft.cityTarget ? "✓" : ""}
 						</button>
 						<button
@@ -432,7 +428,7 @@
 							title="Construct one of the 4 face-up World Wonders using Industry slot value, matching Resources (+2 each), Natural Wonders (+2 each), and Trade Tokens."
 							onclick={() => (draft.industryMode = "wonder")}
 						>
-							<Landmark size={12} />
+							<GameIcon kind="wonder" size={14} />
 							Build Wonder {draft.wonderCategory ? "✓" : ""}
 						</button>
 					</div>
@@ -520,7 +516,7 @@
 				{@const queuedDeploys = draft.armyActions.filter((a) => a.deployAt).length}
 				<div class="cnd-tray-row">
 					<span class="cnd-label" title="Move or deploy Armies to march, explore map edges, or attack hostile hexes">
-						<Swords size={12} /> {draft.armyActions.length}/{maxArmies}
+						<GameIcon kind="army" size={15} /> {draft.armyActions.length}/{maxArmies}
 					</span>
 					<div class="cnd-chip-group">
 						{#each existingArmies as army, i (army.id)}
@@ -533,7 +529,7 @@
 								disabled={used || draft.armyActions.length >= maxArmies}
 								onclick={() => (draft.activeArmySource = { kind: "unit", id: army.id })}
 							>
-								<Swords size={12} /> #{i + 1} ({army.pos.q},{army.pos.r}){used ? " ✓" : ""}
+								<GameIcon kind="army" size={14} /> #{i + 1} ({army.pos.q},{army.pos.r}){used ? " ✓" : ""}
 							</button>
 						{/each}
 						{#if existingArmies.length + queuedDeploys < player.maxArmies}
@@ -548,7 +544,7 @@
 									title="Deploy a fresh Army from this City and move or attack a highlighted hex."
 									onclick={() => (draft.activeArmySource = { kind: "deploy", coord: city.coord })}
 								>
-									<Building2 size={12} />
+									<GameIcon kind="city" size={14} />
 									Deploy @ {city.city?.isCapital ? "Capital" : `City ${i + 1}`}
 								</button>
 							{/each}
@@ -574,7 +570,7 @@
 						class="cnd-sci-preview"
 						title="Advancing your Tech Dial unlocks Focus Card upgrades at milestones 3, 6 (Tier II), 10, 14 (Tier III), and 19, 24 (Tier IV). After 24, the dial loops back to 15."
 					>
-						<FlaskConical size={14} />
+						<GameIcon kind="tech" size={16} />
 						<span>
 							Tech Dial <strong class="cnd-num">+{scienceDialPreview.steps}</strong>
 							({player.techDial} → <strong class="cnd-num">{scienceDialPreview.nextDial}</strong>)

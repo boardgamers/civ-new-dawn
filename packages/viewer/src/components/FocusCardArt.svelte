@@ -66,13 +66,14 @@
 	const pal = $derived(PALETTES[focusType]);
 </script>
 
-<div class="cnd-focus-art" data-focus-art={focusType} aria-hidden="true">
-	<svg viewBox="0 0 180 48" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
+<div
+	class="cnd-focus-art"
+	data-focus-art={focusType}
+	style={`--fa-top:${pal.bgTop}; --fa-bot:${pal.bgBot}; --fa-glow:${pal.glow}; --fa-brass:${pal.brass};`}
+	aria-hidden="true"
+>
+	<svg viewBox="0 -3 180 54" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
 		<defs>
-			<linearGradient id={`fa-bg-${uid}`} x1="0" y1="0" x2="0" y2="1">
-				<stop offset="0%" stop-color={pal.bgTop} />
-				<stop offset="100%" stop-color={pal.bgBot} />
-			</linearGradient>
 			<radialGradient id={`fa-glow-${uid}`} cx="50%" cy="62%" r="58%">
 				<stop offset="0%" stop-color={pal.glow} stop-opacity="0.34" />
 				<stop offset="65%" stop-color={pal.glow} stop-opacity="0.08" />
@@ -80,9 +81,8 @@
 			</radialGradient>
 		</defs>
 
-		<!-- Warm engraved vignette plate -->
-		<rect x="0" y="0" width="180" height="48" fill={`url(#fa-bg-${uid})`} />
-		<rect x="0" y="0" width="180" height="48" fill={`url(#fa-glow-${uid})`} />
+		<!-- Warm engraved radial highlight -->
+		<rect x="-40" y="-3" width="260" height="54" fill={`url(#fa-glow-${uid})`} />
 
 		<!-- Delicate copperplate sky etching lines -->
 		<g stroke={pal.ink} stroke-opacity="0.1" stroke-width="0.6">
@@ -291,18 +291,6 @@
 			</g>
 		{/if}
 
-		<!-- Subtle Engraved Inner Double-Rule Border -->
-		<rect
-			x="1.5"
-			y="1.5"
-			width="177"
-			height="45"
-			rx="4"
-			fill="none"
-			stroke={pal.brass}
-			stroke-opacity="0.42"
-			stroke-width="0.9"
-		/>
 	</svg>
 </div>
 
@@ -310,11 +298,14 @@
 	.cnd-focus-art {
 		position: relative;
 		width: 100%;
-		height: 40px;
+		height: 44px;
 		border-radius: 6px;
 		overflow: hidden;
+		background: linear-gradient(180deg, var(--fa-top) 0%, var(--fa-bot) 100%);
 		border: 1px solid color-mix(in srgb, var(--card-accent, var(--cnd-gold)) 42%, var(--cnd-border));
-		box-shadow: inset 0 1px 0 rgba(255, 244, 218, 0.14);
+		box-shadow:
+			inset 0 0 0 2px color-mix(in srgb, var(--fa-brass) 24%, transparent),
+			inset 0 1px 0 rgba(255, 244, 218, 0.14);
 		flex-shrink: 0;
 	}
 
@@ -326,7 +317,7 @@
 
 	@media (max-width: 760px) {
 		.cnd-focus-art {
-			height: 34px;
+			height: 36px;
 		}
 	}
 </style>

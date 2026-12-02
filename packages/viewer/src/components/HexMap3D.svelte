@@ -1,8 +1,18 @@
 <script lang="ts">
 	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
-	import type { GameState, HexCoord, HexKey, MapSpace } from "civ-new-dawn-engine";
+	import {
+		CITY_STATE_BY_ID,
+		LEADER_BY_ID,
+		type FocusType,
+		type GameState,
+		type HexCoord,
+		type HexKey,
+		type LeaderId,
+		type MapSpace,
+	} from "civ-new-dawn-engine";
 	import {
 		Compass,
+		Flag,
 		LocateFixed,
 		Minus,
 		Plus,
@@ -17,13 +27,16 @@
 		buildOverlays3D,
 		buildTabletopGround,
 		ResourceTracker,
+		TERRAIN_HEIGHT_3D,
 	} from "../lib/map3d-scene.js";
 	import {
+		FOCUS_META,
 		getPlayerColor,
 		getPlayerOwnedHexKeys,
 		type FocusCoordRequest,
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
+	import CivEmblem from "./CivEmblem.svelte";
 	import type { ExplorePreviewHex } from "./HexMap.svelte";
 
 	interface Props {
@@ -39,6 +52,7 @@
 		darkTheme?: boolean;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
+		onBackgroundClick?: () => void;
 		onWebGLFallback?: () => void;
 	}
 
@@ -55,6 +69,7 @@
 		darkTheme = true,
 		onHexClick,
 		onHexHover,
+		onBackgroundClick,
 		onWebGLFallback,
 	}: Props = $props();
 
@@ -63,6 +78,8 @@
 	let hoveredKey = $state<HexKey | null>(null);
 	let draggingMode = $state<"none" | "pan" | "orbit">("none");
 	let ready = $state(false);
+	let boardRebuilds = 0;
+	let boardRebuildCount = $state(0);
 
 	// Three.js persistent core objects (non-reactive for zero Svelte proxy overhead)
 	let renderer: THREE.WebGLRenderer | null = null;
@@ -84,6 +101,133 @@
 	let pulsingMeshes: THREE.Mesh[] = [];
 	let boardBounds = { cx: 0, cz: 0, radius: 7 };
 	let initializedMapSig = "";
+	let lastRenderW = 0;
+	let lastRenderH = 0;
+
+	// Screen-space projected HTML map flags (constant sharp pixel size at every zoom level!)
+	type MapFlagAnchor =
+		| {
+				id: string;
+				kind: "capital" | "city";
+				hexKey: HexKey;
+				worldX: number;
+				worldY: number;
+				worldZ: number;
+				leader: LeaderId;
+				name: string;
+				color: string;
+				isActive: boolean;
+		  }
+		| {
+				id: string;
+				kind: "cityState";
+				hexKey: HexKey;
+				worldX: number;
+				worldY: number;
+				worldZ: number;
+				name: string;
+				focusType: FocusType;
+				conqueredLeader: LeaderId | null;
+				conqueredColor: string | null;
+		  };
+
+	const mapFlags = $derived.by((): MapFlagAnchor[] => {
+		const out: MapFlagAnchor[] = [];
+		for (const sp of Object.values(gameState.map)) {
+			if (sp.city) {
+				const owner = gameState.players[sp.city.owner];
+				if (!owner) {
+					continue;
+				}
+				const { x, z } = axialToWorld3D(sp.coord);
+				const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+				out.push({
+					id: `city:${sp.key}`,
+					kind: sp.city.isCapital ? "capital" : "city",
+					hexKey: sp.key,
+					worldX: x,
+					worldY: topY + (sp.city.isCapital ? 0.92 : 0.62),
+					worldZ: z,
+					leader: owner.leader,
+					name: owner.name || LEADER_BY_ID[owner.leader].civilization,
+					color: getPlayerColor(owner, preferences),
+					isActive: owner.seat === gameState.activePlayer && !gameState.ended,
+				});
+			} else if (sp.cityState) {
+				const csDef = CITY_STATE_BY_ID[sp.cityState.id];
+				const { x, z } = axialToWorld3D(sp.coord);
+				const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+				const conqOwner =
+					sp.cityState.conqueredBy !== null ? (gameState.players[sp.cityState.conqueredBy] ?? null) : null;
+				out.push({
+					id: `cs:${sp.key}`,
+					kind: "cityState",
+					hexKey: sp.key,
+					worldX: x,
+					worldY: topY + 0.56,
+					worldZ: z,
+					name: csDef.name,
+					focusType: csDef.focusType,
+					conqueredLeader: conqOwner ? conqOwner.leader : null,
+					conqueredColor: conqOwner ? getPlayerColor(conqOwner, preferences) : null,
+				});
+			}
+		}
+		return out;
+	});
+
+	let currentFlags: MapFlagAnchor[] = [];
+	const flagElements = new Map<string, HTMLElement>();
+	const projVec = new THREE.Vector3();
+
+	function registerFlagNode(node: HTMLElement, id: string) {
+		flagElements.set(id, node);
+		// Position immediately on mount so there's zero frame at (0,0)
+		updateProjectedFlags();
+		return {
+			destroy() {
+				flagElements.delete(id);
+			},
+		};
+	}
+
+	function updateProjectedFlags(): void {
+		if (!camera || lastRenderW <= 0 || lastRenderH <= 0 || currentFlags.length === 0) {
+			return;
+		}
+		camera.updateMatrixWorld();
+		for (const flag of currentFlags) {
+			const el = flagElements.get(flag.id);
+			if (!el) {
+				continue;
+			}
+			projVec.set(flag.worldX, flag.worldY, flag.worldZ).project(camera);
+			if (projVec.z < -1 || projVec.z > 1) {
+				el.style.visibility = "hidden";
+				continue;
+			}
+			const sx = (projVec.x * 0.5 + 0.5) * lastRenderW;
+			const sy = (-projVec.y * 0.5 + 0.5) * lastRenderH;
+			if (sx < -120 || sx > lastRenderW + 120 || sy < -80 || sy > lastRenderH + 80) {
+				el.style.visibility = "hidden";
+				continue;
+			}
+			el.style.visibility = "visible";
+			el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+		}
+	}
+
+	$effect(() => {
+		currentFlags = mapFlags;
+		updateProjectedFlags();
+	});
+
+	function renderNow(): void {
+		if (renderer && scene && camera) {
+			renderer.render(scene, camera);
+			updateProjectedFlags();
+		}
+	}
 
 	// Smooth damped spherical camera state
 	// Polar = angle down from +Y axis: 0.32 rad ≈ 72° elevation (near top-down), 0.96 rad ≈ 35° elevation (tabletop iso)
@@ -184,26 +328,26 @@
 		if (!scene || !keyLight || !fillLight || !hemiLight) {
 			return;
 		}
-		const bgHex = isDark ? 0x1a1510 : 0xe5d7be;
+		const bgHex = isDark ? 0x0e2027 : 0xb8cbc3;
 		scene.background = new THREE.Color(bgHex);
-		scene.fog = new THREE.Fog(bgHex, 26, 66);
+		scene.fog = new THREE.Fog(bgHex, 28, 68);
 
 		if (isDark) {
 			keyLight.color.setHex(0xffe9c4);
-			keyLight.intensity = 2.0;
-			fillLight.color.setHex(0xd4a46a);
-			fillLight.intensity = 0.52;
-			hemiLight.color.setHex(0xf3dfc0);
-			hemiLight.groundColor.setHex(0x2a2016);
-			hemiLight.intensity = 0.86;
+			keyLight.intensity = 2.05;
+			fillLight.color.setHex(0x88b8b6);
+			fillLight.intensity = 0.55;
+			hemiLight.color.setHex(0xf3e4c8);
+			hemiLight.groundColor.setHex(0x162e36);
+			hemiLight.intensity = 0.9;
 		} else {
-			keyLight.color.setHex(0xfff6e0);
+			keyLight.color.setHex(0xfff6e2);
 			keyLight.intensity = 2.15;
-			fillLight.color.setHex(0xefd5a6);
-			fillLight.intensity = 0.48;
-			hemiLight.color.setHex(0xfff9ec);
-			hemiLight.groundColor.setHex(0x9e8b69);
-			hemiLight.intensity = 0.96;
+			fillLight.color.setHex(0xc8dcd5);
+			fillLight.intensity = 0.52;
+			hemiLight.color.setHex(0xfffaf0);
+			hemiLight.groundColor.setHex(0x7c978f);
+			hemiLight.intensity = 0.98;
 		}
 
 		if (groundGroup) {
@@ -213,6 +357,7 @@
 		}
 		groundGroup = buildTabletopGround(isDark, groundTracker);
 		scene.add(groundGroup);
+		renderNow();
 	}
 
 	function rebuildBoard(
@@ -233,6 +378,8 @@
 		boardGroup = built.group;
 		pickMeshes = built.pickMeshes;
 		boardBounds = built.bounds;
+		boardRebuilds += 1;
+		boardRebuildCount = boardRebuilds;
 		scene.add(boardGroup);
 
 		// Center shadow frustum cleanly around the board
@@ -253,6 +400,7 @@
 			initializedMapSig = sig;
 			fitToBoard(true);
 		}
+		renderNow();
 	}
 
 	function rebuildOverlays(
@@ -289,6 +437,7 @@
 		overlayGroup = built.group;
 		pulsingMeshes = built.pulsingMeshes;
 		scene.add(overlayGroup);
+		renderNow();
 	}
 
 	function resizeRenderer(): void {
@@ -298,9 +447,15 @@
 		const rect = containerEl.getBoundingClientRect();
 		const w = Math.max(1, Math.floor(rect.width));
 		const h = Math.max(1, Math.floor(rect.height));
+		if (w === lastRenderW && h === lastRenderH) {
+			return;
+		}
+		lastRenderW = w;
+		lastRenderH = h;
 		camera.aspect = w / h;
 		camera.updateProjectionMatrix();
 		renderer.setSize(w, h, false);
+		renderNow();
 	}
 
 	function pickHexAtClientPos(clientX: number, clientY: number): HexKey | null {
@@ -406,6 +561,8 @@
 				if (sp) {
 					onHexClick(sp);
 				}
+			} else {
+				onBackgroundClick?.();
 			}
 		}
 	}
@@ -521,6 +678,7 @@
 
 			if (renderer && scene && camera) {
 				renderer.render(scene, camera);
+				updateProjectedFlags();
 			}
 		};
 
@@ -621,6 +779,7 @@
 	class:dragging={draggingMode !== "none"}
 	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey) && !highlights.get(hoveredKey)?.kind.startsWith("preview")}
 	data-map-view-active="3d"
+	data-board-rebuild-count={boardRebuildCount}
 	data-preview-highlight-count={[...highlights.values()].filter((h) => h.kind.startsWith("preview")).length}
 	role="application"
 	aria-label="Terra Incognita 3D interactive tabletop hex map"
@@ -633,6 +792,53 @@
 	oncontextmenu={handleContextMenu}
 >
 	<div bind:this={canvasHostEl} class="cnd-canvas-host"></div>
+
+	<!-- Screen-Space Projected HTML Flags (fixed crisp pixel size at every zoom level!) -->
+	<div class="cnd-map-flags" aria-hidden="true">
+		{#each mapFlags as flag (flag.id)}
+			{#if flag.kind === "capital"}
+				<div
+					use:registerFlagNode={flag.id}
+					class="cnd-flag cnd-flag-capital"
+					class:active={flag.isActive}
+					data-map-flag="capital"
+					data-map-flag-hex={flag.hexKey}
+					style={`--flag-col:${flag.color};`}
+				>
+					<CivEmblem leader={flag.leader} color={flag.color} size={19} active={flag.isActive} />
+					<span class="cnd-flag-name cnd-serif">{flag.name}</span>
+				</div>
+			{:else if flag.kind === "city"}
+				<div
+					use:registerFlagNode={flag.id}
+					class="cnd-flag cnd-flag-city"
+					data-map-flag="city"
+					data-map-flag-hex={flag.hexKey}
+					style={`--flag-col:${flag.color};`}
+				>
+					<CivEmblem leader={flag.leader} color={flag.color} size={15} />
+					<span class="cnd-flag-sub">{flag.name}</span>
+				</div>
+			{:else if flag.kind === "cityState"}
+				<div
+					use:registerFlagNode={flag.id}
+					class="cnd-flag cnd-flag-cs"
+					data-map-flag="cityState"
+					data-map-flag-hex={flag.hexKey}
+					style={`--flag-col:${flag.conqueredColor ?? FOCUS_META[flag.focusType].colorVar};`}
+				>
+					{#if flag.conqueredLeader && flag.conqueredColor}
+						<CivEmblem leader={flag.conqueredLeader} color={flag.conqueredColor} size={15} />
+					{:else}
+						<span class="cnd-flag-cs-ico">
+							<Flag size={10} />
+						</span>
+					{/if}
+					<span class="cnd-flag-cs-name">{flag.name}</span>
+				</div>
+			{/if}
+		{/each}
+	</div>
 
 	<!-- Compact 3D Camera Controls (top-right, matching HexMap.svelte) -->
 	<div class="cnd-map-controls">
@@ -714,6 +920,100 @@
 		height: 100%;
 	}
 
+	/* Crisp Fixed-Size Screen-Space Projected Map Flags (Clash of Cultures style) */
+	.cnd-map-flags {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		pointer-events: none;
+		z-index: 12;
+	}
+
+	.cnd-flag {
+		position: absolute;
+		left: 0;
+		top: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		border-radius: 999px;
+		background: var(--cnd-bg-panel);
+		border: 1.5px solid color-mix(in srgb, var(--flag-col) 74%, var(--cnd-gold));
+		box-shadow:
+			inset 0 0 0 1px var(--cnd-card-inset),
+			0 3px 10px rgba(8, 5, 2, 0.48);
+		color: var(--cnd-text);
+		white-space: nowrap;
+		visibility: hidden;
+		will-change: transform;
+	}
+
+	.cnd-flag::after {
+		content: "";
+		position: absolute;
+		left: 50%;
+		bottom: -5px;
+		transform: translateX(-50%);
+		width: 0;
+		height: 0;
+		border-left: 4px solid transparent;
+		border-right: 4px solid transparent;
+		border-top: 5px solid color-mix(in srgb, var(--flag-col) 74%, var(--cnd-gold));
+	}
+
+	.cnd-flag-capital {
+		padding: 3px 9px 3px 4px;
+		font-size: 12.5px;
+		font-weight: 700;
+		border-color: color-mix(in srgb, var(--cnd-gold-bright) 72%, var(--flag-col));
+	}
+
+	.cnd-flag-capital.active {
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 42%, transparent),
+			0 0 10px var(--cnd-gold-glow),
+			0 3px 10px rgba(8, 5, 2, 0.52);
+	}
+
+	.cnd-flag-name {
+		line-height: 1.1;
+		color: var(--cnd-text);
+	}
+
+	.cnd-flag-city {
+		padding: 2px 7px 2px 3px;
+		font-size: 11px;
+		font-weight: 700;
+	}
+
+	.cnd-flag-sub {
+		color: var(--cnd-text-muted);
+		line-height: 1.1;
+	}
+
+	.cnd-flag-cs {
+		padding: 2px 8px 2px 5px;
+		font-size: 11.5px;
+		font-weight: 700;
+	}
+
+	.cnd-flag-cs-ico {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 15px;
+		height: 15px;
+		border-radius: 50%;
+		background: color-mix(in srgb, var(--flag-col) 28%, transparent);
+		color: color-mix(in srgb, var(--flag-col) 85%, var(--cnd-text));
+		flex-shrink: 0;
+	}
+
+	.cnd-flag-cs-name {
+		line-height: 1.1;
+		color: var(--cnd-text);
+	}
+
 	.cnd-map-controls {
 		position: absolute;
 		top: 10px;
@@ -740,7 +1040,7 @@
 		padding: 6px 12px;
 		border-radius: 999px;
 		background: var(--cnd-bg-panel);
-		border: 1px solid var(--cnd-border);
+		border: 1px solid color-mix(in srgb, var(--cnd-accent-sea) 68%, var(--cnd-border));
 		box-shadow:
 			inset 0 0 0 1px var(--cnd-card-inset),
 			var(--cnd-shadow-sm);
@@ -749,6 +1049,10 @@
 		font-weight: 600;
 		color: var(--cnd-text-muted);
 		z-index: 14;
+	}
+
+	.cnd-unexplored-pill :global(svg) {
+		color: var(--cnd-accent-sea-bright);
 	}
 
 	@media (max-width: 640px) {

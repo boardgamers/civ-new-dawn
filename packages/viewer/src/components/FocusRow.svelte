@@ -12,22 +12,20 @@
 	} from "civ-new-dawn-engine";
 	import {
 		ArrowRight,
-		Coins,
 		CornerUpLeft,
 		Crown,
-		Landmark,
+		Flag,
 		Mountain,
 		MountainSnow,
-		Shield,
 		Sprout,
 		Star,
 		Sun,
 		Trees,
-		Truck,
 	} from "lucide-svelte";
 	import type { FocusHoverPreview } from "../lib/action-draft.svelte.js";
 	import { FOCUS_META, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import FocusCardArt from "./FocusCardArt.svelte";
+	import GameIcon from "./GameIcon.svelte";
 
 	interface Props {
 		state: GameState;
@@ -227,7 +225,7 @@
 								class="cnd-mini-chip"
 								title={`${restingCaravans} Caravan(s) in supply — deploy from a City when resolving Economy to trade or explore.`}
 							>
-								<Truck size={12} />
+								<GameIcon kind="caravan" size={14} />
 								<span class="cnd-num">{restingCaravans}</span>
 							</span>
 						{/if}
@@ -236,7 +234,7 @@
 								class="cnd-mini-chip"
 								title={`${restingArmies} Army/Armies in supply — deploy from a City when resolving Military to march, explore, or attack.`}
 							>
-								<Shield size={12} />
+								<GameIcon kind="army" size={14} />
 								<span class="cnd-num">{restingArmies}</span>
 							</span>
 						{/if}
@@ -246,7 +244,7 @@
 								class="cnd-mini-chip cnd-chip-cs"
 								title={`Conquered City-States (${conqueredCs.join(", ")}): grants a permanent bonus to ${meta.label}.`}
 							>
-								<Landmark size={12} />
+								<Flag size={12} />
 								<span class="cnd-num">{conqueredCs.length}</span>
 							</span>
 						{/if}
@@ -263,7 +261,7 @@
 
 						{#if slot.tradeTokens === 0 && !(slot.focusType === "economy" && restingCaravans > 0) && !(slot.focusType === "military" && restingArmies > 0) && conqueredCs.length === 0 && !hasGov}
 							<span class="cnd-token-empty-hint" title="Trade Tokens accumulate here from Caravan trades and Districts">
-								<Coins size={11} />
+								<GameIcon kind="trade" size={13} color="currentColor" />
 							</span>
 						{/if}
 					</div>
@@ -329,7 +327,6 @@
 	}
 
 	.cnd-focus-card.will-shift {
-		transform: translateX(3px);
 		border-color: color-mix(in srgb, var(--cnd-gold) 65%, var(--cnd-border));
 	}
 

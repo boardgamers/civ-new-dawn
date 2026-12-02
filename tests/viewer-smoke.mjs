@@ -6,11 +6,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import {
+	ALL_WONDER_CATEGORIES,
 	applyMove,
+	CITY_STATE_BY_ID,
+	getEffectiveSlotValue,
 	getExpectedActor,
+	getFocusCard,
+	getFocusSlot,
+	getLegalCultureTargets,
+	hexKey,
 	initGame,
 	LEADER_BY_ID,
 	moveAICore,
+	WONDER_BY_ID,
 	wrapper,
 } from "../packages/engine/dist/index.js";
 
@@ -284,18 +292,47 @@ async function run() {
 		// Capture clean 3D Candlelit Study Dark Atlas screenshot
 		await page.screenshot({ path: "/tmp/civ-new-dawn-atlas-dark.png" });
 
-		// 2. Verify Live Hover Impact Preview on 3D Board + Science Tech Dial + Clean Mouseleave!
-		// Hover Culture (or Military/Economy) and verify live 3D board preview highlights + compact hover badge
+		// Verify screen-space projected HTML map flags (constant crisp pixel size on Capitals & City-States!)
+		const capitalFlagCount = await page.locator('[data-map-flag="capital"]').count();
+		assert.equal(capitalFlagCount, 3, `Expected 3 screen-space Capital flags, got ${capitalFlagCount}`);
+		const csFlagCount = await page.locator('[data-map-flag="cityState"]').count();
+		assert.ok(csFlagCount >= 1, `Expected screen-space City-State flags, got ${csFlagCount}`);
+
+		// Verify bold solid GameIcon consistency (Cities use "city" icon, NEVER "wonder" icon!)
+		const rosterCityIcons = await page.locator('[data-player-roster] [data-game-icon="city"]').count();
+		assert.equal(rosterCityIcons, 3, `Expected 3 City GameIcons in PlayerRoster, got ${rosterCityIcons}`);
+		const rosterWonderIcons = await page.locator('[data-player-roster] [data-game-icon="wonder"]').count();
+		assert.equal(rosterWonderIcons, 0, `PlayerRoster must not use Wonder icon for Cities, got ${rosterWonderIcons}`);
+
+		// 2. Verify Live Hover Impact Preview on 3D Board + ZERO 3D Board Rebuild + ZERO TopBar Height Delta!
+		const topBarHeightBase = await page.evaluate(
+			() => document.querySelector(".cnd-topbar").getBoundingClientRect().height
+		);
+		const boardRebuildsBeforeHover = Number(
+			await page.locator('[data-map-view-active="3d"]').getAttribute("data-board-rebuild-count")
+		);
+
+		// Hover Economy, Military, Culture, Growth, Industry and verify live 3D board preview highlights + compact hover badge
 		let hoveredCardWithBoardImpact = null;
 		let bestPreviewCount = 0;
 		for (const candidate of ["economy", "military", "culture", "growth", "industry"]) {
 			await page.hover(`[data-focus-card="${candidate}"]`);
-			await page.waitForTimeout(160);
+			await page.waitForTimeout(140);
 			const previewCount = Number(
 				await page.locator('[data-map-view-active="3d"]').getAttribute("data-preview-highlight-count")
 			);
 			const badgeVisible = await page.locator(`[data-hover-impact="${candidate}"]`).isVisible();
 			assert.equal(badgeVisible, true, `Expected compact hover impact badge on ${candidate} card`);
+			if (candidate === "industry") {
+				const topBarHeightInd = await page.evaluate(
+					() => document.querySelector(".cnd-topbar").getBoundingClientRect().height
+				);
+				assert.equal(
+					topBarHeightInd,
+					topBarHeightBase,
+					`TopBar height shifted on Industry hover (${topBarHeightBase} -> ${topBarHeightInd})`
+				);
+			}
 			if (previewCount > bestPreviewCount) {
 				bestPreviewCount = previewCount;
 				hoveredCardWithBoardImpact = candidate;
@@ -312,13 +349,31 @@ async function run() {
 		await page.waitForTimeout(180);
 		await page.screenshot({ path: "/tmp/civ-new-dawn-hover.png" });
 
-		// Hover Science and verify TopBar Tech Dial live projection!
+		// Hover Science and verify TopBar Tech Dial live projection + 0px TopBar height delta!
 		await page.hover('[data-focus-card="science"]');
 		await page.waitForSelector("[data-tech-preview]", { timeout: 3000 });
 		const techPreviewText = await page.locator("[data-tech-preview]").innerText();
 		assert.ok(
 			techPreviewText.includes("Tech ") && techPreviewText.includes("→"),
 			`Expected live Tech Dial projection on Science hover, got: "${techPreviewText}"`
+		);
+		const topBarHeightSci = await page.evaluate(
+			() => document.querySelector(".cnd-topbar").getBoundingClientRect().height
+		);
+		assert.equal(
+			topBarHeightSci,
+			topBarHeightBase,
+			`TopBar height shifted on Science hover (${topBarHeightBase} -> ${topBarHeightSci})`
+		);
+
+		// Verify 3D boardGroup NEVER rebuilt during Focus Card hover sweeps (zero flicker!)
+		const boardRebuildsAfterHover = Number(
+			await page.locator('[data-map-view-active="3d"]').getAttribute("data-board-rebuild-count")
+		);
+		assert.equal(
+			boardRebuildsAfterHover,
+			boardRebuildsBeforeHover,
+			`3D boardGroup rebuilt during Focus Card hover (${boardRebuildsBeforeHover} -> ${boardRebuildsAfterHover})`
 		);
 
 		// Move mouse away and verify hover preview clears cleanly!
@@ -484,16 +539,131 @@ async function run() {
 		const mapBoxBefore = await page.locator(".cnd-map-svg").boundingBox();
 		assert.ok(mapBoxBefore, "Expected .cnd-map-svg bounding box");
 
-		// 5a. End-to-end Culture move (place Control Token + Confirm)
-		await page.click('[data-focus-card="culture"]');
-		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
-		const mapBoxAfter = await page.locator(".cnd-map-svg").boundingBox();
-		assert.equal(mapBoxAfter.y, mapBoxBefore.y, "2D Map shifted vertically on Focus Card click");
-		assert.equal(mapBoxAfter.height, mapBoxBefore.height, "2D Map resized vertically on Focus Card click");
+		// 5.1 Verify Water hex note & ZERO empty dividers on Water and plain land hexes
+		const allSpaces = Object.values(gameState.map);
+		const waterSp = allSpaces.find((sp) => sp.terrain === "water");
+		assert.ok(waterSp, "Expected at least one Water hex on the map");
+		await page.locator(`.cnd-hex-cell[data-hex-key="${waterSp.key}"]`).click({ force: true });
+		await page.waitForSelector(`[data-hex-inspector="${waterSp.key}"][data-hex-inspector-pinned="true"]`, {
+			timeout: 3000,
+		});
+		const waterNoteText = await page.locator("[data-water-note]").innerText();
+		assert.ok(
+			waterNoteText.includes("Impassable until Tier III–IV cards"),
+			`Expected helpful Water note, got: "${waterNoteText}"`
+		);
+		const waterBodyTextLen = await page.evaluate(() => {
+			const body = document.querySelector(".cnd-inspector-body");
+			return body ? body.textContent.trim().length : 0;
+		});
+		assert.ok(waterBodyTextLen > 10, "Water hex inspector body should have real text under divider");
+		await page.keyboard.press("Escape");
+		await page.waitForTimeout(120);
+		assert.equal(
+			await page.locator('[data-hex-inspector-pinned="true"]').count(),
+			0,
+			"Expected Escape to dismiss pinned HexInspector"
+		);
 
-		const cultureHexes = page.locator(".cnd-hex-cell.interactive");
-		assert.ok((await cultureHexes.count()) > 0, "Expected reachable glowing hexes for Culture");
-		await cultureHexes.first().click();
+		// Hover a plain land hex with no features and verify ZERO empty horizontal divider!
+		const plainSp = allSpaces.find(
+			(sp) =>
+				sp.terrain !== "water" &&
+				!sp.naturalWonder &&
+				!sp.resource &&
+				!sp.city &&
+				!sp.district &&
+				!sp.control &&
+				!sp.fort &&
+				!sp.cityState &&
+				!gameState.barbarians.some((b) => hexKey(b.pos) === sp.key) &&
+				!gameState.units.some((u) => hexKey(u.pos) === sp.key)
+		);
+		if (plainSp) {
+			await page.locator(`.cnd-hex-cell[data-hex-key="${plainSp.key}"]`).dispatchEvent("mouseenter");
+			await page.waitForSelector(`[data-hex-inspector="${plainSp.key}"]`, { timeout: 3000 });
+			const plainDividerCheck = await page.evaluate(() => {
+				const head = document.querySelector(".cnd-inspector-head");
+				const body = document.querySelector(".cnd-inspector-body");
+				return {
+					hasBodyClass: head ? head.classList.contains("has-body") : false,
+					hasBodyEl: body !== null,
+				};
+			});
+			assert.equal(plainDividerCheck.hasBodyClass, false, "Plain empty hex should not render divider class");
+			assert.equal(plainDividerCheck.hasBodyEl, false, "Plain empty hex should not render empty body");
+			await page.locator(`.cnd-hex-cell[data-hex-key="${plainSp.key}"]`).dispatchEvent("mouseleave");
+		}
+
+		// 5.2 Click a Resource hex -> verify matching face-up World Wonders (with category & cost) + save screenshot!
+		const faceUpResources = new Set();
+		for (const cat of ALL_WONDER_CATEGORIES) {
+			const wId = gameState.wonderMarket[cat].wonderId;
+			if (wId && WONDER_BY_ID[wId]) {
+				for (const r of WONDER_BY_ID[wId].resources) {
+					faceUpResources.add(r);
+				}
+			}
+		}
+		const resourceSp =
+			allSpaces.find((sp) => sp.resource && faceUpResources.has(sp.resource)) ?? allSpaces.find((sp) => sp.resource);
+		assert.ok(resourceSp, "Expected at least one Resource hex on the map");
+		await page.locator(`.cnd-hex-cell[data-hex-key="${resourceSp.key}"]`).click({ force: true });
+		await page.waitForSelector(`[data-matching-wonders="${resourceSp.resource}"]`, { timeout: 3000 });
+		const matchingWonderCount = await page.locator("[data-matching-wonder]").count();
+		assert.ok(
+			matchingWonderCount >= 1,
+			`Expected at least 1 matching face-up Wonder for ${resourceSp.resource}, got ${matchingWonderCount}`
+		);
+		await page.waitForTimeout(150);
+		await page.screenshot({ path: "/tmp/civ-new-dawn-hex-resource.png" });
+
+		// 5.3 Click a City-State hex -> verify Diplomacy Card ability + Trade/Conquer guide + save screenshot!
+		const csSp = allSpaces.find((sp) => sp.cityState);
+		assert.ok(csSp, "Expected at least one City-State hex on the map");
+		const csDef = CITY_STATE_BY_ID[csSp.cityState.id];
+		await page.locator(`.cnd-hex-cell[data-hex-key="${csSp.key}"]`).click({ force: true });
+		await page.waitForSelector(`[data-city-state-detail="${csDef.id}"]`, { timeout: 3000 });
+		const csDetailText = await page.locator(`[data-city-state-detail="${csDef.id}"]`).innerText();
+		assert.ok(csDetailText.includes("City-State"), `Expected City-State header, got: "${csDetailText}"`);
+		assert.ok(
+			csDetailText.includes(csDef.diplomacyBonus),
+			`Expected Diplomacy bonus "${csDef.diplomacyBonus}" in City-State detail`
+		);
+		assert.ok(
+			csDetailText.includes("Trade (Economy)") && csDetailText.includes("Conquer (Military)"),
+			`Expected Trade & Conquer beginner guide in City-State detail, got: "${csDetailText}"`
+		);
+		await page.waitForTimeout(150);
+		await page.screenshot({ path: "/tmp/civ-new-dawn-hex-citystate.png" });
+
+		// 5.4 Map-First Contextual Actions ("Actions Here"): click an actionable hex on your turn -> screenshot -> 1-click activate & confirm!
+		const actorNow = getExpectedActor(gameState);
+		const actorPlayer = gameState.players[actorNow];
+		const cultSlotVal = getEffectiveSlotValue(gameState, actorNow, "culture");
+		const cultCard = getFocusCard(getFocusSlot(actorPlayer, "culture").cardId);
+		const legalCultTargets = getLegalCultureTargets(gameState, actorNow, cultSlotVal, cultCard.tier >= 3 ? 2 : 1);
+		assert.ok(legalCultTargets.length > 0, "Expected at least one legal Culture target hex for contextual action test");
+		const actionableHex = legalCultTargets[0];
+
+		await page.locator(`.cnd-hex-cell[data-hex-key="${actionableHex.key}"]`).click({ force: true });
+		await page.waitForSelector("[data-hex-actions]", { timeout: 3000 });
+		const placeCtrlBtn = page.locator('[data-hex-action="culture-place"]');
+		assert.equal(await placeCtrlBtn.isVisible(), true, "Expected Place Control Token contextual action button");
+		await page.waitForTimeout(150);
+		await page.screenshot({ path: "/tmp/civ-new-dawn-hex-actions.png" });
+
+		// Click contextual action -> verify ActionTray opens with hex pre-selected & 0 map shift -> 1-click Confirm!
+		await placeCtrlBtn.click();
+		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
+		assert.equal(
+			await page.locator('[data-hex-inspector-pinned="true"]').count(),
+			0,
+			"Expected pinned hex panel to close when activating a contextual action"
+		);
+		const mapBoxAfter = await page.locator(".cnd-map-svg").boundingBox();
+		assert.equal(mapBoxAfter.y, mapBoxBefore.y, "2D Map shifted vertically on contextual ActionTray open");
+		assert.equal(mapBoxAfter.height, mapBoxBefore.height, "2D Map resized vertically on contextual ActionTray open");
 		await page.click("[data-confirm-action]");
 		await resolvePendingPrompts();
 
@@ -521,10 +691,24 @@ async function run() {
 		await page.click("[data-confirm-action]");
 		await resolvePendingPrompts();
 
-		// 5d. Play Science & resolve Tech Upgrade if prompted
+		// 5d. Verify Tech Dial Pill interactive popover + 1-click Advance Tech shortcut -> execute Science!
 		if ((await page.locator("[data-prompt-modal]").count()) === 0) {
-			await page.click('[data-focus-card="science"]');
+			await page.click("[data-tech-pill]");
+			await page.waitForSelector("[data-tech-popover]", { timeout: 3000 });
+			const advanceBtn = page.locator("[data-tech-advance-btn]");
+			assert.equal(await advanceBtn.isVisible(), true, "Expected Advance Tech shortcut button in Tech Dial popover");
+			const advText = await advanceBtn.innerText();
+			assert.ok(
+				advText.includes("Advance Tech") && advText.includes("Science"),
+				`Expected Advance Tech · Science label, got: "${advText}"`
+			);
+			await advanceBtn.click();
 			await page.waitForSelector('[data-action-tray="science"]', { timeout: 3000 });
+			assert.equal(
+				await page.locator("[data-tech-popover]").count(),
+				0,
+				"Expected Tech Dial popover to close after clicking Advance Tech"
+			);
 			await page.click("[data-confirm-action]");
 			await resolvePendingPrompts();
 		}
@@ -611,6 +795,9 @@ async function run() {
 		console.log("   - /tmp/civ-new-dawn-atlas-dark.png");
 		console.log("   - /tmp/civ-new-dawn-atlas-light.png");
 		console.log("   - /tmp/civ-new-dawn-hover.png");
+		console.log("   - /tmp/civ-new-dawn-hex-resource.png");
+		console.log("   - /tmp/civ-new-dawn-hex-citystate.png");
+		console.log("   - /tmp/civ-new-dawn-hex-actions.png");
 		console.log("   - /tmp/civ-new-dawn-mobile-atlas.png");
 	} finally {
 		await browser.close();

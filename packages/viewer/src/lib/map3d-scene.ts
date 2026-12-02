@@ -4,19 +4,16 @@ import {
 	hexKey,
 	hexNeighbors,
 	isMatureCity,
-	LEADER_BY_ID,
 	type DistrictType,
 	type FocusType,
 	type GameState,
 	type HexCoord,
 	type HexKey,
-	type LeaderId,
 	type ResourceType,
 	type Terrain,
 } from "civ-new-dawn-engine";
 import * as THREE from "three";
 import type { ExplorePreviewHex } from "../components/HexMap.svelte";
-import { CIV_EMBLEMS } from "./civ-emblems.js";
 import { DISTRICT_META, getPlayerColor, type HexHighlight } from "./ui-helpers.js";
 
 export const HEX_R_3D = 1.0;
@@ -51,7 +48,7 @@ const TERRAIN_COLORS_DARK: Record<Terrain, number> = {
 	forest: 0x35593c,
 	desert: 0xc6a163,
 	mountain: 0x70685f,
-	water: 0x234f5e,
+	water: 0x286878,
 	naturalWonder: 0x3a7670,
 };
 
@@ -61,7 +58,7 @@ const TERRAIN_COLORS_LIGHT: Record<Terrain, number> = {
 	forest: 0x48734d,
 	desert: 0xdab879,
 	mountain: 0x8b8378,
-	water: 0x346d7e,
+	water: 0x4d8c9a,
 	naturalWonder: 0x4a8c83,
 };
 
@@ -166,188 +163,46 @@ export function createHexRingGeometry(innerR: number, outerR: number): THREE.Buf
 	return geom;
 }
 
-/** Create a crisp billboarded Canvas2D sprite showing a player's unique Civ Emblem + nameplate above their Capital. */
-function createCapitalBadgeSprite(
-	leader: LeaderId,
-	civName: string,
-	colorHex: string,
-	tracker: ResourceTracker
-): THREE.Sprite {
-	const w = 256;
-	const h = 160;
+/** Create a radial Aegean sea-chart CanvasTexture for the 3D tabletop ocean backdrop. */
+function createSeaChartTexture(darkTheme: boolean, tracker: ResourceTracker): THREE.CanvasTexture {
+	const size = 512;
 	const canvas = document.createElement("canvas");
-	canvas.width = w;
-	canvas.height = h;
+	canvas.width = size;
+	canvas.height = size;
 	const ctx = canvas.getContext("2d");
-
 	if (ctx) {
-		ctx.clearRect(0, 0, w, h);
-		const cx = w / 2;
-		const cy = 54;
-		const r = 40;
-
-		// Soft outer golden halo
-		const halo = ctx.createRadialGradient(cx, cy, r * 0.65, cx, cy, r + 14);
-		halo.addColorStop(0, "rgba(245, 214, 138, 0.55)");
-		halo.addColorStop(1, "rgba(245, 214, 138, 0)");
-		ctx.fillStyle = halo;
-		ctx.beginPath();
-		ctx.arc(cx, cy, r + 14, 0, Math.PI * 2);
-		ctx.fill();
-
-		// Medallion body in player's color
-		const grad = ctx.createRadialGradient(cx - 12, cy - 14, 6, cx, cy, r);
-		grad.addColorStop(0, "#ffffff");
-		grad.addColorStop(0.18, colorHex);
-		grad.addColorStop(1, colorHex);
-		ctx.fillStyle = grad;
-		ctx.beginPath();
-		ctx.arc(cx, cy, r, 0, Math.PI * 2);
-		ctx.fill();
-
-		// Subtle darkening vignette on lower half
-		const shade = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
-		shade.addColorStop(0, "rgba(255,255,255,0.16)");
-		shade.addColorStop(0.6, "rgba(0,0,0,0)");
-		shade.addColorStop(1, "rgba(0,0,0,0.32)");
-		ctx.fillStyle = shade;
-		ctx.beginPath();
-		ctx.arc(cx, cy, r, 0, Math.PI * 2);
-		ctx.fill();
-
-		// Gilded medallion border
-		ctx.lineWidth = 4.5;
-		ctx.strokeStyle = "#f5d68a";
-		ctx.stroke();
-
-		// Draw exact unique Civ emblem from shared CIV_EMBLEMS Path2D definitions
-		const emblemDef = CIV_EMBLEMS[leader];
-		ctx.save();
-		const scale = 2.4;
-		ctx.translate(cx - 12 * scale, cy - 12 * scale);
-		ctx.scale(scale, scale);
-		ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-		ctx.shadowBlur = 2.5;
-		ctx.shadowOffsetY = 1;
-		for (const p of emblemDef.paths) {
-			const path2d = new Path2D(p.d);
-			ctx.globalAlpha = p.opacity ?? 1;
-			if (p.mode === "fill") {
-				ctx.fillStyle = "#fff8e4";
-				ctx.fill(path2d, "evenodd");
-			} else {
-				ctx.strokeStyle = "#fff8e4";
-				ctx.lineWidth = p.strokeWidth ?? 2;
-				ctx.lineCap = "round";
-				ctx.lineJoin = "round";
-				ctx.stroke(path2d);
-			}
+		const c = size / 2;
+		const grad = ctx.createRadialGradient(c, c, size * 0.04, c, c, size * 0.5);
+		if (darkTheme) {
+			grad.addColorStop(0, "#1d3d47");
+			grad.addColorStop(0.45, "#173139");
+			grad.addColorStop(1, "#0e2027");
+		} else {
+			grad.addColorStop(0, "#d7e4dd");
+			grad.addColorStop(0.5, "#cfddd6");
+			grad.addColorStop(1, "#b8cbc3");
 		}
-		ctx.restore();
-
-		// Nameplate pill underneath medallion
-		const label = civName.length > 14 ? `${civName.slice(0, 13)}…` : civName;
-		ctx.font = '700 24px Georgia, "Times New Roman", serif';
-		const textW = ctx.measureText(label).width;
-		const pillW = Math.min(w - 16, Math.max(96, textW + 28));
-		const pillH = 36;
-		const px = cx - pillW / 2;
-		const py = 104;
-
-		ctx.fillStyle = "rgba(28, 22, 16, 0.92)";
-		ctx.strokeStyle = "#c89b4b";
-		ctx.lineWidth = 2.5;
-		ctx.beginPath();
-		ctx.roundRect(px, py, pillW, pillH, 18);
-		ctx.fill();
-		ctx.stroke();
-
-		ctx.fillStyle = "#f4ead4";
-		ctx.textAlign = "center";
-		ctx.textBaseline = "middle";
-		ctx.fillText(label, cx, py + pillH / 2 + 1);
+		ctx.fillStyle = grad;
+		ctx.fillRect(0, 0, size, size);
 	}
-
 	const tex = tracker.tex(new THREE.CanvasTexture(canvas));
 	tex.colorSpace = THREE.SRGBColorSpace;
 	tex.needsUpdate = true;
-
-	const mat = tracker.mat(
-		new THREE.SpriteMaterial({
-			map: tex,
-			transparent: true,
-			depthTest: false,
-			depthWrite: false,
-		})
-	);
-	const sprite = new THREE.Sprite(mat);
-	sprite.scale.set(1.88, 1.18, 1);
-	sprite.renderOrder = 20;
-	return sprite;
+	return tex;
 }
 
-/** Create a subtle floating label pill sprite for City-States. */
-function createCityStateLabelSprite(name: string, accentHex: number, tracker: ResourceTracker): THREE.Sprite {
-	const w = 220;
-	const h = 54;
-	const canvas = document.createElement("canvas");
-	canvas.width = w;
-	canvas.height = h;
-	const ctx = canvas.getContext("2d");
-
-	if (ctx) {
-		ctx.clearRect(0, 0, w, h);
-		const label = name.length > 13 ? `${name.slice(0, 12)}…` : name;
-		ctx.font = '700 22px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-		const textW = ctx.measureText(label).width;
-		const pillW = Math.min(w - 12, Math.max(84, textW + 26));
-		const pillH = 34;
-		const px = (w - pillW) / 2;
-		const py = (h - pillH) / 2;
-
-		ctx.fillStyle = "rgba(28, 22, 16, 0.9)";
-		ctx.strokeStyle = `#${accentHex.toString(16).padStart(6, "0")}`;
-		ctx.lineWidth = 3;
-		ctx.beginPath();
-		ctx.roundRect(px, py, pillW, pillH, 17);
-		ctx.fill();
-		ctx.stroke();
-
-		ctx.fillStyle = "#f2e7cf";
-		ctx.textAlign = "center";
-		ctx.textBaseline = "middle";
-		ctx.fillText(label, w / 2, h / 2 + 1);
-	}
-
-	const tex = tracker.tex(new THREE.CanvasTexture(canvas));
-	tex.colorSpace = THREE.SRGBColorSpace;
-	tex.needsUpdate = true;
-
-	const mat = tracker.mat(
-		new THREE.SpriteMaterial({
-			map: tex,
-			transparent: true,
-			depthTest: false,
-			depthWrite: false,
-		})
-	);
-	const sprite = new THREE.Sprite(mat);
-	sprite.scale.set(1.22, 0.3, 1);
-	sprite.renderOrder = 15;
-	return sprite;
-}
-
-/** Create decorative tabletop compass rings underneath the board. */
+/** Create decorative Aegean sea-chart tabletop with engraved brass compass rings & rhumb lines. */
 export function buildTabletopGround(darkTheme: boolean, tracker: ResourceTracker): THREE.Group {
 	const group = new THREE.Group();
 
+	const seaTex = createSeaChartTexture(darkTheme, tracker);
 	const groundGeo = tracker.geo(new THREE.CircleGeometry(70, 64));
 	groundGeo.rotateX(-Math.PI / 2);
 	const groundMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: darkTheme ? 0x221b14 : 0xeadec6,
-			roughness: darkTheme ? 0.9 : 0.95,
-			metalness: darkTheme ? 0.05 : 0.02,
+			map: seaTex,
+			roughness: darkTheme ? 0.88 : 0.94,
+			metalness: darkTheme ? 0.06 : 0.02,
 		})
 	);
 	const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -355,23 +210,50 @@ export function buildTabletopGround(darkTheme: boolean, tracker: ResourceTracker
 	ground.receiveShadow = true;
 	group.add(ground);
 
-	// Subtle engraved brass cartographic compass rings
-	const ringColor = darkTheme ? 0xc89b4b : 0x8c6629;
+	// Subtle engraved antique-brass cartographic compass rings
+	const ringColor = darkTheme ? 0xd2a858 : 0x8a6428;
 	const ringMat = tracker.mat(
 		new THREE.MeshBasicMaterial({
 			color: ringColor,
 			transparent: true,
-			opacity: darkTheme ? 0.14 : 0.2,
+			opacity: darkTheme ? 0.16 : 0.22,
 			side: THREE.DoubleSide,
 		})
 	);
-	for (const rad of [7.5, 13.5, 20.5]) {
-		const ringGeo = tracker.geo(new THREE.RingGeometry(rad - 0.035, rad + 0.035, 96));
+	for (const rad of [7.5, 13.5, 20.5, 28.5]) {
+		const ringGeo = tracker.geo(new THREE.RingGeometry(rad - 0.032, rad + 0.032, 96));
 		ringGeo.rotateX(-Math.PI / 2);
 		const ring = new THREE.Mesh(ringGeo, ringMat);
 		ring.position.y = -0.005;
 		group.add(ring);
 	}
+
+	// Portolan sea-chart rhumb lines radiating subtly in antique brass
+	const rhumbPositions: number[] = [];
+	const rhumbCount = 16;
+	for (let i = 0; i < rhumbCount; i += 1) {
+		const angle = (i / rhumbCount) * Math.PI * 2;
+		const rInner = 4.2;
+		const rOuter = 38;
+		rhumbPositions.push(
+			Math.cos(angle) * rInner,
+			-0.006,
+			Math.sin(angle) * rInner,
+			Math.cos(angle) * rOuter,
+			-0.006,
+			Math.sin(angle) * rOuter
+		);
+	}
+	const rhumbGeo = tracker.geo(new THREE.BufferGeometry());
+	rhumbGeo.setAttribute("position", new THREE.Float32BufferAttribute(rhumbPositions, 3));
+	const rhumbMat = tracker.mat(
+		new THREE.LineBasicMaterial({
+			color: ringColor,
+			transparent: true,
+			opacity: darkTheme ? 0.12 : 0.17,
+		})
+	);
+	group.add(new THREE.LineSegments(rhumbGeo, rhumbMat));
 
 	return group;
 }
@@ -856,10 +738,6 @@ export function buildBoard3D(
 			ring.position.y = 0.05;
 			csGroup.add(ring);
 
-			const labelSprite = createCityStateLabelSprite(csDef.name, FOCUS_HEX_COLORS[csDef.focusType], tracker);
-			labelSprite.position.set(0, 0.72, 0);
-			csGroup.add(labelSprite);
-
 			csGroup.position.set(x, topY, z);
 			group.add(csGroup);
 		}
@@ -880,7 +758,6 @@ export function buildBoard3D(
 
 		// City & Capital City
 		if (sp.city) {
-			const owner = gameState.players[sp.city.owner];
 			const pMat = getPlayerMat(sp.city.owner);
 			const mature = isMatureCity(gameState, sp, sp.city.owner);
 			const cityGroup = new THREE.Group();
@@ -927,18 +804,6 @@ export function buildBoard3D(
 					const tip = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.1, 0.14, 8)), goldMat);
 					tip.position.set(sx, 0.48, sz);
 					cityGroup.add(tip);
-				}
-
-				// Floating Civ Emblem + Civ Name Sprite Badge above Capital!
-				if (owner) {
-					const badge = createCapitalBadgeSprite(
-						owner.leader,
-						owner.name || LEADER_BY_ID[owner.leader].civilization,
-						playerColorHex(owner.seat),
-						tracker
-					);
-					badge.position.set(0, 1.42, 0);
-					cityGroup.add(badge);
 				}
 			} else {
 				// Regular City: settlement cluster

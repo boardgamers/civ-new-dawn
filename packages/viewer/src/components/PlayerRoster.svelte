@@ -19,8 +19,6 @@
 		type GameState,
 	} from "civ-new-dawn-engine";
 	import {
-		Building2,
-		Castle,
 		ChevronDown,
 		ChevronUp,
 		Coins,
@@ -28,19 +26,13 @@
 		FlaskConical,
 		Hammer,
 		Handshake,
-		Hexagon,
-		Landmark,
-		LayoutGrid,
 		LocateFixed,
 		Mountain,
 		Palette,
-		Shield,
 		Sparkles,
 		Sprout,
 		Star,
 		Swords,
-		Trophy,
-		Truck,
 		Users,
 		X,
 	} from "lucide-svelte";
@@ -52,6 +44,7 @@
 		TIER_ROMAN,
 	} from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
+	import GameIcon from "./GameIcon.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import WonderArt from "./WonderArt.svelte";
 
@@ -177,18 +170,18 @@
 					</div>
 					<div class="cnd-roster-stats">
 						<span class="cnd-rstat cnd-rstat-gold cnd-num" title={`Victory Cards: ${vcCount} / 4 to win`}>
-							<Trophy size={10} />
+							<GameIcon kind="victory" size={15} />
 							{vcCount}/4
 						</span>
 						<span
 							class="cnd-rstat cnd-rstat-sci cnd-num"
 							title={`Tech Dial: ${p.techDial}/24 (Tier ${TIER_ROMAN[p.techLevel]})`}
 						>
-							<FlaskConical size={10} />
+							<GameIcon kind="tech" size={15} />
 							{p.techDial}
 						</span>
 						<span class="cnd-rstat cnd-num" title={`Cities: ${cityCount}`}>
-							<Landmark size={10} />
+							<GameIcon kind="city" size={15} />
 							{cityCount}
 						</span>
 					</div>
@@ -277,14 +270,14 @@
 			<!-- Compact Icon Stats -->
 			<div class="cnd-pd-stats">
 				<span class="cnd-pd-stat cnd-pd-gold cnd-num" title={`Victory Cards: ${vcCount} / 4 to win`}>
-					<Trophy size={11} />
+					<GameIcon kind="victory" size={16} />
 					<strong>{vcCount}/4</strong>
 				</span>
 				<span
 					class="cnd-pd-stat cnd-pd-sci cnd-num"
 					title={`Tech Dial: ${p.techDial}/24 · Level ${TIER_ROMAN[p.techLevel]}`}
 				>
-					<FlaskConical size={11} />
+					<GameIcon kind="tech" size={16} />
 					<strong>{p.techDial}</strong>
 					<span class="cnd-pd-sub">{TIER_ROMAN[p.techLevel]}</span>
 				</span>
@@ -292,37 +285,37 @@
 					class="cnd-pd-stat cnd-num"
 					title={`Cities: ${cityCount} (${matureCount} Mature)`}
 				>
-					<Building2 size={11} />
+					<GameIcon kind="city" size={16} />
 					<strong>{cityCount}</strong>
 				</span>
 				<span class="cnd-pd-stat cnd-num" title={`Districts: ${distCount} / 5`}>
-					<LayoutGrid size={11} />
+					<GameIcon kind="district" size={16} />
 					<strong>{distCount}</strong>
 				</span>
 				<span class="cnd-pd-stat cnd-num" title={`Forts: ${fortCount}`}>
-					<Castle size={11} />
+					<GameIcon kind="fort" size={16} />
 					<strong>{fortCount}</strong>
 				</span>
 				<span class="cnd-pd-stat cnd-num" title={`Control Tokens: ${ctrlCount} / ${p.maxControlTokens}`}>
-					<Hexagon size={11} />
+					<GameIcon kind="control" size={16} />
 					<strong>{ctrlCount}</strong>
 				</span>
 				<span class="cnd-pd-stat cnd-pd-gold cnd-num" title={`Total Trade Tokens on Focus Row: ${totalTokens}`}>
-					<Coins size={11} />
+					<GameIcon kind="trade" size={16} />
 					<strong>{totalTokens}</strong>
 				</span>
 				<span
 					class="cnd-pd-stat cnd-num"
 					title={`Armies: ${deployedArmies} on map, ${restingArmies} resting in supply`}
 				>
-					<Swords size={11} />
+					<GameIcon kind="army" size={16} />
 					<strong>{deployedArmies}/{p.maxArmies}</strong>
 				</span>
 				<span
 					class="cnd-pd-stat cnd-num"
 					title={`Caravans: ${deployedCaravans} on map, ${restingCaravans} resting in supply`}
 				>
-					<Truck size={11} />
+					<GameIcon kind="caravan" size={16} />
 					<strong>{deployedCaravans}/{p.maxCaravans}</strong>
 				</span>
 			</div>
@@ -392,12 +385,12 @@
 								</span>
 								{#if slot.focusType === "economy" && restingCaravans > 0}
 									<span class="cnd-mf-unit cnd-num" title={`${restingCaravans} resting Caravan(s)`}>
-										<Truck size={9} />{restingCaravans}
+										<GameIcon kind="caravan" size={12} />{restingCaravans}
 									</span>
 								{/if}
 								{#if slot.focusType === "military" && restingArmies > 0}
 									<span class="cnd-mf-unit cnd-num" title={`${restingArmies} resting Army/Armies`}>
-										<Shield size={9} />{restingArmies}
+										<GameIcon kind="army" size={12} />{restingArmies}
 									</span>
 								{/if}
 								{#if hasGov && pGov}

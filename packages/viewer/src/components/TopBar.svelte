@@ -2,6 +2,7 @@
 	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 	import {
 		EVENT_DIAL_SECTIONS,
+		getEffectiveSlotValue,
 		getExpectedActor,
 		getPlayerVictoryCardCount,
 		LEADER_BY_ID,
@@ -13,18 +14,21 @@
 		BookOpen,
 		Box,
 		Compass,
-		FlaskConical,
-		Landmark,
 		Map as MapIcon,
 		Moon,
 		Sparkles,
 		Sun,
-		Trophy,
 		Users,
+		X,
 	} from "lucide-svelte";
-	import type { IndustryHoverPreview, ScienceHoverPreview } from "../lib/action-draft.svelte.js";
+	import {
+		previewFocusCardHover,
+		type IndustryHoverPreview,
+		type ScienceHoverPreview,
+	} from "../lib/action-draft.svelte.js";
 	import { EVENT_ICON_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
+	import GameIcon from "./GameIcon.svelte";
 
 	export type DrawerKind = "eventDial" | "victory" | "wonders" | "players" | "journal" | null;
 
@@ -37,11 +41,13 @@
 		darkTheme: boolean;
 		mapView: "3d" | "2d";
 		replayActive: boolean;
+		canAct?: boolean;
 		sciencePreview?: ScienceHoverPreview | null;
 		industryPreview?: IndustryHoverPreview | null;
 		onToggleDrawer: (drawer: Exclude<DrawerKind, null>) => void;
 		onToggleTheme: () => void;
 		onSetMapView: (mode: "3d" | "2d") => void;
+		onActivateScience?: () => void;
 	}
 
 	let {
@@ -53,12 +59,16 @@
 		darkTheme,
 		mapView,
 		replayActive,
+		canAct = false,
 		sciencePreview = null,
 		industryPreview = null,
 		onToggleDrawer,
 		onToggleTheme,
 		onSetMapView,
+		onActivateScience,
 	}: Props = $props();
+
+	let techPopoverOpen = $state(false);
 
 	const expectedSeat = $derived(getExpectedActor(gameState));
 	const expectedPlayer = $derived(expectedSeat !== undefined ? gameState.players[expectedSeat] : undefined);
@@ -74,6 +84,47 @@
 	const hasAffordableWonders = $derived(
 		industryPreview !== null && industryPreview.affordableWonders.length > 0
 	);
+
+	const liveScienceProjection = $derived.by(() => {
+		const preview = previewFocusCardHover(gameState, viewedPlayer.seat, "science");
+		return preview.science ?? null;
+	});
+	const scienceSlotValue = $derived(getEffectiveSlotValue(gameState, viewedPlayer.seat, "science"));
+	const popoverProjectedPct = $derived(
+		liveScienceProjection ? Math.min(100, Math.round((liveScienceProjection.toDial / 24) * 100)) : techPct
+	);
+
+	// Close Tech Dial popover when turn changes or a blocking prompt opens
+	let lastTechSig = "";
+	$effect(() => {
+		const sig = `${gameState.log.length}:${gameState.activePlayer}:${gameState.pending?.kind ?? "none"}`;
+		if (sig !== lastTechSig) {
+			lastTechSig = sig;
+			techPopoverOpen = false;
+		}
+	});
+
+	function handleWindowKeydown(e: KeyboardEvent): void {
+		if (e.key === "Escape" && techPopoverOpen) {
+			techPopoverOpen = false;
+		}
+	}
+
+	function handleWindowPointerDown(e: PointerEvent): void {
+		if (!techPopoverOpen) {
+			return;
+		}
+		const target = e.target as Element | null;
+		if (target?.closest("[data-tech-popover], [data-tech-pill]")) {
+			return;
+		}
+		techPopoverOpen = false;
+	}
+
+	function handleActivateScience(): void {
+		techPopoverOpen = false;
+		onActivateScience?.();
+	}
 
 	const pendingLabel = $derived.by(() => {
 		const p = gameState.pending;
@@ -98,6 +149,8 @@
 		}
 	});
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} onpointerdown={handleWindowPointerDown} />
 
 <header class="cnd-topbar">
 	<!-- Left: Round + Turn Status -->
@@ -140,14 +193,18 @@
 
 	<!-- Right: Compact Strategic Pills -->
 	<div class="cnd-tb-right">
-		<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24 + Live Science Hover Preview) -->
-		<div
+		<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24 + Live Science Hover Preview + Interactive Popover) -->
+		<button
+			type="button"
 			class="cnd-tech-pill"
 			class:previewing={sciencePreview !== null}
+			class:active={techPopoverOpen}
 			data-tech-pill
-			title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Unlocks Focus Card upgrades at steps 3 & 6 (II), 10 & 14 (III), 19 & 24 (IV). Loops 24 → 15.`}
+			aria-expanded={techPopoverOpen}
+			title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Click to inspect breakpoints${canAct ? " or advance Tech with Science" : ""}.`}
+			onclick={() => (techPopoverOpen = !techPopoverOpen)}
 		>
-			<FlaskConical size={14} class="cnd-sci-ico" />
+			<GameIcon kind="tech" size={15} />
 			<span class="cnd-tech-lvl cnd-num">{TIER_ROMAN[viewedPlayer.techLevel]}</span>
 			<div class="cnd-tech-track">
 				{#if sciencePreview && projectedTechPct > techPct}
@@ -168,15 +225,15 @@
 					Tech {sciencePreview.fromDial} → {sciencePreview.toDial}
 					{#if sciencePreview.unlockTiers.length > 0}
 						<span class="cnd-tech-unlock">
-							<Sparkles size={11} />
-							Unlocks Tier {sciencePreview.unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")}!
+							<Sparkles size={10} />
+							Tier {sciencePreview.unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")}!
 						</span>
 					{/if}
 				</span>
 			{:else}
 				<span class="cnd-tech-val cnd-num">{viewedPlayer.techDial}/24</span>
 			{/if}
-		</div>
+		</button>
 
 		<!-- Event Dial Button -->
 		<button
@@ -203,7 +260,7 @@
 			title="Victory Cards: claim 4 of 5 active Victory Cards to win (checked at end of round)."
 			onclick={() => onToggleDrawer("victory")}
 		>
-			<Trophy size={14} />
+			<GameIcon kind="victory" size={15} />
 			<span class="cnd-num">{myVictoryCount}/4</span>
 			<span class="cnd-hide-md">Victory</span>
 		</button>
@@ -221,7 +278,7 @@
 				: "World Wonders Market: view the 4 face-up Wonders and stacked era decks."}
 			onclick={() => onToggleDrawer("wonders")}
 		>
-			<Landmark size={14} />
+			<GameIcon kind="wonder" size={15} />
 			<span class="cnd-hide-sm">Wonders</span>
 			{#if hasAffordableWonders && industryPreview}
 				<span class="cnd-ready-tag cnd-num">{industryPreview.affordableWonders.length} ready!</span>
@@ -298,22 +355,94 @@
 			{/if}
 		</button>
 	</div>
+
+	{#if techPopoverOpen}
+		<div class="cnd-tech-popover cnd-atlas-frame" data-tech-popover role="dialog" aria-label="Tech Dial">
+			<div class="cnd-tp-head">
+				<GameIcon kind="tech" size={16} />
+				<strong class="cnd-serif">Tech Dial</strong>
+				<span class="cnd-tp-stat cnd-num">
+					{viewedPlayer.techDial}/24 · Tier {TIER_ROMAN[viewedPlayer.techLevel]}
+				</span>
+				<button
+					type="button"
+					class="cnd-tp-close"
+					aria-label="Close Tech Dial"
+					onclick={() => (techPopoverOpen = false)}
+				>
+					<X size={13} />
+				</button>
+			</div>
+
+			<div class="cnd-tp-track-wrap">
+				<div class="cnd-tp-track">
+					{#if canAct && liveScienceProjection && popoverProjectedPct > techPct}
+						<div class="cnd-tp-proj" style={`width:${popoverProjectedPct}%;`}></div>
+					{/if}
+					<div class="cnd-tp-fill" style={`width:${techPct}%;`}></div>
+					{#each TECH_BREAKPOINTS as bp (bp.step)}
+						<span
+							class="cnd-tp-tick"
+							class:passed={viewedPlayer.techDial >= bp.step}
+							class:will-pass={canAct &&
+								liveScienceProjection !== null &&
+								viewedPlayer.techDial < bp.step &&
+								liveScienceProjection.toDial >= bp.step}
+							style={`left:${(bp.step / 24) * 100}%;`}
+						></span>
+					{/each}
+				</div>
+				<div class="cnd-tp-labels">
+					<span class="cnd-tp-zero cnd-num">0</span>
+					{#each TECH_BREAKPOINTS as bp (bp.step)}
+						<span
+							class="cnd-tp-bp cnd-num"
+							class:passed={viewedPlayer.techDial >= bp.step}
+							style={`left:${(bp.step / 24) * 100}%;`}
+							title={`Step ${bp.step}: unlocks a Tier ${TIER_ROMAN[bp.tier]} Focus Card upgrade`}
+						>
+							<strong>{bp.step}</strong>
+							<span>{TIER_ROMAN[bp.tier]}</span>
+						</span>
+					{/each}
+				</div>
+			</div>
+
+			<div class="cnd-tp-note">
+				Milestones unlock Focus Card upgrades (II at 3 &amp; 6, III at 10 &amp; 14, IV at 19 &amp; 24). After 24, the dial loops back to 15.
+			</div>
+
+			{#if canAct && liveScienceProjection}
+				<button
+					type="button"
+					class="cnd-btn cnd-btn-primary cnd-tp-action"
+					data-tech-advance-btn
+					onclick={handleActivateScience}
+				>
+					<GameIcon kind="tech" size={15} color="currentColor" />
+					<span>Advance Tech (+{liveScienceProjection.steps}) · Science (Slot {scienceSlotValue})</span>
+				</button>
+			{/if}
+		</div>
+	{/if}
 </header>
 
 <style>
 	.cnd-topbar {
+		position: relative;
 		flex-shrink: 0;
 		width: 100%;
+		height: 46px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 7px 12px;
+		padding: 0 12px;
 		background: var(--cnd-bg-panel);
 		border-bottom: 1px solid var(--cnd-border);
 		box-shadow: var(--cnd-shadow-sm);
 		backdrop-filter: blur(12px);
-		z-index: 30;
+		z-index: 40;
 		min-width: 0;
 	}
 
@@ -409,28 +538,188 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		padding: 5px 11px;
+		height: 30px;
+		padding: 0 11px;
 		border-radius: 999px;
 		border: 1px solid var(--cnd-border);
 		background: var(--cnd-bg-subtle);
 		font-size: 13px;
 		font-weight: 700;
+		line-height: 1;
 		flex-shrink: 0;
+		white-space: nowrap;
 		transition:
 			border-color 150ms ease,
 			background 150ms ease,
 			box-shadow 150ms ease;
 	}
 
+	.cnd-tech-pill:hover {
+		background: var(--cnd-bg-subtle-hover);
+		border-color: var(--cnd-border-strong);
+	}
+
+	.cnd-tech-pill.active,
 	.cnd-tech-pill.previewing {
 		border-color: var(--cnd-gold-bright);
 		background: color-mix(in srgb, var(--cnd-focus-science) 22%, var(--cnd-gold-soft));
 		box-shadow: 0 0 12px var(--cnd-gold-glow);
 	}
 
-	.cnd-tech-pill :global(.cnd-sci-ico) {
-		color: var(--cnd-focus-science);
-		flex-shrink: 0;
+	.cnd-tech-popover {
+		position: absolute;
+		top: calc(100% + 7px);
+		right: 12px;
+		width: min(364px, calc(100vw - 24px));
+		padding: 11px 13px;
+		border-radius: 11px;
+		border: 1px solid var(--cnd-gold-bright);
+		backdrop-filter: blur(12px);
+		z-index: 60;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		box-shadow: var(--cnd-shadow-lg);
+	}
+
+	.cnd-tp-head {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		font-size: 15px;
+	}
+
+	.cnd-tp-stat {
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--cnd-focus-science) 20%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cnd-focus-science) 48%, transparent);
+		color: color-mix(in srgb, var(--cnd-focus-science) 75%, var(--cnd-text));
+		font-size: 12px;
+		font-weight: 800;
+	}
+
+	.cnd-tp-close {
+		margin-left: auto;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 24px;
+		height: 24px;
+		border-radius: 6px;
+		border: 1px solid var(--cnd-border);
+		background: var(--cnd-bg-subtle);
+		color: var(--cnd-text-muted);
+		padding: 0;
+	}
+
+	.cnd-tp-close:hover {
+		background: var(--cnd-bg-subtle-hover);
+		color: var(--cnd-text);
+	}
+
+	.cnd-tp-track-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 4px 4px 20px;
+	}
+
+	.cnd-tp-track {
+		position: relative;
+		width: 100%;
+		height: 10px;
+		border-radius: 999px;
+		background: var(--cnd-border-subtle);
+		overflow: visible;
+	}
+
+	.cnd-tp-proj {
+		position: absolute;
+		left: 0;
+		top: 0;
+		height: 100%;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--cnd-gold-bright) 78%, transparent);
+	}
+
+	.cnd-tp-fill {
+		position: relative;
+		height: 100%;
+		border-radius: 999px;
+		background: linear-gradient(90deg, var(--cnd-focus-science) 0%, color-mix(in srgb, var(--cnd-focus-science) 68%, #e9dfc8) 100%);
+	}
+
+	.cnd-tp-tick {
+		position: absolute;
+		top: -3px;
+		width: 2px;
+		height: 16px;
+		background: var(--cnd-border-strong);
+		transform: translateX(-50%);
+		border-radius: 1px;
+	}
+
+	.cnd-tp-tick.passed,
+	.cnd-tp-tick.will-pass {
+		background: var(--cnd-gold-bright);
+	}
+
+	.cnd-tp-labels {
+		position: relative;
+		width: 100%;
+		height: 18px;
+	}
+
+	.cnd-tp-zero {
+		position: absolute;
+		left: 0;
+		top: 0;
+		font-size: 11px;
+		font-weight: 700;
+		color: var(--cnd-text-dim);
+	}
+
+	.cnd-tp-bp {
+		position: absolute;
+		top: 0;
+		transform: translateX(-50%);
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		line-height: 1.05;
+		font-size: 10.5px;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-tp-bp strong {
+		font-weight: 800;
+	}
+
+	.cnd-tp-bp span {
+		color: var(--cnd-gold-bright);
+		font-weight: 800;
+		font-size: 10px;
+	}
+
+	.cnd-tp-bp.passed {
+		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-tp-bp:last-child {
+		transform: translateX(-85%);
+	}
+
+	.cnd-tp-note {
+		font-size: 12px;
+		color: var(--cnd-text-muted);
+		line-height: 1.38;
+	}
+
+	.cnd-tp-action {
+		width: 100%;
+		justify-content: center;
+		font-size: 13px;
 	}
 
 	.cnd-tech-lvl {
@@ -499,18 +788,25 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 3px;
-		padding: 1px 7px;
+		padding: 2px 6px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 11.5px;
+		font-size: 11px;
+		line-height: 1;
 	}
 
 	.cnd-dial-icons {
 		color: var(--cnd-gold-bright);
 		font-size: 12px;
 		font-weight: 600;
+	}
+
+	.cnd-topbar :global(.cnd-pill) {
+		height: 30px;
+		padding: 0 11px;
+		line-height: 1;
 	}
 
 	.cnd-pill.preview-ready {
@@ -521,12 +817,13 @@
 	}
 
 	.cnd-ready-tag {
-		padding: 1px 6px;
+		padding: 2px 6px;
 		border-radius: 999px;
 		background: var(--cnd-gold);
 		color: var(--cnd-text-inverse);
-		font-size: 11.5px;
+		font-size: 11px;
 		font-weight: 800;
+		line-height: 1;
 	}
 
 	.cnd-view-toggle {
@@ -563,9 +860,9 @@
 	}
 
 	.cnd-view-btn.active {
-		background: var(--cnd-gold-soft);
-		border-color: var(--cnd-gold);
-		color: var(--cnd-gold-bright);
+		background: var(--cnd-accent-sea-soft);
+		border-color: var(--cnd-accent-sea-bright);
+		color: var(--cnd-accent-sea-bright);
 	}
 
 	.cnd-theme-btn {
@@ -589,7 +886,8 @@
 
 	@media (max-width: 760px) {
 		.cnd-topbar {
-			padding: 6px 8px;
+			height: 42px;
+			padding: 0 8px;
 			gap: 6px;
 		}
 		.cnd-tb-right {
@@ -601,11 +899,13 @@
 			display: none;
 		}
 		.cnd-tech-pill {
-			padding: 4px 8px;
+			height: 28px;
+			padding: 0 8px;
 			font-size: 12px;
 		}
-		.cnd-pill {
-			padding: 4px 8px;
+		.cnd-topbar :global(.cnd-pill) {
+			height: 28px;
+			padding: 0 8px;
 			font-size: 12px;
 		}
 		.cnd-turn-badge {

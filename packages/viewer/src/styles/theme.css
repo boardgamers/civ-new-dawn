@@ -1,10 +1,10 @@
 /* Civilization: A New Dawn — Terra Incognita Historical Atlas Theme System */
 /* :root:root specificity safeguard prevents white flash inside BGS iframe */
 :root:root {
-	/* Dark Theme: Candlelit Study — Aged Walnut, Espresso Leather, Patinated Brass & Antique Parchment */
+	/* Dark Theme: Candlelit Study — Aged Walnut, Antique Brass & Aegean Sea-Chart Verdigris */
 	--cnd-bg-canvas: #1a1612;
-	--cnd-bg-ocean-inner: #231d17;
-	--cnd-bg-ocean-outer: #14100c;
+	--cnd-bg-ocean-inner: #173139;
+	--cnd-bg-ocean-outer: #0e2027;
 	--cnd-bg-panel: rgba(31, 25, 19, 0.95);
 	--cnd-bg-panel-solid: #231d17;
 	--cnd-bg-elevated: rgba(42, 34, 26, 0.97);
@@ -35,6 +35,12 @@
 	--cnd-gold-soft: rgba(200, 155, 75, 0.19);
 	--cnd-gold-glow: rgba(216, 173, 92, 0.36);
 
+	/* Secondary Historical Accent: Patinated Verdigris / Aegean Sea-Chart Teal */
+	--cnd-accent-sea: #3d7d7a;
+	--cnd-accent-sea-bright: #67b3ae;
+	--cnd-accent-sea-soft: rgba(61, 125, 122, 0.24);
+	--cnd-accent-sea-glow: rgba(82, 160, 156, 0.34);
+
 	/* Earth-Pigment Discipline Palette (Dark) */
 	--cnd-focus-culture: #9b5472;
 	--cnd-focus-economy: #c9933b;
@@ -56,7 +62,7 @@
 	--cnd-terrain-forest: #32543a;
 	--cnd-terrain-desert: #b89459;
 	--cnd-terrain-mountain: #6c655c;
-	--cnd-terrain-water: #234f5e;
+	--cnd-terrain-water: #286878;
 	--cnd-terrain-naturalWonder: #366f6b;
 
 	--cnd-shadow-sm: 0 2px 8px rgba(8, 5, 2, 0.42);
@@ -72,10 +78,10 @@
 }
 
 .cnd-root[data-theme="light"] {
-	/* Light Theme: Sunlit Cartographic Vellum — Warm Parchment, Sepia Ink & Engraved Bronze */
+	/* Light Theme: Sunlit Cartographic Vellum — Warm Parchment, Engraved Bronze & Dusty Seafoam Chart */
 	--cnd-bg-canvas: #f3ead8;
-	--cnd-bg-ocean-inner: #efe4ce;
-	--cnd-bg-ocean-outer: #dfd0b4;
+	--cnd-bg-ocean-inner: #cfddd6;
+	--cnd-bg-ocean-outer: #b8cbc3;
 	--cnd-bg-panel: rgba(246, 238, 222, 0.96);
 	--cnd-bg-panel-solid: #f3ead8;
 	--cnd-bg-elevated: rgba(251, 246, 234, 0.98);
@@ -106,6 +112,12 @@
 	--cnd-gold-soft: rgba(154, 110, 40, 0.14);
 	--cnd-gold-glow: rgba(154, 110, 40, 0.28);
 
+	/* Secondary Historical Accent: Patinated Verdigris / Aegean Sea-Chart Teal (Light) */
+	--cnd-accent-sea: #2b6663;
+	--cnd-accent-sea-bright: #1e524f;
+	--cnd-accent-sea-soft: rgba(43, 102, 99, 0.16);
+	--cnd-accent-sea-glow: rgba(43, 102, 99, 0.26);
+
 	/* Earth-Pigment Discipline Palette (Light) */
 	--cnd-focus-culture: #7d3856;
 	--cnd-focus-economy: #9e6b17;
@@ -127,7 +139,7 @@
 	--cnd-terrain-forest: #4c7451;
 	--cnd-terrain-desert: #d5b67c;
 	--cnd-terrain-mountain: #8c8478;
-	--cnd-terrain-water: #487785;
+	--cnd-terrain-water: #4d8c9a;
 	--cnd-terrain-naturalWonder: #4f8a82;
 
 	--cnd-shadow-sm: 0 2px 8px rgba(48, 33, 15, 0.12);
@@ -334,9 +346,10 @@ body {
 }
 
 .cnd-root .cnd-pill.active {
-	background: var(--cnd-gold-soft);
-	border-color: var(--cnd-gold);
-	color: var(--cnd-gold-bright);
+	background: var(--cnd-accent-sea-soft);
+	border-color: var(--cnd-accent-sea-bright);
+	color: var(--cnd-accent-sea-bright);
+	box-shadow: 0 0 10px var(--cnd-accent-sea-glow);
 }
 
 .cnd-serif {

@@ -4,6 +4,7 @@ import {
 	CITY_STATE_BY_ID,
 	computeWonderProduction,
 	countPlayerControlTokens,
+	DISTRICTS,
 	getEffectiveSlotValue,
 	getFocusCard,
 	getFocusSlot,
@@ -386,6 +387,341 @@ export interface DraftUnitAction {
 	deployAt?: HexCoord;
 	path: HexCoord[];
 	tradeDiplomacyType?: PlayerDiplomacyType;
+}
+
+export type HexContextualActionKind =
+	| "culturePlace"
+	| "cultureReplace"
+	| "growthDistrict"
+	| "growthReinforce"
+	| "industryCity"
+	| "economyCaravan"
+	| "militaryArmy";
+
+export interface HexContextualAction {
+	id: string;
+	kind: HexContextualActionKind;
+	focusType: FocusType;
+	label: string;
+	slotValue: number;
+	spendTokens: number;
+	target: HexCoord;
+	unitSource?: { kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord };
+	path?: HexCoord[];
+	isAttack?: boolean;
+}
+
+export interface WonderAffordability {
+	affordable: boolean;
+	production: number;
+	cost: number;
+	neededTokens: number;
+	hasWonderlessCity: boolean;
+	matchingResources: ResourceType[];
+}
+
+/**
+ * Checks whether `seat` can currently afford the face-up World Wonder in `category`
+ * using their Industry slot + eligible Resources/Natural Wonders + Trade Tokens + wonder discount,
+ * and has at least one Wonder-less City to house it.
+ */
+export function canAffordMarketWonder(state: GameState, seat: number, category: WonderCategory): WonderAffordability {
+	const player = state.players[seat];
+	const wId = state.wonderMarket[category]?.wonderId;
+	const wDef = wId ? WONDER_BY_ID[wId] : null;
+	if (!player || !wDef) {
+		return {
+			affordable: false,
+			production: 0,
+			cost: 0,
+			neededTokens: 0,
+			hasWonderlessCity: false,
+			matchingResources: [],
+		};
+	}
+
+	const cities = getPlayerCities(state, seat);
+	const hasWonderlessCity = cities.some((c) => (c.city?.wonders.length ?? 0) === 0);
+	const slot = getFocusSlot(player, "industry");
+	const slotValue = getEffectiveSlotValue(state, seat, "industry");
+	const controlled = getPlayerControlledResources(state, seat);
+	const matchingResources = controlled.filter((r) => wDef.resources.includes(r));
+
+	const baseProd = computeWonderProduction(state, seat, category, slotValue, slot.cardId, matchingResources, 0);
+	const maxProd = computeWonderProduction(
+		state,
+		seat,
+		category,
+		slotValue,
+		slot.cardId,
+		matchingResources,
+		slot.tradeTokens
+	);
+	const neededTokens = maxProd.affordable
+		? Math.max(0, Math.min(slot.tradeTokens, wDef.cost - baseProd.production))
+		: 0;
+
+	return {
+		affordable: maxProd.affordable && hasWonderlessCity,
+		production: maxProd.production,
+		cost: wDef.cost,
+		neededTokens,
+		hasWonderlessCity,
+		matchingResources,
+	};
+}
+
+/**
+ * Computes every legal Focus Card action that can directly target `space` right now
+ * on `seat`'s turn, using the real civ-new-dawn-engine legal-move helpers and respecting
+ * effective slot strength & available Trade Tokens.
+ */
+export function computeHexContextualActions(state: GameState, seat: number, space: MapSpace): HexContextualAction[] {
+	const player = state.players[seat];
+	if (!player) {
+		return [];
+	}
+
+	const actions: HexContextualAction[] = [];
+
+	// 1. Culture: Place Control Token (or Tier IV Mass Media Replace)
+	{
+		const slot = getFocusSlot(player, "culture");
+		const card = getFocusCard(slot.cardId);
+		const maxRange = card.tier >= 3 ? 2 : 1;
+		if (countPlayerControlTokens(state, seat) < player.maxControlTokens) {
+			for (let tokens = 0; tokens <= slot.tradeTokens; tokens += 1) {
+				const slotVal = getEffectiveSlotValue(state, seat, "culture", tokens);
+				if (getLegalCultureTargets(state, seat, slotVal, maxRange).some((sp) => sp.key === space.key)) {
+					actions.push({
+						id: "culture-place",
+						kind: "culturePlace",
+						focusType: "culture",
+						label: "Place Control Token",
+						slotValue: slotVal,
+						spendTokens: tokens,
+						target: cloneCoord(space.coord),
+					});
+					break;
+				}
+			}
+		}
+		if (card.tier >= 4) {
+			for (let tokens = 0; tokens <= slot.tradeTokens; tokens += 1) {
+				const slotVal = getEffectiveSlotValue(state, seat, "culture", tokens);
+				if (getLegalCultureReplaceTargets(state, seat, slotVal).some((sp) => sp.key === space.key)) {
+					actions.push({
+						id: "culture-replace",
+						kind: "cultureReplace",
+						focusType: "culture",
+						label: "Replace Rival Token",
+						slotValue: slotVal,
+						spendTokens: tokens,
+						target: cloneCoord(space.coord),
+					});
+					break;
+				}
+			}
+		}
+	}
+
+	// 2. Growth: Place District and/or Reinforce Token
+	{
+		const slot = getFocusSlot(player, "growth");
+		const card = getFocusCard(slot.cardId);
+		const slotVal = getEffectiveSlotValue(state, seat, "growth");
+		const maxCityDist = card.tier >= 3 ? 2 : 1;
+		const maxReinfDiff = card.tier >= 4 ? slotVal + 1 : slotVal;
+
+		if (
+			player.availableDistricts.length > 0 &&
+			getLegalDistrictTargets(state, seat, slotVal, maxCityDist).some((sp) => sp.key === space.key)
+		) {
+			actions.push({
+				id: "growth-district",
+				kind: "growthDistrict",
+				focusType: "growth",
+				label: "Place District",
+				slotValue: slotVal,
+				spendTokens: 0,
+				target: cloneCoord(space.coord),
+			});
+		}
+
+		if (getLegalReinforceTargets(state, seat, maxReinfDiff).some((sp) => sp.key === space.key)) {
+			actions.push({
+				id: "growth-reinforce",
+				kind: "growthReinforce",
+				focusType: "growth",
+				label: "Reinforce Token",
+				slotValue: slotVal,
+				spendTokens: 0,
+				target: cloneCoord(space.coord),
+			});
+		}
+	}
+
+	// 3. Industry: Found City
+	{
+		const slot = getFocusSlot(player, "industry");
+		const card = getFocusCard(slot.cardId);
+		const slotVal = getEffectiveSlotValue(state, seat, "industry");
+		if (getLegalCityTargets(state, seat, slotVal, card.tier >= 2).some((sp) => sp.key === space.key)) {
+			actions.push({
+				id: "industry-city",
+				kind: "industryCity",
+				focusType: "industry",
+				label: "Found City",
+				slotValue: slotVal,
+				spendTokens: 0,
+				target: cloneCoord(space.coord),
+			});
+		}
+	}
+
+	// 4. Economy: Send Caravan here / Trade with <City-State / City>
+	{
+		const slot = getFocusSlot(player, "economy");
+		const card = getFocusCard(slot.cardId);
+		const canWater =
+			card.tier >= 3 || player.leader === "gitarja" || card.id === "unique_gitarja" || card.id === "unique_victoria";
+		const caravans = getPlayerUnits(state, seat, "caravan");
+		const sources: { src: { kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord }; start: HexCoord }[] =
+			caravans.map((u) => ({ src: { kind: "unit" as const, id: u.id }, start: u.pos }));
+		if (caravans.length < player.maxCaravans) {
+			for (const city of getLegalDeployCities(state, seat)) {
+				sources.push({ src: { kind: "deploy" as const, coord: cloneCoord(city.coord) }, start: city.coord });
+			}
+		}
+
+		for (let tokens = 0; tokens <= slot.tradeTokens; tokens += 1) {
+			const slotVal = getEffectiveSlotValue(state, seat, "economy", tokens);
+			const maxSteps = slotVal + (card.tier >= 3 ? 2 : 1) + getMovementBonus(state, seat, "caravan", card.id);
+			let bestSource: { kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord } | null = null;
+			let bestPath: HexCoord[] | null = null;
+
+			for (const candidate of sources) {
+				const paths = getLegalCaravanPaths(state, seat, candidate.start, maxSteps, slotVal, canWater);
+				const path = paths.get(space.key);
+				if (!path) {
+					continue;
+				}
+				if (
+					!bestPath ||
+					path.length < bestPath.length ||
+					(path.length === bestPath.length && bestSource?.kind === "deploy" && candidate.src.kind === "unit")
+				) {
+					bestPath = path;
+					bestSource = candidate.src;
+				}
+			}
+
+			if (bestPath && bestSource) {
+				let label = "Send Caravan here";
+				if (space.cityState && space.cityState.conqueredBy !== seat) {
+					label = `Trade with ${CITY_STATE_BY_ID[space.cityState.id].name}`;
+				} else if (space.city && space.city.owner !== seat) {
+					const rival = state.players[space.city.owner];
+					label = `Trade with ${rival?.name ?? "Rival"}`;
+				} else if (state.unexploredTileStack.length > 0 && isMapEdge(state.map, space.coord)) {
+					label = "Explore with Caravan";
+				}
+				actions.push({
+					id: "economy-caravan",
+					kind: "economyCaravan",
+					focusType: "economy",
+					label,
+					slotValue: slotVal,
+					spendTokens: tokens,
+					target: cloneCoord(space.coord),
+					unitSource: bestSource,
+					path: clonePath(bestPath),
+				});
+				break;
+			}
+		}
+	}
+
+	// 5. Military: Move Army here / Attack <target>
+	{
+		const slot = getFocusSlot(player, "military");
+		const card = getFocusCard(slot.cardId);
+		const canWater = card.tier >= 3 || player.leader === "gitarja";
+		const canMtn = card.tier >= 3;
+		const armies = getPlayerUnits(state, seat, "army");
+		const sources: { src: { kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord }; start: HexCoord }[] =
+			armies.map((u) => ({ src: { kind: "unit" as const, id: u.id }, start: u.pos }));
+		if (armies.length < player.maxArmies) {
+			for (const city of getLegalDeployCities(state, seat)) {
+				sources.push({ src: { kind: "deploy" as const, coord: cloneCoord(city.coord) }, start: city.coord });
+			}
+		}
+
+		for (let tokens = 0; tokens <= slot.tradeTokens; tokens += 1) {
+			const slotVal = getEffectiveSlotValue(state, seat, "military", tokens);
+			const maxSteps = slotVal + (card.tier >= 3 ? 2 : 1) + getMovementBonus(state, seat, "army", card.id);
+			let bestSource: { kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord } | null = null;
+			let bestPath: HexCoord[] | null = null;
+
+			for (const candidate of sources) {
+				const paths = getLegalArmyPaths(state, seat, candidate.start, maxSteps, slotVal, canWater, canMtn);
+				const path = paths.get(space.key);
+				if (!path) {
+					continue;
+				}
+				if (
+					!bestPath ||
+					path.length < bestPath.length ||
+					(path.length === bestPath.length && bestSource?.kind === "deploy" && candidate.src.kind === "unit")
+				) {
+					bestPath = path;
+					bestSource = candidate.src;
+				}
+			}
+
+			if (bestPath && bestSource) {
+				const hostile =
+					isHostileSpace(state, space, seat) || getUnitsAt(state, space.coord).some((u) => u.owner !== seat);
+				let label = "Move Army here";
+				if (hostile) {
+					if (hasBarbarianAt(state, space.coord)) {
+						label = "Attack Barbarian";
+					} else if (space.cityState && space.cityState.conqueredBy !== seat) {
+						label = `Attack ${CITY_STATE_BY_ID[space.cityState.id].name}`;
+					} else if (space.fort && space.fort.owner !== seat) {
+						label = "Attack Fort";
+					} else if (space.city && space.city.owner !== seat) {
+						const rival = state.players[space.city.owner];
+						label = `Attack ${rival?.name ?? "Rival"} ${space.city.isCapital ? "Capital" : "City"}`;
+					} else if (space.district && space.district.owner !== seat) {
+						label = `Attack ${DISTRICTS[space.district.type].name}`;
+					} else if (space.control && space.control.owner !== seat) {
+						const rival = state.players[space.control.owner];
+						label = `Attack ${rival?.name ?? "Rival"} Token`;
+					} else {
+						label = "Attack Enemy Unit";
+					}
+				} else if (state.unexploredTileStack.length > 0 && isMapEdge(state.map, space.coord)) {
+					label = "Explore with Army";
+				}
+				actions.push({
+					id: "military-army",
+					kind: "militaryArmy",
+					focusType: "military",
+					label,
+					slotValue: slotVal,
+					spendTokens: tokens,
+					target: cloneCoord(space.coord),
+					unitSource: bestSource,
+					path: clonePath(bestPath),
+					isAttack: hostile,
+				});
+				break;
+			}
+		}
+	}
+
+	return actions;
 }
 
 export class ActionDraft {
@@ -1118,6 +1454,106 @@ export class ActionDraft {
 			return;
 		}
 		this.activeArmySource = null;
+	}
+
+	/**
+	 * Map-first contextual activation: immediately selects the Focus Card and pre-populates
+	 * the hex target or shortest Caravan/Army path so ActionTray is ready for 1-click Confirm.
+	 */
+	activateFromHexAction(state: GameState, seat: number, action: HexContextualAction): void {
+		const player = state.players[seat];
+		if (!player) {
+			return;
+		}
+		this.reset();
+		this.selectFocus(state, seat, action.focusType);
+		this.spendTokens = Math.max(0, Math.min(getFocusSlot(player, action.focusType).tradeTokens, action.spendTokens));
+
+		switch (action.kind) {
+			case "culturePlace":
+				this.cultureMode = "place";
+				this.cultureTargets = [cloneCoord(action.target)];
+				break;
+			case "cultureReplace":
+				this.cultureMode = "replace";
+				this.cultureReplaceTarget = cloneCoord(action.target);
+				break;
+			case "growthDistrict": {
+				this.growthMode = "district";
+				const distType = this.selectedDistrictType ?? player.availableDistricts[0] ?? null;
+				if (distType) {
+					this.growthDistricts = [{ type: distType, target: cloneCoord(action.target) }];
+					this.growthReinforce = [];
+					const used = new Set(this.growthDistricts.map((d) => d.type));
+					this.selectedDistrictType = player.availableDistricts.find((t) => !used.has(t)) ?? null;
+				}
+				break;
+			}
+			case "growthReinforce":
+				this.growthMode = "reinforce";
+				this.growthDistricts = [];
+				this.growthReinforce = [cloneCoord(action.target)];
+				break;
+			case "industryCity":
+				this.industryMode = "city";
+				this.cityTarget = cloneCoord(action.target);
+				break;
+			case "economyCaravan":
+				if (action.unitSource && action.path && action.path.length > 0) {
+					const unitAction: DraftUnitAction =
+						action.unitSource.kind === "unit"
+							? {
+									unitId: action.unitSource.id,
+									path: clonePath(action.path),
+									tradeDiplomacyType: this.tradeDiplomacyType,
+								}
+							: {
+									deployAt: cloneCoord(action.unitSource.coord),
+									path: clonePath(action.path),
+									tradeDiplomacyType: this.tradeDiplomacyType,
+								};
+					this.caravanActions = [unitAction];
+					this.advanceNextCaravanSource(state, seat);
+				}
+				break;
+			case "militaryArmy":
+				if (action.unitSource && action.path && action.path.length > 0) {
+					const unitAction: DraftUnitAction =
+						action.unitSource.kind === "unit"
+							? { unitId: action.unitSource.id, path: clonePath(action.path) }
+							: { deployAt: cloneCoord(action.unitSource.coord), path: clonePath(action.path) };
+					this.armyActions = [unitAction];
+					this.advanceNextArmySource(state, seat);
+				}
+				break;
+		}
+	}
+
+	/**
+	 * Direct Wonder Build shortcut (from World Wonders drawer or Hex Resource inspector):
+	 * opens Industry in Wonder mode with the chosen Wonder, matching Resources, Wonder-less City,
+	 * and minimum needed Trade Tokens pre-selected.
+	 */
+	activateBuildWonder(state: GameState, seat: number, category: WonderCategory): void {
+		const player = state.players[seat];
+		if (!player) {
+			return;
+		}
+		this.reset();
+		this.selectFocus(state, seat, "industry");
+		this.industryMode = "wonder";
+		this.cityTarget = null;
+		this.selectWonderCategory(state, seat, category);
+		const afford = canAffordMarketWonder(state, seat, category);
+		if (afford.neededTokens > 0) {
+			this.spendTokens = Math.min(getFocusSlot(player, "industry").tradeTokens, afford.neededTokens);
+		}
+	}
+
+	/** Direct Tech Dial shortcut: opens Science Focus Card in ActionTray ready for 1-click Confirm. */
+	activateScience(state: GameState, seat: number): void {
+		this.reset();
+		this.selectFocus(state, seat, "science");
 	}
 
 	selectWonderCategory(state: GameState, seat: number, cat: WonderCategory): void {

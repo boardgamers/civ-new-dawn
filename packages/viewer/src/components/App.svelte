@@ -15,9 +15,15 @@
 		type MapSpace,
 		type Move,
 		type TileSide,
+		type WonderCategory,
 	} from "civ-new-dawn-engine";
 	import { AlertTriangle, Compass, Sparkles, X } from "lucide-svelte";
-	import { ActionDraft, previewFocusCardHover } from "../lib/action-draft.svelte.js";
+	import {
+		ActionDraft,
+		computeHexContextualActions,
+		previewFocusCardHover,
+		type HexContextualAction,
+	} from "../lib/action-draft.svelte.js";
 	import {
 		FOCUS_META,
 		getPlayerCapitalCoord,
@@ -43,7 +49,7 @@
 
 	const draft = new ActionDraft();
 	let activeDrawer = $state<DrawerKind>(null);
-	let inspectedKey = $state<HexKey | null>(null);
+	let pinnedHexKey = $state<HexKey | null>(null);
 	let hoveredHexKey = $state<HexKey | null>(null);
 	let hoveredPlayerId = $state<number | null>(null);
 	let selectedPlayerId = $state<number | null>(null);
@@ -88,6 +94,7 @@
 		if (sig !== lastTurnSig) {
 			lastTurnSig = sig;
 			draft.reset();
+			pinnedHexKey = null;
 			hoveredFocus = null;
 			exploreIndex = 0;
 			exploreSide = "A";
@@ -228,12 +235,12 @@
 		if (!gameState || !viewedPlayer || !canPlayFocusCard) {
 			return;
 		}
+		pinnedHexKey = null;
 		hoveredFocus = null;
 		draft.selectFocus(gameState, viewedPlayer.seat, focus);
 	}
 
 	function handleHexClick(space: MapSpace): void {
-		inspectedKey = space.key;
 		if (!gameState || !viewedPlayer) {
 			return;
 		}
@@ -290,18 +297,90 @@
 
 		if (canPlayFocusCard && draft.selectedFocus) {
 			draft.handleHexClick(gameState, viewedPlayer.seat, space);
+			return;
 		}
+
+		// When no Focus Card or map-target prompt is active, clicking any hex pins it for rich details & actions
+		pinnedHexKey = space.key;
+	}
+
+	function handleBackgroundClick(): void {
+		if (pinnedHexKey !== null) {
+			pinnedHexKey = null;
+		}
+	}
+
+	function handleWindowKeydown(e: KeyboardEvent): void {
+		if (e.key === "Escape" && pinnedHexKey !== null) {
+			pinnedHexKey = null;
+		}
+	}
+
+	function handleContextualAction(action: HexContextualAction): void {
+		if (!gameState || !viewedPlayer || !canPlayFocusCard) {
+			return;
+		}
+		pinnedHexKey = null;
+		hoveredFocus = null;
+		draft.activateFromHexAction(gameState, viewedPlayer.seat, action);
+	}
+
+	function handleSelectMatchingWonder(category: WonderCategory, affordable: boolean): void {
+		if (affordable && canPlayFocusCard && gameState && viewedPlayer) {
+			pinnedHexKey = null;
+			activeDrawer = null;
+			hoveredFocus = null;
+			draft.activateBuildWonder(gameState, viewedPlayer.seat, category);
+			return;
+		}
+		activeDrawer = "wonders";
+	}
+
+	function handleActivateScience(): void {
+		if (!gameState || !viewedPlayer || !canPlayFocusCard) {
+			return;
+		}
+		pinnedHexKey = null;
+		activeDrawer = null;
+		hoveredFocus = null;
+		draft.activateScience(gameState, viewedPlayer.seat);
+	}
+
+	function handleDrawerBuildWonder(category: WonderCategory): void {
+		if (!gameState || !viewedPlayer || !canPlayFocusCard) {
+			return;
+		}
+		pinnedHexKey = null;
+		activeDrawer = null;
+		hoveredFocus = null;
+		draft.activateBuildWonder(gameState, viewedPlayer.seat, category);
 	}
 
 	const activeInspectSpace = $derived.by((): MapSpace | null => {
 		if (!gameState) {
 			return null;
 		}
-		const k = hoveredHexKey ?? inspectedKey;
+		const k = pinnedHexKey ?? hoveredHexKey;
 		if (!k) {
 			return null;
 		}
 		return gameState.map[k] ?? null;
+	});
+
+	const isHexPinned = $derived(pinnedHexKey !== null && activeInspectSpace?.key === pinnedHexKey);
+
+	const pinnedContextualActions = $derived.by((): HexContextualAction[] => {
+		if (
+			!isHexPinned ||
+			!activeInspectSpace ||
+			!gameState ||
+			!viewedPlayer ||
+			!canPlayFocusCard ||
+			draft.selectedFocus !== null
+		) {
+			return [];
+		}
+		return computeHexContextualActions(gameState, viewedPlayer.seat, activeInspectSpace);
 	});
 
 	function handleHexHover(space: MapSpace | null): void {
@@ -330,6 +409,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <div class="cnd-root" data-theme={store.darkTheme ? "dark" : "light"}>
 	{#if gameState && viewedPlayer}
 		<TopBar
@@ -341,11 +422,13 @@
 			darkTheme={store.darkTheme}
 			mapView={store.mapView}
 			replayActive={store.replayActive}
+			canAct={canPlayFocusCard}
 			sciencePreview={focusHoverPreview?.science ?? null}
 			industryPreview={focusHoverPreview?.industry ?? null}
 			onToggleDrawer={toggleDrawer}
 			onToggleTheme={() => store.toggleTheme()}
 			onSetMapView={(mode) => store.setMapView(mode)}
+			onActivateScience={handleActivateScience}
 		/>
 
 		<main class="cnd-main" class:has-drawer={activeDrawer !== null}>
@@ -357,12 +440,13 @@
 					{previewPath}
 					{explorePreview}
 					{selectedUnitId}
-					{inspectedKey}
+					inspectedKey={pinnedHexKey}
 					hoveredPlayer={hoveredPlayerId}
 					{focusCoord}
 					darkTheme={store.darkTheme}
 					onHexClick={handleHexClick}
 					onHexHover={handleHexHover}
+					onBackgroundClick={handleBackgroundClick}
 					onWebGLFallback={() => store.setMapView("2d")}
 				/>
 			{:else}
@@ -373,11 +457,12 @@
 					{previewPath}
 					{explorePreview}
 					{selectedUnitId}
-					{inspectedKey}
+					inspectedKey={pinnedHexKey}
 					hoveredPlayer={hoveredPlayerId}
 					{focusCoord}
 					onHexClick={handleHexClick}
 					onHexHover={handleHexHover}
+					onBackgroundClick={handleBackgroundClick}
 				/>
 			{/if}
 
@@ -393,9 +478,20 @@
 				onFocusPlayer={handleFocusPlayer}
 			/>
 
-			<!-- Shared Floating Hex Inspector (bottom-left — works identically in 3D & 2D!) -->
+			<!-- Shared Floating Hex Inspector: Hover Preview & Click-to-Pin Detail Card (bottom-left — 3D & 2D) -->
 			{#if activeInspectSpace}
-				<HexInspector state={gameState} space={activeInspectSpace} preferences={store.preferences} />
+				<HexInspector
+					state={gameState}
+					space={activeInspectSpace}
+					preferences={store.preferences}
+					pinned={isHexPinned}
+					{viewerSeat}
+					canAct={canPlayFocusCard && draft.selectedFocus === null}
+					contextualActions={pinnedContextualActions}
+					onClose={() => (pinnedHexKey = null)}
+					onContextualAction={handleContextualAction}
+					onSelectMatchingWonder={handleSelectMatchingWonder}
+				/>
 			{/if}
 
 			<!-- Floating Turn Prompt / Live Hover Cue (anchored above Focus Row — zero map shift!) -->
@@ -417,7 +513,7 @@
 					{:else}
 						<span class="cnd-cue-text">
 							<strong class="cnd-serif">Choose a Focus Card to take your turn</strong>
-							<span class="cnd-cue-sub">· Hover any card below to preview its impact</span>
+							<span class="cnd-cue-sub">· Hover a card or click any hex to inspect &amp; act</span>
 						</span>
 					{/if}
 				</div>
@@ -439,7 +535,9 @@
 				{viewedPlayer}
 				preferences={store.preferences}
 				{activeDrawer}
+				canAct={canPlayFocusCard}
 				onClose={() => (activeDrawer = null)}
+				onBuildWonder={handleDrawerBuildWonder}
 			/>
 
 			<!-- Prompts & Modals (floating bar for Explore/District, modal overlay for Combat/Tech/Gov/Draft/GameOver) -->

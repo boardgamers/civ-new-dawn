@@ -23,8 +23,6 @@
 	} from "civ-new-dawn-engine";
 	import {
 		BookOpen,
-		Building2,
-		Castle,
 		CheckCircle2,
 		Coins,
 		Compass,
@@ -33,19 +31,16 @@
 		Gem,
 		Hammer,
 		Handshake,
-		Hexagon,
-		Landmark,
 		Layers,
-		LayoutGrid,
 		Mountain,
 		Palette,
 		Shield,
 		Sparkles,
 		Swords,
-		Trophy,
 		Users,
 		X,
 	} from "lucide-svelte";
+	import { canAffordMarketWonder } from "../lib/action-draft.svelte.js";
 	import {
 		computeAgendaProgress,
 		EVENT_ICON_META,
@@ -55,6 +50,7 @@
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
+	import GameIcon from "./GameIcon.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import type { DrawerKind } from "./TopBar.svelte";
 	import WonderArt from "./WonderArt.svelte";
@@ -64,10 +60,20 @@
 		viewedPlayer: PlayerState;
 		preferences: ViewerPreferences | null;
 		activeDrawer: DrawerKind;
+		canAct?: boolean;
 		onClose: () => void;
+		onBuildWonder?: (category: WonderCategory) => void;
 	}
 
-	let { state: gameState, viewedPlayer, preferences, activeDrawer, onClose }: Props = $props();
+	let {
+		state: gameState,
+		viewedPlayer,
+		preferences,
+		activeDrawer,
+		canAct = false,
+		onClose,
+		onBuildWonder,
+	}: Props = $props();
 
 	let journalFilter = $state<"all" | "move" | "event">("all");
 
@@ -183,10 +189,10 @@
 				<Compass size={16} class="cnd-ico-gold" />
 				<h3 class="cnd-serif">Event Dial</h3>
 			{:else if activeDrawer === "victory"}
-				<Trophy size={16} class="cnd-ico-gold" />
+				<GameIcon kind="victory" size={17} />
 				<h3 class="cnd-serif">Victory Cards</h3>
 			{:else if activeDrawer === "wonders"}
-				<Landmark size={16} class="cnd-ico-gold" />
+				<GameIcon kind="wonder" size={17} />
 				<h3 class="cnd-serif">World Wonders</h3>
 			{:else if activeDrawer === "players"}
 				<Users size={16} class="cnd-ico-gold" />
@@ -272,11 +278,11 @@
 										{#if kind === "barbarianSpawn" || kind === "barbarianMove"}
 											<Swords size={13} />
 										{:else if kind === "district"}
-											<LayoutGrid size={13} />
+											<GameIcon kind="district" size={14} />
 										{:else if kind === "government"}
 											<Crown size={13} />
 										{:else}
-											<Landmark size={13} />
+											<GameIcon kind="wonder" size={14} />
 										{/if}
 									</span>
 									<div>
@@ -299,7 +305,7 @@
 						class="cnd-badge-gold cnd-num"
 						title="Complete 4 of the 5 active Victory Cards to win. Victory is checked at the end of each round before advancing the Event Dial."
 					>
-						<Trophy size={11} />
+						<GameIcon kind="victory" size={13} />
 						{getPlayerVictoryCardCount(gameState, viewedPlayer.seat)} / 4 to Win
 					</span>
 				</div>
@@ -323,7 +329,7 @@
 												class="cnd-hold-pill"
 												title="Continuous requirement: you must hold the required Forts to keep this Victory Marker. Losing a Fort removes the marker."
 											>
-												<Castle size={11} /> Hold
+												<GameIcon kind="fort" size={12} color="currentColor" /> Hold
 											</span>
 										{/if}
 										{#if viewerDone}
@@ -355,35 +361,35 @@
 											<span class="cnd-agenda-name">
 												<span class="cnd-agenda-ico">
 													{#if ico === "castle"}
-														<Castle size={12} />
+														<GameIcon kind="fort" size={14} />
 													{:else if ico === "palette"}
-														<Palette size={12} />
+														<Palette size={13} />
 													{:else if ico === "coins"}
-														<Coins size={12} />
+														<GameIcon kind="trade" size={14} />
 													{:else if ico === "swords"}
-														<Swords size={12} />
+														<GameIcon kind="army" size={14} />
 													{:else if ico === "science"}
-														<FlaskConical size={12} />
+														<GameIcon kind="tech" size={14} />
 													{:else if ico === "compass"}
-														<Compass size={12} />
+														<Compass size={13} />
 													{:else if ico === "mountain"}
-														<Mountain size={12} />
+														<Mountain size={13} />
 													{:else if ico === "city"}
-														<Building2 size={12} />
+														<GameIcon kind="city" size={14} />
 													{:else if ico === "hex"}
-														<Hexagon size={12} />
+														<GameIcon kind="control" size={14} />
 													{:else if ico === "district"}
-														<LayoutGrid size={12} />
+														<GameIcon kind="district" size={14} />
 													{:else if ico === "wonder"}
-														<Landmark size={12} />
+														<GameIcon kind="wonder" size={14} />
 													{:else if ico === "handshake"}
-														<Handshake size={12} />
+														<Handshake size={13} />
 													{:else if ico === "shield"}
-														<Shield size={12} />
+														<Shield size={13} />
 													{:else if ico === "gem"}
-														<Gem size={12} />
+														<Gem size={13} />
 													{:else}
-														<Crown size={12} />
+														<Crown size={13} />
 													{/if}
 												</span>
 												<strong>{ag.name}</strong>
@@ -409,7 +415,7 @@
 
 								{#if vc.completedBy.length > 0}
 									<div class="cnd-vc-owners" title="Civilizations with a Victory Marker on this card">
-										<Trophy size={11} class="cnd-ico-gold" />
+										<GameIcon kind="victory" size={13} />
 										{#each vc.completedBy as seat (seat)}
 											{@const owner = gameState.players[seat]}
 											{#if owner}
@@ -474,6 +480,7 @@
 							</div>
 
 							{#if wDef}
+								{@const afford = canAct ? canAffordMarketWonder(gameState, viewedPlayer.seat, cat) : null}
 								<div class="cnd-w-main">
 									<WonderArt wonderId={wDef.id} category={cat} size="md" />
 									<div class="cnd-w-info">
@@ -507,6 +514,19 @@
 										<p class="cnd-w-desc">{wDef.description}</p>
 									</div>
 								</div>
+								{#if afford?.affordable && onBuildWonder}
+									<button
+										type="button"
+										class="cnd-btn cnd-btn-sm cnd-btn-primary cnd-w-build-btn"
+										data-drawer-build-wonder={cat}
+										title={`Open Industry in ActionTray pre-selected to build ${wDef.name} (Production ${afford.production}/${afford.cost})`}
+										onclick={() => onBuildWonder(cat)}
+									>
+										<Hammer size={12} />
+										<span>Build Wonder · Industry</span>
+										<span class="cnd-w-build-prod cnd-num">{afford.production}/{afford.cost}</span>
+									</button>
+								{/if}
 							{:else}
 								<p class="cnd-dim cnd-w-empty">Deck exhausted.</p>
 							{/if}
@@ -554,7 +574,7 @@
 									title={`${vcCount} of 4 Victory Cards claimed (${p.name} wins at 4 of 5).`}
 									aria-label={`${vcCount} of 4 Victory Cards`}
 								>
-									<Trophy size={11} />
+									<GameIcon kind="victory" size={14} />
 									{vcCount}/4
 								</span>
 							</div>
@@ -566,17 +586,17 @@
 									title={`Tech Dial: ${p.techDial}/24 · Tech Level ${TIER_ROMAN[p.techLevel]} (unlocks Focus Card upgrades at steps 3, 6, 10, 14, 19, 24).`}
 									aria-label={`Tech ${p.techDial}, Level ${TIER_ROMAN[p.techLevel]}`}
 								>
-									<FlaskConical size={12} />
+									<GameIcon kind="tech" size={16} />
 									<strong class="cnd-num">{p.techDial}</strong>
 									<span class="cnd-stat-sub">{TIER_ROMAN[p.techLevel]}</span>
 								</span>
 
 								<span
 									class="cnd-stat-pill"
-									title={`Cities: ${cityCount} (${matureCount} Mature — a City surrounded by 6 friendly spaces gains +2 Defense and bonus Trade/District yields).`}
+									title={`Cities: ${cityCount} (${matureCount} Mature — Capitals, Cities with a Wonder, or Cities adjacent to a friendly District deploy Armies & Caravans).`}
 									aria-label={`${cityCount} Cities`}
 								>
-									<Building2 size={12} />
+									<GameIcon kind="city" size={16} />
 									<strong class="cnd-num">{cityCount}</strong>
 								</span>
 
@@ -585,7 +605,7 @@
 									title={`Districts: ${distCount} / 5 built (activate during District Event Dial sections).`}
 									aria-label={`${distCount} Districts`}
 								>
-									<LayoutGrid size={12} />
+									<GameIcon kind="district" size={16} />
 									<strong class="cnd-num">{distCount}</strong>
 								</span>
 
@@ -594,7 +614,7 @@
 									title={`Forts: ${fortCount} controlled (Forts count toward the 2 continuous Fort Victory Cards).`}
 									aria-label={`${fortCount} Forts`}
 								>
-									<Castle size={12} />
+									<GameIcon kind="fort" size={16} />
 									<strong class="cnd-num">{fortCount}</strong>
 								</span>
 
@@ -603,7 +623,7 @@
 									title={`Control Tokens: ${ctrlCount} / ${p.maxControlTokens} on the map.`}
 									aria-label={`${ctrlCount} Control Tokens`}
 								>
-									<Hexagon size={12} />
+									<GameIcon kind="control" size={16} />
 									<strong class="cnd-num">{ctrlCount}</strong>
 								</span>
 
@@ -612,7 +632,7 @@
 									title={`Trade Tokens: ${tokenCount} stored across Focus Cards (max 3 per card; spend for extra power, Production, or Combat boosts).`}
 									aria-label={`${tokenCount} Trade Tokens`}
 								>
-									<Coins size={12} />
+									<GameIcon kind="trade" size={16} />
 									<strong class="cnd-num">{tokenCount}</strong>
 								</span>
 							</div>
@@ -656,7 +676,7 @@
 									{#each p.wonders as wId (wId)}
 										{@const wObj = WONDER_BY_ID[wId]}
 										<span class="cnd-wonder-pill" title={wObj ? `${wObj.name}: ${wObj.description}` : wId}>
-											<Landmark size={11} />
+											<GameIcon kind="wonder" size={13} />
 											{wObj?.name ?? wId}
 										</span>
 									{/each}
@@ -1197,6 +1217,20 @@
 	.cnd-w-empty {
 		margin: 2px 0 0;
 		font-size: 13px;
+	}
+
+	.cnd-w-build-btn {
+		width: 100%;
+		justify-content: space-between;
+		margin-top: 2px;
+	}
+
+	.cnd-w-build-prod {
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: rgba(20, 14, 8, 0.22);
+		font-size: 11.5px;
+		font-weight: 800;
 	}
 
 	/* Players & Diplomacy */

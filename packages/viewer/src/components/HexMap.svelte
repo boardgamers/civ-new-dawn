@@ -48,6 +48,7 @@
 		focusCoord?: FocusCoordRequest | null;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
+		onBackgroundClick?: () => void;
 	}
 
 	let {
@@ -62,6 +63,7 @@
 		focusCoord = null,
 		onHexClick,
 		onHexHover,
+		onBackgroundClick,
 	}: Props = $props();
 
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -387,11 +389,23 @@
 		zoom = nextZoom;
 	}
 
-	function clickSpace(sp: MapSpace): void {
+	function clickSpace(sp: MapSpace, e?: MouseEvent): void {
+		e?.stopPropagation();
 		if (dragMoved) {
 			return;
 		}
 		onHexClick(sp);
+	}
+
+	function handleSvgClick(e: MouseEvent): void {
+		if (dragMoved) {
+			return;
+		}
+		const target = e.target as Element | null;
+		if (target?.closest(".cnd-hex-cell")) {
+			return;
+		}
+		onBackgroundClick?.();
 	}
 
 	function terrainFill(terrain: Terrain): string {
@@ -443,11 +457,13 @@
 	onpointerleave={handlePointerUp}
 	onwheel={handleWheel}
 >
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<svg
 		class="cnd-map-svg"
 		width="100%"
 		height="100%"
 		data-preview-highlight-count={[...highlights.values()].filter((h) => h.kind.startsWith("preview")).length}
+		onclick={handleSvgClick}
 	>
 		<defs>
 			<radialGradient id="cnd-nw-glow" cx="50%" cy="50%" r="55%">
@@ -464,12 +480,14 @@
 			</filter>
 		</defs>
 
-		<!-- Subtle Cartographic Compass Rings in Ocean Backdrop -->
-		<g opacity="0.09" pointer-events="none">
+		<!-- Subtle Cartographic Compass Rings & Portolan Rhumb Lines in Sea-Chart Backdrop -->
+		<g opacity="0.16" pointer-events="none">
 			<circle cx={panX + boardBounds.cx * zoom} cy={panY + boardBounds.cy * zoom} r={240 * zoom} fill="none" stroke="var(--cnd-gold)" stroke-width="1" stroke-dasharray="4 8" />
 			<circle cx={panX + boardBounds.cx * zoom} cy={panY + boardBounds.cy * zoom} r={420 * zoom} fill="none" stroke="var(--cnd-gold)" stroke-width="1" stroke-dasharray="2 10" />
-			<line x1={panX + (boardBounds.cx - 560) * zoom} y1={panY + boardBounds.cy * zoom} x2={panX + (boardBounds.cx + 560) * zoom} y2={panY + boardBounds.cy * zoom} stroke="var(--cnd-gold)" stroke-width="0.75" />
-			<line x1={panX + boardBounds.cx * zoom} y1={panY + (boardBounds.cy - 560) * zoom} x2={panX + boardBounds.cx * zoom} y2={panY + (boardBounds.cy + 560) * zoom} stroke="var(--cnd-gold)" stroke-width="0.75" />
+			<line x1={panX + (boardBounds.cx - 640) * zoom} y1={panY + boardBounds.cy * zoom} x2={panX + (boardBounds.cx + 640) * zoom} y2={panY + boardBounds.cy * zoom} stroke="var(--cnd-gold)" stroke-width="0.8" />
+			<line x1={panX + boardBounds.cx * zoom} y1={panY + (boardBounds.cy - 640) * zoom} x2={panX + boardBounds.cx * zoom} y2={panY + (boardBounds.cy + 640) * zoom} stroke="var(--cnd-gold)" stroke-width="0.8" />
+			<line x1={panX + (boardBounds.cx - 460) * zoom} y1={panY + (boardBounds.cy - 460) * zoom} x2={panX + (boardBounds.cx + 460) * zoom} y2={panY + (boardBounds.cy + 460) * zoom} stroke="var(--cnd-gold)" stroke-width="0.65" />
+			<line x1={panX + (boardBounds.cx + 460) * zoom} y1={panY + (boardBounds.cy - 460) * zoom} x2={panX + (boardBounds.cx - 460) * zoom} y2={panY + (boardBounds.cy + 460) * zoom} stroke="var(--cnd-gold)" stroke-width="0.65" />
 		</g>
 
 		<g transform={`translate(${panX.toFixed(1)}, ${panY.toFixed(1)}) scale(${zoom.toFixed(3)})`}>
@@ -486,7 +504,7 @@
 					role="button"
 					tabindex="-1"
 					aria-label={`Hex ${sp.key} ${TERRAIN_LABELS[sp.terrain]}`}
-					onclick={() => clickSpace(sp)}
+					onclick={(e) => clickSpace(sp, e)}
 					onkeydown={(e) => {
 						if (e.key === "Enter" || e.key === " ") {
 							clickSpace(sp);
@@ -1052,7 +1070,7 @@
 		padding: 6px 12px;
 		border-radius: 999px;
 		background: var(--cnd-bg-panel);
-		border: 1px solid var(--cnd-border);
+		border: 1px solid color-mix(in srgb, var(--cnd-accent-sea) 68%, var(--cnd-border));
 		box-shadow:
 			inset 0 0 0 1px var(--cnd-card-inset),
 			var(--cnd-shadow-sm);
@@ -1061,6 +1079,10 @@
 		font-weight: 600;
 		color: var(--cnd-text-muted);
 		z-index: 14;
+	}
+
+	.cnd-unexplored-pill :global(svg) {
+		color: var(--cnd-accent-sea-bright);
 	}
 
 	@media (max-width: 640px) {

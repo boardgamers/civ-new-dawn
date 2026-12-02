@@ -1,44 +1,142 @@
 <script lang="ts">
 	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 	import {
+		ALL_WONDER_CATEGORIES,
 		CITY_STATE_BY_ID,
+		computeDefenderBaseBonus,
 		DISTRICTS,
 		hexKey,
+		isFriendlySpace,
+		isMapEdge,
 		isMatureCity,
 		LEADER_BY_ID,
 		TERRAIN_DIFFICULTY,
 		WONDER_BY_ID,
+		type FocusType,
 		type GameState,
 		type MapSpace,
 		type Terrain,
+		type WonderCategory,
+		type WorldWonderDef,
 	} from "civ-new-dawn-engine";
 	import {
-		Building2,
-		Castle,
+		ArrowRight,
+		Coins,
+		Compass,
 		Crown,
 		Flag,
-		Hexagon,
-		Landmark,
+		FlaskConical,
+		Hammer,
 		Mountain,
+		Palette,
 		Shield,
+		Sprout,
 		Swords,
-		Truck,
+		Waves,
+		X,
 	} from "lucide-svelte";
-	import { getPlayerColor, RESOURCE_META, TERRAIN_LABELS } from "../lib/ui-helpers.js";
+	import {
+		canAffordMarketWonder,
+		type HexContextualAction,
+		type WonderAffordability,
+	} from "../lib/action-draft.svelte.js";
+	import {
+		FOCUS_META,
+		getPlayerColor,
+		RESOURCE_META,
+		TERRAIN_LABELS,
+		WONDER_CATEGORY_META,
+	} from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
 	import DistrictIcon from "./DistrictIcon.svelte";
+	import GameIcon from "./GameIcon.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
+	import WonderArt from "./WonderArt.svelte";
 
 	interface Props {
 		state: GameState;
 		space: MapSpace;
 		preferences: ViewerPreferences | null;
+		pinned?: boolean;
+		viewerSeat?: number;
+		canAct?: boolean;
+		contextualActions?: HexContextualAction[];
+		onClose?: () => void;
+		onContextualAction?: (action: HexContextualAction) => void;
+		onSelectMatchingWonder?: (category: WonderCategory, affordable: boolean) => void;
 	}
 
-	let { state: gameState, space: sp, preferences }: Props = $props();
+	let {
+		state: gameState,
+		space: sp,
+		preferences,
+		pinned = false,
+		viewerSeat,
+		canAct = false,
+		contextualActions = [],
+		onClose,
+		onContextualAction,
+		onSelectMatchingWonder,
+	}: Props = $props();
 
 	const spUnits = $derived(gameState.units.filter((u) => hexKey(u.pos) === sp.key));
 	const hasBarb = $derived(gameState.barbarians.some((b) => hexKey(b.pos) === sp.key));
+	const isWater = $derived(sp.terrain === "water");
+	const isExploreEdge = $derived(
+		!isWater && gameState.unexploredTileStack.length > 0 && isMapEdge(gameState.map, sp.coord)
+	);
+	const viewerControlsHex = $derived(viewerSeat !== undefined && isFriendlySpace(sp, viewerSeat));
+
+	const matchingWonders = $derived.by(
+		(): {
+			category: WonderCategory;
+			wonder: WorldWonderDef;
+			discount: number;
+			afford: WonderAffordability | null;
+		}[] => {
+			if (!sp.resource) {
+				return [];
+			}
+			const list: {
+				category: WonderCategory;
+				wonder: WorldWonderDef;
+				discount: number;
+				afford: WonderAffordability | null;
+			}[] = [];
+			for (const cat of ALL_WONDER_CATEGORIES) {
+				const slot = gameState.wonderMarket[cat];
+				if (!slot?.wonderId) {
+					continue;
+				}
+				const wDef = WONDER_BY_ID[slot.wonderId];
+				if (!wDef || !wDef.resources.includes(sp.resource)) {
+					continue;
+				}
+				const afford =
+					canAct && viewerSeat !== undefined ? canAffordMarketWonder(gameState, viewerSeat, cat) : null;
+				list.push({ category: cat, wonder: wDef, discount: slot.discount, afford });
+			}
+			return list;
+		}
+	);
+
+	const showActions = $derived(pinned && canAct && contextualActions.length > 0);
+
+	const hasDetails = $derived(
+		isWater ||
+			Boolean(sp.naturalWonder) ||
+			Boolean(sp.resource) ||
+			Boolean(sp.city) ||
+			Boolean(sp.district) ||
+			Boolean(sp.control) ||
+			Boolean(sp.fort) ||
+			Boolean(sp.cityState) ||
+			hasBarb ||
+			spUnits.length > 0 ||
+			(pinned && isExploreEdge)
+	);
+
+	const hasBodyContent = $derived(hasDetails || showActions);
 
 	function terrainFill(terrain: Terrain): string {
 		return `var(--cnd-terrain-${terrain})`;
@@ -48,121 +146,381 @@
 		const p = gameState.players[seat];
 		return p ? getPlayerColor(p, preferences) : "#8899aa";
 	}
+
+	function focusIconName(focus: FocusType): FocusType {
+		return focus;
+	}
 </script>
 
-<div class="cnd-inspector cnd-atlas-frame" data-hex-inspector={sp.key} aria-live="polite">
-	<div class="cnd-inspector-head">
+<div
+	class="cnd-inspector cnd-atlas-frame"
+	class:pinned
+	data-hex-inspector={sp.key}
+	data-hex-inspector-pinned={pinned ? "true" : "false"}
+	aria-live="polite"
+>
+	<div class="cnd-inspector-head" class:has-body={hasBodyContent}>
 		<span class="cnd-terrain-dot" style={`background:${terrainFill(sp.terrain)};`}></span>
-		<strong class="cnd-serif">{TERRAIN_LABELS[sp.terrain]}</strong>
-		<span
-			class="cnd-inspector-diff"
-			title={`Terrain Difficulty ${TERRAIN_DIFFICULTY[sp.terrain]}: requires a Focus Card at slot ${TERRAIN_DIFFICULTY[sp.terrain]}+ to build, control, or enter.`}
-		>
-			Diff {TERRAIN_DIFFICULTY[sp.terrain]}
-		</span>
-		<span class="cnd-inspector-coord">({sp.coord.q}, {sp.coord.r})</span>
+		<strong class="cnd-serif cnd-inspector-title">{TERRAIN_LABELS[sp.terrain]}</strong>
+		{#if isWater}
+			<span
+				class="cnd-inspector-diff cnd-diff-water"
+				title="Water is impassable until Tier III–IV cards or Indonesia’s Jongs."
+			>
+				Impassable
+			</span>
+		{:else}
+			<span
+				class="cnd-inspector-diff cnd-num"
+				title={`Terrain Difficulty ${TERRAIN_DIFFICULTY[sp.terrain]}: requires a Focus Card at slot ${TERRAIN_DIFFICULTY[sp.terrain]}+ to build, control, or enter.`}
+			>
+				Diff {TERRAIN_DIFFICULTY[sp.terrain]}
+			</span>
+		{/if}
+		<span class="cnd-inspector-coord cnd-num">({sp.coord.q}, {sp.coord.r})</span>
+		{#if pinned && onClose}
+			<button
+				type="button"
+				class="cnd-insp-close"
+				aria-label="Close hex details"
+				title="Close (Esc)"
+				onclick={onClose}
+			>
+				<X size={13} />
+			</button>
+		{/if}
 	</div>
-	<div class="cnd-inspector-body">
-		{#if sp.naturalWonder}
-			<div class="cnd-insp-row cnd-insp-gold">
-				<Mountain size={12} />
-				<strong>{sp.naturalWonder}</strong>
-				<span class="cnd-insp-dim">(+2 Wonder Prod)</span>
-			</div>
-		{/if}
-		{#if sp.resource}
-			<div class="cnd-insp-row">
-				<ResourceIcon resource={sp.resource} size={12} />
-				<strong>{RESOURCE_META[sp.resource].label}</strong>
-				<span class="cnd-insp-dim">(+2 matching Wonder)</span>
-			</div>
-		{/if}
-		{#if sp.city}
-			{@const owner = gameState.players[sp.city.owner]}
-			{@const mature = isMatureCity(gameState, sp, sp.city.owner)}
-			<div class="cnd-insp-row">
-				{#if owner}
-					<CivEmblem leader={owner.leader} color={seatColor(sp.city.owner)} size={15} />
-				{/if}
-				{#if sp.city.isCapital}
-					<Crown size={12} class="cnd-insp-gold" />
-				{:else}
-					<Building2 size={12} />
-				{/if}
-				<span>{owner?.name}</span>
-				<strong>{sp.city.isCapital ? "Capital" : "City"}</strong>
-				{#if mature}<span class="cnd-tag-gold">Mature</span>{/if}
-			</div>
-			{#if sp.city.wonders.length > 0}
-				<div class="cnd-insp-sub cnd-insp-row">
-					<Landmark size={11} class="cnd-insp-gold" />
-					{sp.city.wonders.map((id) => WONDER_BY_ID[id]?.name ?? id).join(", ")}
+
+	{#if hasBodyContent}
+		<div class="cnd-inspector-body cnd-scroll">
+			{#if isWater}
+				<div class="cnd-insp-row cnd-insp-water" data-water-note>
+					<Waves size={13} class="cnd-insp-ico-info" />
+					<span>Impassable until Tier III–IV cards or Indonesia’s Jongs.</span>
 				</div>
 			{/if}
-		{/if}
-		{#if sp.district}
-			{@const owner = gameState.players[sp.district.owner]}
-			<div class="cnd-insp-row">
-				{#if owner}
-					<CivEmblem leader={owner.leader} color={seatColor(sp.district.owner)} size={15} />
-				{/if}
-				<DistrictIcon district={sp.district.type} size={12} />
-				<span>{owner?.name}</span>
-				<strong>{DISTRICTS[sp.district.type].name}</strong>
-			</div>
-		{/if}
-		{#if sp.control}
-			{@const owner = gameState.players[sp.control.owner]}
-			<div class="cnd-insp-row">
-				{#if owner}
-					<CivEmblem leader={owner.leader} color={seatColor(sp.control.owner)} size={15} />
-				{/if}
-				<Hexagon size={12} />
-				<span>{owner?.name} Control</span>
-				{#if sp.control.reinforced}
-					<span class="cnd-tag-gold"><Shield size={9} /> Reinforced</span>
-				{/if}
-			</div>
-		{/if}
-		{#if sp.fort}
-			<div class="cnd-insp-row">
-				<Castle size={12} />
-				<span>Fort</span>
-				<strong>
-					{sp.fort.owner !== null ? gameState.players[sp.fort.owner]?.name : "Neutral"}
-				</strong>
-			</div>
-		{/if}
-		{#if sp.cityState}
-			{@const cs = CITY_STATE_BY_ID[sp.cityState.id]}
-			<div class="cnd-insp-row">
-				<Flag size={12} />
-				<strong>{cs.name}</strong>
-				<span class="cnd-insp-dim">(Def {cs.defense})</span>
-			</div>
-			<div class="cnd-insp-sub">{cs.diplomacyBonus}</div>
-		{/if}
-		{#if hasBarb}
-			<div class="cnd-insp-row cnd-insp-danger">
-				<Swords size={12} /> Barbarian
-			</div>
-		{/if}
-		{#each spUnits as u (u.id)}
-			{@const owner = gameState.players[u.owner]}
-			<div class="cnd-insp-row">
-				{#if owner}
-					<CivEmblem leader={owner.leader} color={seatColor(u.owner)} size={15} />
-				{/if}
-				{#if u.kind === "army"}
-					<Swords size={12} />
-				{:else}
-					<Truck size={12} />
-				{/if}
-				<span>{owner ? LEADER_BY_ID[owner.leader].civilization : `P${u.owner + 1}`}</span>
-				<strong>{u.kind === "army" ? "Army" : "Caravan"}</strong>
-			</div>
-		{/each}
-	</div>
+
+			{#if sp.naturalWonder}
+				<div class="cnd-insp-block">
+					<div class="cnd-insp-row cnd-insp-gold">
+						<Mountain size={13} />
+						<strong>{sp.naturalWonder}</strong>
+						<span class="cnd-insp-dim">(+2 Wonder Prod)</span>
+					</div>
+					{#if pinned}
+						<div class="cnd-insp-sub">
+							Reusable once per turn while controlled (+2 Production toward any World Wonder).
+						</div>
+						{#if !viewerControlsHex}
+							<div class="cnd-insp-tip">Place a Control Token here to claim.</div>
+						{/if}
+					{/if}
+				</div>
+			{/if}
+
+			{#if sp.resource}
+				{@const rMeta = RESOURCE_META[sp.resource]}
+				<div class="cnd-insp-block" data-resource-detail={sp.resource}>
+					<div class="cnd-insp-row">
+						<ResourceIcon resource={sp.resource} size={13} />
+						<strong>{rMeta.label}</strong>
+						<span class="cnd-insp-dim">(+2 Production · matching Wonders)</span>
+					</div>
+					{#if pinned}
+						<div class="cnd-insp-sub">
+							Grants <strong>+2 Production</strong> toward matching World Wonders while controlled.
+						</div>
+
+						<div class="cnd-insp-wonders" data-matching-wonders={sp.resource}>
+							<div class="cnd-insp-sec-lbl">Face-up matching Wonders</div>
+							{#if matchingWonders.length > 0}
+								{#each matchingWonders as item (item.wonder.id)}
+									{@const cMeta = WONDER_CATEGORY_META[item.category]}
+									{@const isReady = Boolean(item.afford?.affordable)}
+									<button
+										type="button"
+										class="cnd-insp-wonder-btn"
+										class:ready={isReady}
+										data-matching-wonder={item.wonder.id}
+										style={`--w-col:${cMeta.colorVar};`}
+										title={isReady
+											? `Click to build ${item.wonder.name} with Industry right now`
+											: `Click to view ${item.wonder.name} in the World Wonders market`}
+										onclick={() => onSelectMatchingWonder?.(item.category, isReady)}
+									>
+										<WonderArt wonderId={item.wonder.id} category={item.category} size="xs" />
+										<div class="cnd-iw-info">
+											<span class="cnd-iw-name cnd-serif">{item.wonder.name}</span>
+											<div class="cnd-iw-meta">
+												<span class="cnd-iw-cat">{cMeta.label}</span>
+												<span class="cnd-iw-cost cnd-num">
+													<Hammer size={10} />
+													{item.wonder.cost}{#if item.discount > 0}<em class="cnd-iw-disc">-{item.discount}</em>{/if}
+												</span>
+												{#if isReady}
+													<span class="cnd-iw-ready">Build</span>
+												{/if}
+											</div>
+										</div>
+										<ArrowRight size={12} class="cnd-iw-arrow" />
+									</button>
+								{/each}
+							{:else}
+								<div class="cnd-insp-sub cnd-insp-muted">
+									No currently face-up Wonders use {rMeta.label} — future Era decks may.
+								</div>
+							{/if}
+						</div>
+
+						{#if !viewerControlsHex}
+							<div class="cnd-insp-tip">Place a Control Token or District here to claim.</div>
+						{/if}
+					{/if}
+				</div>
+			{/if}
+
+			{#if sp.city}
+				{@const owner = gameState.players[sp.city.owner]}
+				{@const mature = isMatureCity(gameState, sp, sp.city.owner)}
+				{@const cityDef = computeDefenderBaseBonus(
+					gameState,
+					sp,
+					sp.city.isCapital ? "capital" : "city",
+					sp.city.owner
+				)}
+				<div class="cnd-insp-block">
+					<div class="cnd-insp-row">
+						{#if owner}
+							<CivEmblem leader={owner.leader} color={seatColor(sp.city.owner)} size={16} />
+						{/if}
+						{#if sp.city.isCapital}
+							<Crown size={13} class="cnd-insp-gold" />
+						{:else}
+							<GameIcon kind="city" size={15} />
+						{/if}
+						<span>{owner?.name}</span>
+						<strong>{sp.city.isCapital ? "Capital" : "City"}</strong>
+						{#if mature}<span class="cnd-tag-gold">Mature</span>{/if}
+						<span class="cnd-def-pill cnd-num" title="City base Defense value (terrain + fortifications + bonuses)">
+							Def +{cityDef}
+						</span>
+					</div>
+					{#if pinned}
+						<div class="cnd-insp-sub">
+							{#if mature}
+								<strong>Mature</strong> · deploys Armies &amp; Caravans.
+							{:else}
+								<strong>Unmature</strong> · add an adjacent friendly District or a World Wonder to mature &amp; deploy units.
+							{/if}
+						</div>
+					{/if}
+					{#if sp.city.wonders.length > 0}
+						{#if pinned}
+							<div class="cnd-insp-city-wonders">
+								{#each sp.city.wonders as wId (wId)}
+									{@const wDef = WONDER_BY_ID[wId]}
+									{#if wDef}
+										<div class="cnd-insp-city-wonder">
+											<WonderArt wonderId={wDef.id} category={wDef.category} size="xs" />
+											<div class="cnd-iw-info">
+												<strong class="cnd-iw-name cnd-serif">{wDef.name}</strong>
+												<span class="cnd-insp-sub">{wDef.description}</span>
+											</div>
+										</div>
+									{/if}
+								{/each}
+							</div>
+						{:else}
+							<div class="cnd-insp-sub cnd-insp-row">
+								<GameIcon kind="wonder" size={13} />
+								{sp.city.wonders.map((id) => WONDER_BY_ID[id]?.name ?? id).join(", ")}
+							</div>
+						{/if}
+					{/if}
+				</div>
+			{/if}
+
+			{#if sp.district}
+				{@const owner = gameState.players[sp.district.owner]}
+				{@const dDef = DISTRICTS[sp.district.type]}
+				{@const distDef = computeDefenderBaseBonus(gameState, sp, "district", sp.district.owner)}
+				<div class="cnd-insp-block">
+					<div class="cnd-insp-row">
+						{#if owner}
+							<CivEmblem leader={owner.leader} color={seatColor(sp.district.owner)} size={16} />
+						{/if}
+						<DistrictIcon district={sp.district.type} size={13} />
+						<span>{owner?.name}</span>
+						<strong>{dDef.name}</strong>
+						{#if pinned}
+							<span class="cnd-def-pill cnd-num">Def +{distDef}</span>
+						{/if}
+					</div>
+					{#if pinned}
+						<div class="cnd-insp-sub">{dDef.description}</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if sp.control}
+				{@const owner = gameState.players[sp.control.owner]}
+				{@const ctrlDef = computeDefenderBaseBonus(gameState, sp, "control", sp.control.owner)}
+				<div class="cnd-insp-row">
+					{#if owner}
+						<CivEmblem leader={owner.leader} color={seatColor(sp.control.owner)} size={16} />
+					{/if}
+					<GameIcon kind="control" size={14} />
+					<span>{owner?.name} Control</span>
+					{#if sp.control.reinforced}
+						<span class="cnd-tag-gold"><Shield size={10} /> Reinforced</span>
+					{/if}
+					{#if pinned}
+						<span class="cnd-def-pill cnd-num">Def +{ctrlDef}</span>
+					{/if}
+				</div>
+			{/if}
+
+			{#if sp.fort}
+				{@const fortDef = computeDefenderBaseBonus(gameState, sp, "fort", sp.fort.owner)}
+				{@const fortOwner = sp.fort.owner !== null ? gameState.players[sp.fort.owner] : null}
+				<div class="cnd-insp-block" data-fort-detail>
+					<div class="cnd-insp-row">
+						{#if fortOwner}
+							<CivEmblem leader={fortOwner.leader} color={seatColor(fortOwner.seat)} size={16} />
+						{/if}
+						<GameIcon kind="fort" size={15} />
+						<strong>Fort</strong>
+						<span class="cnd-insp-dim">
+							· {fortOwner ? fortOwner.name : "Neutral"}
+						</span>
+						<span class="cnd-def-pill cnd-num">Def +{fortDef}</span>
+					</div>
+					{#if pinned}
+						<div class="cnd-insp-sub">
+							Fort · {TERRAIN_LABELS[sp.terrain]} (Difficulty {TERRAIN_DIFFICULTY[sp.terrain]}) · Defense +{fortDef}. Attack with an Army to claim. Controls Fortified (1+) &amp; Expeditionary (2+) Victory Cards.
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if sp.cityState}
+				{@const cs = CITY_STATE_BY_ID[sp.cityState.id]}
+				{@const csFocus = FOCUS_META[cs.focusType]}
+				{@const csOwner = sp.cityState.conqueredBy !== null ? gameState.players[sp.cityState.conqueredBy] : null}
+				<div class="cnd-insp-block" data-city-state-detail={cs.id}>
+					<div class="cnd-insp-row">
+						{#if csOwner}
+							<CivEmblem leader={csOwner.leader} color={seatColor(csOwner.seat)} size={16} />
+						{/if}
+						<Flag size={13} style={`color:${csFocus.colorVar};`} />
+						<strong>{cs.name}</strong>
+						<span class="cnd-cs-badge" style={`--cs-col:${csFocus.colorVar};`}>
+							City-State · {csFocus.label}
+						</span>
+						{#if !csOwner}
+							<span class="cnd-def-pill cnd-num">Def +{cs.defense}</span>
+						{/if}
+					</div>
+					<div class="cnd-insp-callout">
+						<strong>Diplomacy Card:</strong> {cs.diplomacyBonus}
+					</div>
+					{#if pinned}
+						{#if csOwner}
+							<div class="cnd-insp-sub">
+								Conquered by <strong>{csOwner.name}</strong>. Defeat with an Army to conquer or liberate it.
+							</div>
+						{:else}
+							<div class="cnd-insp-guide">
+								<div>
+									<strong>Trade (Economy):</strong> Send a Caravan → +2 Trade Tokens (+3 at Tier II+) &amp; take {cs.name}’s {csFocus.label} Diplomacy Card.
+								</div>
+								<div>
+									<strong>Conquer (Military):</strong> Defeat +{cs.defense} defense with an Army → claim {cs.name} as friendly territory &amp; place its bonus on {csFocus.label}.
+								</div>
+							</div>
+						{/if}
+					{/if}
+				</div>
+			{/if}
+
+			{#if hasBarb}
+				{@const barbDef = computeDefenderBaseBonus(gameState, sp, "barbarian", null)}
+				<div class="cnd-insp-block">
+					<div class="cnd-insp-row cnd-insp-danger">
+						<Swords size={13} />
+						<strong>Barbarian</strong>
+						<span class="cnd-def-pill cnd-num">Def +{barbDef}</span>
+					</div>
+					{#if pinned}
+						<div class="cnd-insp-sub">Defeat with an Army for +1 Trade Token on any Focus Card.</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#each spUnits as u (u.id)}
+				{@const owner = gameState.players[u.owner]}
+				<div class="cnd-insp-row">
+					{#if owner}
+						<CivEmblem leader={owner.leader} color={seatColor(u.owner)} size={16} />
+					{/if}
+					<GameIcon kind={u.kind} size={15} />
+					<span>{owner ? LEADER_BY_ID[owner.leader].civilization : `P${u.owner + 1}`}</span>
+					<strong>{u.kind === "army" ? "Army" : "Caravan"}</strong>
+				</div>
+			{/each}
+
+			{#if pinned && isExploreEdge}
+				<div class="cnd-insp-row cnd-insp-explore">
+					<Compass size={13} />
+					<span>Exploration edge — Caravans or Armies here can spend 1 move to reveal a new map tile.</span>
+				</div>
+			{/if}
+
+			{#if showActions}
+				<div class="cnd-insp-actions" class:has-divider={hasDetails} data-hex-actions>
+					<div class="cnd-insp-sec-lbl">Actions here</div>
+					<div class="cnd-insp-action-list">
+						{#each contextualActions as act (act.id)}
+							{@const fMeta = FOCUS_META[act.focusType]}
+							{@const fName = focusIconName(act.focusType)}
+							<button
+								type="button"
+								class="cnd-insp-action-btn"
+								class:is-attack={act.isAttack}
+								data-hex-action={act.id}
+								data-hex-action-focus={act.focusType}
+								style={`--act-col:${fMeta.colorVar};`}
+								onclick={() => onContextualAction?.(act)}
+							>
+								<span class="cnd-act-ico">
+									{#if fName === "culture"}
+										<Palette size={13} />
+									{:else if fName === "economy"}
+										<Coins size={13} />
+									{:else if fName === "growth"}
+										<Sprout size={13} />
+									{:else if fName === "industry"}
+										<Hammer size={13} />
+									{:else if fName === "military"}
+										<Swords size={13} />
+									{:else}
+										<FlaskConical size={13} />
+									{/if}
+								</span>
+								<span class="cnd-act-label">
+									<strong>{act.label}</strong>
+									{#if act.spendTokens > 0}
+										<span class="cnd-act-tok">+{act.spendTokens} token{act.spendTokens > 1 ? "s" : ""}</span>
+									{/if}
+								</span>
+								<span class="cnd-act-slot cnd-num">Slot {act.slotValue}</span>
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -171,23 +529,47 @@
 		position: absolute;
 		bottom: 10px;
 		left: 10px;
-		max-width: min(286px, calc(100% - 20px));
+		max-width: min(296px, calc(100% - 20px));
 		padding: 9px 12px;
 		border-radius: 10px;
 		border: 1px solid var(--cnd-border);
 		backdrop-filter: blur(10px);
 		font-size: 13px;
 		pointer-events: none;
-		z-index: 20;
+		z-index: 22;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.cnd-inspector.pinned {
+		width: min(356px, calc(100% - 20px));
+		max-width: min(356px, calc(100% - 20px));
+		max-height: min(440px, calc(100% - 86px));
+		border-color: var(--cnd-gold-bright);
+		box-shadow:
+			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 28%, var(--cnd-card-inset)),
+			var(--cnd-shadow-md);
+		pointer-events: auto;
+		z-index: 28;
 	}
 
 	.cnd-inspector-head {
 		display: flex;
 		align-items: center;
 		gap: 7px;
-		padding-bottom: 6px;
-		border-bottom: 1px solid var(--cnd-border-subtle);
 		font-size: 14.5px;
+		flex-shrink: 0;
+	}
+
+	/* Horizontal divider renders ONLY when there is actual content below the header! */
+	.cnd-inspector-head.has-body {
+		padding-bottom: 7px;
+		border-bottom: 1px solid var(--cnd-border-subtle);
+	}
+
+	.cnd-inspector-title {
+		color: var(--cnd-text);
+		line-height: 1.15;
 	}
 
 	.cnd-terrain-dot {
@@ -207,18 +589,53 @@
 		color: var(--cnd-gold-bright);
 	}
 
+	.cnd-diff-water {
+		color: color-mix(in srgb, var(--cnd-info) 82%, var(--cnd-text));
+	}
+
 	.cnd-inspector-coord {
 		margin-left: auto;
 		font-size: 12px;
 		color: var(--cnd-text-dim);
-		font-variant-numeric: tabular-nums;
+	}
+
+	.cnd-insp-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 5px;
+		border: 1px solid var(--cnd-border);
+		background: var(--cnd-bg-subtle);
+		color: var(--cnd-text-muted);
+		padding: 0;
+		flex-shrink: 0;
+		transition:
+			background 120ms ease,
+			color 120ms ease,
+			border-color 120ms ease;
+	}
+
+	.cnd-insp-close:hover {
+		background: var(--cnd-bg-subtle-hover);
+		border-color: var(--cnd-border-strong);
+		color: var(--cnd-text);
 	}
 
 	.cnd-inspector-body {
 		display: flex;
 		flex-direction: column;
+		gap: 7px;
+		margin-top: 7px;
+		overflow-y: auto;
+		min-height: 0;
+	}
+
+	.cnd-insp-block {
+		display: flex;
+		flex-direction: column;
 		gap: 4px;
-		margin-top: 6px;
 	}
 
 	.cnd-insp-row {
@@ -230,10 +647,203 @@
 		line-height: 1.32;
 	}
 
+	.cnd-insp-water {
+		color: var(--cnd-text-muted);
+		font-size: 12.5px;
+	}
+
+	.cnd-insp-water :global(.cnd-insp-ico-info) {
+		color: var(--cnd-info);
+		flex-shrink: 0;
+	}
+
 	.cnd-insp-sub {
+		font-size: 12.5px;
+		color: var(--cnd-text-muted);
+		line-height: 1.36;
+	}
+
+	.cnd-insp-sub strong {
+		color: var(--cnd-text);
+	}
+
+	.cnd-insp-muted {
+		color: var(--cnd-text-dim);
+	}
+
+	.cnd-insp-tip {
+		font-size: 12px;
+		color: var(--cnd-gold-bright);
+		line-height: 1.32;
+	}
+
+	.cnd-insp-callout {
+		padding: 5px 8px;
+		border-radius: 6px;
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
+		font-size: 12.5px;
+		color: var(--cnd-text);
+		line-height: 1.35;
+	}
+
+	.cnd-insp-guide {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 6px 8px;
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--cnd-bg-subtle) 85%, transparent);
+		border: 1px solid var(--cnd-border-subtle);
 		font-size: 12px;
 		color: var(--cnd-text-muted);
-		line-height: 1.32;
+		line-height: 1.36;
+	}
+
+	.cnd-insp-guide strong {
+		color: var(--cnd-text);
+	}
+
+	.cnd-insp-explore {
+		padding: 5px 8px;
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--cnd-focus-growth) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cnd-focus-growth) 42%, transparent);
+		font-size: 12px;
+		color: var(--cnd-text-muted);
+		flex-wrap: nowrap;
+		align-items: flex-start;
+	}
+
+	.cnd-insp-explore :global(svg) {
+		color: var(--cnd-focus-growth);
+		flex-shrink: 0;
+		margin-top: 2px;
+	}
+
+	.cnd-insp-sec-lbl {
+		font-size: 11px;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--cnd-text-dim);
+	}
+
+	/* Matching Wonders inside Resource Hex Detail */
+	.cnd-insp-wonders {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		margin-top: 2px;
+	}
+
+	.cnd-insp-wonder-btn {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		padding: 5px 8px 5px 6px;
+		border-radius: 7px;
+		border: 1px solid color-mix(in srgb, var(--w-col) 46%, var(--cnd-border));
+		background: var(--cnd-card-surface);
+		text-align: left;
+		color: var(--cnd-text);
+		transition:
+			border-color 130ms ease,
+			background 130ms ease,
+			transform 110ms ease;
+	}
+
+	.cnd-insp-wonder-btn:hover {
+		border-color: color-mix(in srgb, var(--w-col) 78%, var(--cnd-gold-bright));
+		background: var(--cnd-bg-card-hover);
+		transform: translateX(1px);
+	}
+
+	.cnd-insp-wonder-btn.ready {
+		border-color: color-mix(in srgb, var(--cnd-success) 72%, var(--cnd-border));
+	}
+
+	.cnd-iw-info {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		flex: 1;
+	}
+
+	.cnd-iw-name {
+		font-size: 13px;
+		font-weight: 700;
+		color: var(--cnd-text);
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.cnd-iw-meta {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		flex-wrap: wrap;
+		font-size: 11.5px;
+	}
+
+	.cnd-iw-cat {
+		padding: 0 5px;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--w-col) 20%, transparent);
+		border: 1px solid color-mix(in srgb, var(--w-col) 48%, transparent);
+		color: color-mix(in srgb, var(--w-col) 78%, var(--cnd-text));
+		font-weight: 700;
+	}
+
+	.cnd-iw-cost {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		color: var(--cnd-gold-bright);
+		font-weight: 800;
+	}
+
+	.cnd-iw-disc {
+		font-style: normal;
+		color: var(--cnd-success);
+		margin-left: 2px;
+	}
+
+	.cnd-iw-ready {
+		padding: 0 6px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--cnd-success) 22%, transparent);
+		border: 1px solid var(--cnd-success);
+		color: var(--cnd-success);
+		font-weight: 800;
+		text-transform: uppercase;
+		font-size: 10.5px;
+	}
+
+	.cnd-insp-wonder-btn :global(.cnd-iw-arrow) {
+		color: var(--cnd-text-dim);
+		flex-shrink: 0;
+	}
+
+	.cnd-insp-city-wonders {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		margin-top: 2px;
+	}
+
+	.cnd-insp-city-wonder {
+		display: flex;
+		align-items: flex-start;
+		gap: 7px;
+		padding: 5px 7px;
+		border-radius: 6px;
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
 	}
 
 	.cnd-insp-gold {
@@ -264,12 +874,128 @@
 		font-weight: 700;
 	}
 
+	.cnd-def-pill {
+		padding: 1px 6px;
+		border-radius: 4px;
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
+		color: var(--cnd-text-muted);
+		font-size: 11.5px;
+		font-weight: 700;
+	}
+
+	.cnd-cs-badge {
+		padding: 1px 6px;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--cs-col) 20%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cs-col) 50%, transparent);
+		color: color-mix(in srgb, var(--cs-col) 78%, var(--cnd-text));
+		font-size: 11.5px;
+		font-weight: 700;
+	}
+
+	/* Contextual "Actions Here" Section */
+	.cnd-insp-actions {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+
+	.cnd-insp-actions.has-divider {
+		padding-top: 7px;
+		border-top: 1px solid var(--cnd-border-subtle);
+	}
+
+	.cnd-insp-action-list {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+
+	.cnd-insp-action-btn {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		padding: 7px 9px;
+		border-radius: 7px;
+		border: 1px solid color-mix(in srgb, var(--act-col) 58%, var(--cnd-border));
+		background:
+			linear-gradient(90deg, color-mix(in srgb, var(--act-col) 18%, transparent) 0%, transparent 72%),
+			var(--cnd-card-surface);
+		color: var(--cnd-text);
+		font-size: 13px;
+		text-align: left;
+		transition:
+			border-color 130ms ease,
+			transform 110ms ease,
+			box-shadow 130ms ease;
+	}
+
+	.cnd-insp-action-btn:hover {
+		border-color: color-mix(in srgb, var(--act-col) 85%, var(--cnd-gold-bright));
+		box-shadow: 0 3px 10px rgba(8, 5, 2, 0.35);
+		transform: translateY(-1px);
+	}
+
+	.cnd-insp-action-btn.is-attack {
+		border-color: color-mix(in srgb, var(--cnd-danger) 74%, var(--cnd-border));
+	}
+
+	.cnd-act-ico {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--act-col) 24%, transparent);
+		color: color-mix(in srgb, var(--act-col) 82%, var(--cnd-text));
+		flex-shrink: 0;
+	}
+
+	.cnd-act-label {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		flex: 1;
+		min-width: 0;
+		flex-wrap: wrap;
+	}
+
+	.cnd-act-label strong {
+		font-weight: 700;
+		color: var(--cnd-text);
+	}
+
+	.cnd-act-tok {
+		font-size: 11px;
+		font-weight: 700;
+		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-act-slot {
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: var(--cnd-gold-soft);
+		border: 1px solid color-mix(in srgb, var(--cnd-gold) 55%, transparent);
+		color: var(--cnd-gold-bright);
+		font-size: 11.5px;
+		font-weight: 800;
+		flex-shrink: 0;
+	}
+
 	@media (max-width: 640px) {
 		.cnd-inspector {
 			bottom: 50px;
 			font-size: 12px;
 			padding: 7px 9px;
-			max-width: min(244px, calc(100% - 20px));
+			max-width: min(260px, calc(100% - 20px));
+		}
+		.cnd-inspector.pinned {
+			width: calc(100% - 20px);
+			max-width: calc(100% - 20px);
+			max-height: min(360px, calc(100% - 110px));
 		}
 	}
 </style>
