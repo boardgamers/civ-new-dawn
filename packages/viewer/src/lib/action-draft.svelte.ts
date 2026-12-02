@@ -1,0 +1,934 @@
+import {
+	ALL_RESOURCES,
+	CITY_STATE_BY_ID,
+	computeWonderProduction,
+	countPlayerControlTokens,
+	getEffectiveSlotValue,
+	getFocusCard,
+	getFocusSlot,
+	getLegalArmyPaths,
+	getLegalCaravanPaths,
+	getLegalCityTargets,
+	getLegalCultureReplaceTargets,
+	getLegalCultureTargets,
+	getLegalDeployCities,
+	getLegalDistrictTargets,
+	getLegalReinforceTargets,
+	getMovementBonus,
+	getPlayerCities,
+	getPlayerControlledResources,
+	getPlayerUnits,
+	getTerrainDifficulty,
+	getUnitsAt,
+	hasBarbarianAt,
+	hexDistance,
+	hexKey,
+	isFriendlySpace,
+	isHostileSpace,
+	isMapEdge,
+	WONDER_BY_ID,
+	type DistrictType,
+	type FocusType,
+	type GameState,
+	type HexCoord,
+	type HexKey,
+	type MapSpace,
+	type Move,
+	type PlayerDiplomacyType,
+	type ResourceType,
+	type WonderCategory,
+} from "civ-new-dawn-engine";
+import type { HexHighlight } from "./ui-helpers.js";
+
+export interface DraftUnitAction {
+	unitId?: string;
+	deployAt?: HexCoord;
+	path: HexCoord[];
+	tradeDiplomacyType?: PlayerDiplomacyType;
+}
+
+export class ActionDraft {
+	selectedFocus = $state<FocusType | null>(null);
+	spendTokens = $state<number>(0);
+
+	// Culture draft
+	cultureMode = $state<"place" | "move" | "replace">("place");
+	cultureTargets = $state<HexCoord[]>([]);
+	cultureMoveFrom = $state<HexCoord | null>(null);
+	cultureMoveTo = $state<HexCoord | null>(null);
+	cultureReplaceTarget = $state<HexCoord | null>(null);
+
+	// Economy draft
+	caravanActions = $state<DraftUnitAction[]>([]);
+	activeCaravanSource = $state<{ kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord } | null>(null);
+	tradeDiplomacyType = $state<PlayerDiplomacyType>("embassy");
+	swapGive = $state<ResourceType | "">("");
+	swapTake = $state<ResourceType | "">("");
+
+	// Growth draft
+	growthMode = $state<"district" | "reinforce">("district");
+	selectedDistrictType = $state<DistrictType | null>(null);
+	growthDistricts = $state<{ type: DistrictType; target: HexCoord }[]>([]);
+	growthReinforce = $state<HexCoord[]>([]);
+
+	// Industry draft
+	industryMode = $state<"city" | "wonder">("city");
+	cityTarget = $state<HexCoord | null>(null);
+	wonderCategory = $state<WonderCategory | null>(null);
+	wonderCityAt = $state<HexCoord | null>(null);
+	wonderResources = $state<ResourceType[]>([]);
+
+	// Military draft
+	armyActions = $state<DraftUnitAction[]>([]);
+	activeArmySource = $state<{ kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord } | null>(null);
+
+	// Science draft
+	scienceBonusTokenCard = $state<FocusType>("industry");
+	scienceBonusResource = $state<ResourceType | "">("");
+	scienceNukeMode = $state<boolean>(false);
+	scienceNukeTarget = $state<HexCoord | null>(null);
+
+	// Hover state for path preview
+	hoveredHexKey = $state<HexKey | null>(null);
+
+	reset(): void {
+		this.selectedFocus = null;
+		this.spendTokens = 0;
+		this.clearDraftFields();
+	}
+
+	private clearDraftFields(): void {
+		this.cultureMode = "place";
+		this.cultureTargets = [];
+		this.cultureMoveFrom = null;
+		this.cultureMoveTo = null;
+		this.cultureReplaceTarget = null;
+
+		this.caravanActions = [];
+		this.activeCaravanSource = null;
+		this.tradeDiplomacyType = "embassy";
+		this.swapGive = "";
+		this.swapTake = "";
+
+		this.growthMode = "district";
+		this.selectedDistrictType = null;
+		this.growthDistricts = [];
+		this.growthReinforce = [];
+
+		this.industryMode = "city";
+		this.cityTarget = null;
+		this.wonderCategory = null;
+		this.wonderCityAt = null;
+		this.wonderResources = [];
+
+		this.armyActions = [];
+		this.activeArmySource = null;
+
+		this.scienceBonusTokenCard = "industry";
+		this.scienceBonusResource = "";
+		this.scienceNukeMode = false;
+		this.scienceNukeTarget = null;
+		this.hoveredHexKey = null;
+	}
+
+	selectFocus(state: GameState, seat: number, focus: FocusType): void {
+		if (this.selectedFocus === focus) {
+			this.reset();
+			return;
+		}
+		this.selectedFocus = focus;
+		this.spendTokens = 0;
+		this.clearDraftFields();
+
+		const player = state.players[seat];
+		if (!player) {
+			return;
+		}
+
+		// Smart defaults so the player sees glowing legal hexes immediately on click!
+		if (focus === "growth") {
+			if (player.availableDistricts.length > 0) {
+				this.growthMode = "district";
+				this.selectedDistrictType = player.availableDistricts[0] ?? null;
+			} else {
+				this.growthMode = "reinforce";
+			}
+		} else if (focus === "industry") {
+			const slotVal = getEffectiveSlotValue(state, seat, "industry");
+			const card = getFocusCard(getFocusSlot(player, "industry").cardId);
+			const cityTargets = getLegalCityTargets(state, seat, slotVal, card.tier >= 2);
+			this.industryMode = cityTargets.length > 0 ? "city" : "wonder";
+			const cities = getPlayerCities(state, seat);
+			const wonderless = cities.find((c) => (c.city?.wonders.length ?? 0) === 0) ?? cities[0];
+			this.wonderCityAt = wonderless?.coord ?? null;
+		} else if (focus === "economy") {
+			const caravans = getPlayerUnits(state, seat, "caravan");
+			if (caravans.length > 0) {
+				this.activeCaravanSource = { kind: "unit", id: caravans[0]!.id };
+			} else {
+				const dep = getLegalDeployCities(state, seat)[0];
+				if (dep && caravans.length < player.maxCaravans) {
+					this.activeCaravanSource = { kind: "deploy", coord: dep.coord };
+				}
+			}
+		} else if (focus === "military") {
+			const armies = getPlayerUnits(state, seat, "army");
+			if (armies.length > 0) {
+				this.activeArmySource = { kind: "unit", id: armies[0]!.id };
+			} else {
+				const dep = getLegalDeployCities(state, seat)[0];
+				if (dep && armies.length < player.maxArmies) {
+					this.activeArmySource = { kind: "deploy", coord: dep.coord };
+				}
+			}
+		} else if (focus === "science") {
+			const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0);
+			this.scienceBonusResource = availRes ?? "";
+		}
+	}
+
+	setSpendTokens(state: GameState, seat: number, next: number): void {
+		const focus = this.selectedFocus;
+		if (!focus) {
+			return;
+		}
+		const player = state.players[seat];
+		if (!player) {
+			return;
+		}
+		const max = getFocusSlot(player, focus).tradeTokens;
+		const clamped = Math.max(0, Math.min(max, next));
+		if (clamped !== this.spendTokens) {
+			this.spendTokens = clamped;
+			// Clear selected paths/targets that may no longer be valid when decreasing tokens
+			if (focus === "culture") {
+				this.cultureTargets = [];
+				this.cultureMoveFrom = null;
+				this.cultureMoveTo = null;
+				this.cultureReplaceTarget = null;
+			} else if (focus === "economy") {
+				this.caravanActions = [];
+			} else if (focus === "military") {
+				this.armyActions = [];
+			} else if (focus === "growth") {
+				this.growthReinforce = [];
+			}
+		}
+	}
+
+	getEffectiveSlot(state: GameState, seat: number): number {
+		const focus = this.selectedFocus;
+		if (!focus) {
+			return 1;
+		}
+		// Growth & Industry trade tokens don't shift slot value; Culture, Economy, Military, Science do
+		const shift = focus === "growth" || focus === "industry" ? 0 : this.spendTokens;
+		return getEffectiveSlotValue(state, seat, focus, shift);
+	}
+
+	getCultureCaps(state: GameState, seat: number): { maxRange: number; maxPlacements: number } {
+		const player = state.players[seat]!;
+		const card = getFocusCard(getFocusSlot(player, "culture").cardId);
+		const maxRange = card.tier >= 3 ? 2 : 1;
+		let maxPlacements = card.tier >= 3 ? 3 : 2;
+		if (card.id === "unique_catherine_de_medici" && player.wonders.length > 0) {
+			maxPlacements += 1;
+		}
+		return { maxRange, maxPlacements };
+	}
+
+	getGrowthCaps(
+		state: GameState,
+		seat: number
+	): {
+		maxDistricts: number;
+		maxCityDist: number;
+		maxReinforces: number;
+		maxReinfDiff: number;
+	} {
+		const player = state.players[seat]!;
+		const card = getFocusCard(getFocusSlot(player, "growth").cardId);
+		const slotValue = getEffectiveSlotValue(state, seat, "growth");
+		const maxDistricts = card.tier >= 4 ? 2 : 1;
+		const maxCityDist = card.tier >= 3 ? 2 : 1;
+		let csReinforceBonus = 0;
+		for (const dip of player.diplomacy) {
+			if (
+				dip.kind === "cityState" &&
+				CITY_STATE_BY_ID[dip.type as keyof typeof CITY_STATE_BY_ID]?.bonusType === "growth_reinforce"
+			) {
+				csReinforceBonus += 1;
+			}
+		}
+		const baseReinforceCap =
+			card.tier === 1
+				? this.growthDistricts.length > 0
+					? this.spendTokens
+					: 1 + this.spendTokens
+				: card.tier === 2
+					? (this.growthDistricts.length > 0 ? 1 : 2) + this.spendTokens
+					: 2 + this.spendTokens;
+		return {
+			maxDistricts,
+			maxCityDist,
+			maxReinforces: baseReinforceCap + csReinforceBonus,
+			maxReinfDiff: card.tier >= 4 ? slotValue + 1 : slotValue,
+		};
+	}
+
+	getCaravanReachable(state: GameState, seat: number): Map<HexKey, HexCoord[]> {
+		const src = this.activeCaravanSource;
+		if (!src) {
+			return new Map();
+		}
+		const player = state.players[seat]!;
+		const card = getFocusCard(getFocusSlot(player, "economy").cardId);
+		const slotValue = this.getEffectiveSlot(state, seat);
+		const canWater =
+			card.tier >= 3 || player.leader === "gitarja" || card.id === "unique_gitarja" || card.id === "unique_victoria";
+		const maxSteps = slotValue + (card.tier >= 3 ? 2 : 1) + getMovementBonus(state, seat, "caravan", card.id);
+		const start = src.kind === "unit" ? state.units.find((u) => u.id === src.id)?.pos : src.coord;
+		if (!start) {
+			return new Map();
+		}
+		return getLegalCaravanPaths(state, seat, start, maxSteps, slotValue, canWater);
+	}
+
+	getArmyReachable(state: GameState, seat: number): Map<HexKey, HexCoord[]> {
+		const src = this.activeArmySource;
+		if (!src) {
+			return new Map();
+		}
+		const player = state.players[seat]!;
+		const card = getFocusCard(getFocusSlot(player, "military").cardId);
+		const slotValue = this.getEffectiveSlot(state, seat);
+		const canWater = card.tier >= 3 || player.leader === "gitarja";
+		const canMtn = card.tier >= 3;
+		const maxSteps = slotValue + (card.tier >= 3 ? 2 : 1) + getMovementBonus(state, seat, "army", card.id);
+		const start = src.kind === "unit" ? state.units.find((u) => u.id === src.id)?.pos : src.coord;
+		if (!start) {
+			return new Map();
+		}
+		return getLegalArmyPaths(state, seat, start, maxSteps, slotValue, canWater, canMtn);
+	}
+
+	computeHighlights(state: GameState, seat: number): Map<HexKey, HexHighlight> {
+		const map = new Map<HexKey, HexHighlight>();
+		const focus = this.selectedFocus;
+		const player = state.players[seat];
+		if (!focus || !player) {
+			return map;
+		}
+		const slotValue = this.getEffectiveSlot(state, seat);
+		const card = getFocusCard(getFocusSlot(player, focus).cardId);
+
+		if (focus === "culture") {
+			if (this.cultureMode === "place") {
+				const { maxRange, maxPlacements } = this.getCultureCaps(state, seat);
+				const placedKeys = new Set(this.cultureTargets.map(hexKey));
+				for (const t of this.cultureTargets) {
+					map.set(hexKey(t), { kind: "selected", label: "PLACE" });
+				}
+				if (
+					this.cultureTargets.length < maxPlacements &&
+					countPlayerControlTokens(state, seat) + this.cultureTargets.length < player.maxControlTokens
+				) {
+					const legal = getLegalCultureTargets(state, seat, slotValue, maxRange, placedKeys);
+					for (const sp of legal) {
+						if (!map.has(sp.key)) {
+							map.set(sp.key, { kind: "target" });
+						}
+					}
+				}
+			} else if (this.cultureMode === "move" && card.tier >= 2) {
+				if (!this.cultureMoveFrom) {
+					for (const sp of Object.values(state.map)) {
+						if (sp.control?.owner === seat) {
+							map.set(sp.key, { kind: "target", label: "PICK" });
+						}
+					}
+				} else {
+					map.set(hexKey(this.cultureMoveFrom), { kind: "selected", label: "FROM" });
+					if (this.cultureMoveTo) {
+						map.set(hexKey(this.cultureMoveTo), { kind: "selected", label: "TO" });
+					}
+					for (const sp of Object.values(state.map)) {
+						if (
+							sp.terrain !== "water" &&
+							!sp.city &&
+							!sp.cityState &&
+							!sp.district &&
+							!sp.fort &&
+							!sp.control &&
+							!hasBarbarianAt(state, sp.coord) &&
+							getTerrainDifficulty(player, sp.terrain) <= slotValue
+						) {
+							if (!map.has(sp.key)) {
+								map.set(sp.key, { kind: "move" });
+							}
+						}
+					}
+				}
+			} else if (this.cultureMode === "replace" && card.tier >= 4) {
+				if (this.cultureReplaceTarget) {
+					map.set(hexKey(this.cultureReplaceTarget), { kind: "selected", label: "REPLACE" });
+				}
+				for (const sp of getLegalCultureReplaceTargets(state, seat, slotValue)) {
+					if (!map.has(sp.key)) {
+						map.set(sp.key, { kind: "replace", label: "RIVAL" });
+					}
+				}
+			}
+		} else if (focus === "economy") {
+			for (const act of this.caravanActions) {
+				const end = act.path[act.path.length - 1];
+				if (end) {
+					map.set(hexKey(end), { kind: "selected", label: "DEST" });
+				}
+			}
+			const maxCaravans = card.tier >= 2 ? 2 : 1;
+			if (this.caravanActions.length < maxCaravans) {
+				const paths = this.getCaravanReachable(state, seat);
+				for (const [k] of paths) {
+					const sp = state.map[k];
+					if (!sp || map.has(k)) {
+						continue;
+					}
+					if ((sp.city && sp.city.owner !== seat) || (sp.cityState && sp.cityState.conqueredBy !== seat)) {
+						map.set(k, { kind: "trade", label: "TRADE" });
+					} else if (state.unexploredTileStack.length > 0 && isMapEdge(state.map, sp.coord)) {
+						map.set(k, { kind: "explore", label: "EXPLORE" });
+					} else {
+						map.set(k, { kind: "move" });
+					}
+				}
+			}
+		} else if (focus === "growth") {
+			const caps = this.getGrowthCaps(state, seat);
+			for (const d of this.growthDistricts) {
+				map.set(hexKey(d.target), { kind: "selected", label: d.type.slice(0, 4).toUpperCase() });
+			}
+			for (const r of this.growthReinforce) {
+				map.set(hexKey(r), { kind: "selected", label: "SHIELD" });
+			}
+			if (this.growthMode === "district") {
+				if (this.growthDistricts.length < caps.maxDistricts && this.selectedDistrictType) {
+					const legal = getLegalDistrictTargets(state, seat, slotValue, caps.maxCityDist);
+					for (const sp of legal) {
+						if (!map.has(sp.key)) {
+							map.set(sp.key, { kind: "target", label: "BUILD" });
+						}
+					}
+				}
+			} else {
+				if (this.growthReinforce.length < caps.maxReinforces) {
+					const legal = getLegalReinforceTargets(state, seat, caps.maxReinfDiff);
+					for (const sp of legal) {
+						if (!map.has(sp.key)) {
+							map.set(sp.key, { kind: "target", label: "REINF" });
+						}
+					}
+				}
+			}
+		} else if (focus === "industry") {
+			if (this.cityTarget) {
+				map.set(hexKey(this.cityTarget), { kind: "selected", label: "CITY" });
+			}
+			if (this.industryMode === "city") {
+				for (const sp of getLegalCityTargets(state, seat, slotValue, card.tier >= 2)) {
+					if (!map.has(sp.key)) {
+						map.set(sp.key, { kind: "target", label: "CITY" });
+					}
+				}
+			} else if (this.wonderCategory) {
+				for (const sp of getPlayerCities(state, seat)) {
+					const isSel = this.wonderCityAt && hexKey(this.wonderCityAt) === sp.key;
+					map.set(sp.key, { kind: isSel ? "selected" : "target", label: isSel ? "WONDER" : "HOUSE" });
+				}
+			}
+		} else if (focus === "military") {
+			for (const act of this.armyActions) {
+				const end = act.path[act.path.length - 1];
+				if (end) {
+					map.set(hexKey(end), { kind: "selected", label: "ORDER" });
+				}
+			}
+			const maxArmies = card.tier >= 2 ? 2 : 1;
+			const hasCombatQueued = this.armyActions.some((act) => {
+				const end = act.path[act.path.length - 1];
+				const sp = end ? state.map[hexKey(end)] : undefined;
+				return sp
+					? isHostileSpace(state, sp, seat) || getUnitsAt(state, sp.coord).some((u) => u.owner !== seat)
+					: false;
+			});
+			if (this.armyActions.length < maxArmies) {
+				const paths = this.getArmyReachable(state, seat);
+				for (const [k] of paths) {
+					const sp = state.map[k];
+					if (!sp || map.has(k)) {
+						continue;
+					}
+					const hostile = isHostileSpace(state, sp, seat) || getUnitsAt(state, sp.coord).some((u) => u.owner !== seat);
+					if (hostile) {
+						if (!hasCombatQueued) {
+							map.set(k, { kind: "attack", label: "ATTACK" });
+						}
+					} else if (state.unexploredTileStack.length > 0 && isMapEdge(state.map, sp.coord)) {
+						map.set(k, { kind: "explore", label: "EXPLORE" });
+					} else {
+						map.set(k, { kind: "move" });
+					}
+				}
+			}
+		} else if (focus === "science" && card.tier >= 4 && this.scienceNukeMode) {
+			if (this.scienceNukeTarget) {
+				map.set(hexKey(this.scienceNukeTarget), { kind: "selected", label: "STRIKE" });
+			}
+			const friendly = Object.values(state.map).filter((sp) => isFriendlySpace(sp, seat));
+			for (const sp of Object.values(state.map)) {
+				if (sp.city?.isCapital) {
+					continue;
+				}
+				if (friendly.some((f) => hexDistance(f.coord, sp.coord) <= 3)) {
+					if (!map.has(sp.key)) {
+						map.set(sp.key, { kind: "nuke" });
+					}
+				}
+			}
+		}
+
+		return map;
+	}
+
+	computePreviewPath(state: GameState, seat: number): HexCoord[] {
+		const focus = this.selectedFocus;
+		if (focus === "economy") {
+			if (this.hoveredHexKey) {
+				const paths = this.getCaravanReachable(state, seat);
+				const hoveredPath = paths.get(this.hoveredHexKey);
+				const src = this.activeCaravanSource;
+				if (hoveredPath && src) {
+					const start = src.kind === "unit" ? state.units.find((u) => u.id === src.id)?.pos : src.coord;
+					if (start) {
+						return [start, ...hoveredPath];
+					}
+				}
+			}
+			const last = this.caravanActions[this.caravanActions.length - 1];
+			if (last) {
+				const start = last.unitId ? state.units.find((u) => u.id === last.unitId)?.pos : last.deployAt;
+				if (start) {
+					return [start, ...last.path];
+				}
+			}
+		} else if (focus === "military") {
+			if (this.hoveredHexKey) {
+				const paths = this.getArmyReachable(state, seat);
+				const hoveredPath = paths.get(this.hoveredHexKey);
+				const src = this.activeArmySource;
+				if (hoveredPath && src) {
+					const start = src.kind === "unit" ? state.units.find((u) => u.id === src.id)?.pos : src.coord;
+					if (start) {
+						return [start, ...hoveredPath];
+					}
+				}
+			}
+			const last = this.armyActions[this.armyActions.length - 1];
+			if (last) {
+				const start = last.unitId ? state.units.find((u) => u.id === last.unitId)?.pos : last.deployAt;
+				if (start) {
+					return [start, ...last.path];
+				}
+			}
+		}
+		return [];
+	}
+
+	handleHexClick(state: GameState, seat: number, space: MapSpace): boolean {
+		const focus = this.selectedFocus;
+		const player = state.players[seat];
+		if (!focus || !player) {
+			return false;
+		}
+		const slotValue = this.getEffectiveSlot(state, seat);
+		const card = getFocusCard(getFocusSlot(player, focus).cardId);
+
+		if (focus === "culture") {
+			if (this.cultureMode === "place") {
+				const existingIdx = this.cultureTargets.findIndex((c) => hexKey(c) === space.key);
+				if (existingIdx >= 0) {
+					// Trim from this index onward so chained range validity is always preserved
+					this.cultureTargets = this.cultureTargets.slice(0, existingIdx);
+					return true;
+				}
+				const { maxRange, maxPlacements } = this.getCultureCaps(state, seat);
+				if (this.cultureTargets.length >= maxPlacements) {
+					return false;
+				}
+				const placedKeys = new Set(this.cultureTargets.map(hexKey));
+				const legal = getLegalCultureTargets(state, seat, slotValue, maxRange, placedKeys);
+				if (legal.some((sp) => sp.key === space.key)) {
+					this.cultureTargets = [...this.cultureTargets, space.coord];
+					return true;
+				}
+				return false;
+			}
+			if (this.cultureMode === "move" && card.tier >= 2) {
+				if (!this.cultureMoveFrom) {
+					if (space.control?.owner === seat) {
+						this.cultureMoveFrom = space.coord;
+						this.cultureMoveTo = null;
+						return true;
+					}
+					return false;
+				}
+				if (hexKey(this.cultureMoveFrom) === space.key) {
+					this.cultureMoveFrom = null;
+					this.cultureMoveTo = null;
+					return true;
+				}
+				if (
+					space.terrain !== "water" &&
+					!space.city &&
+					!space.cityState &&
+					!space.district &&
+					!space.fort &&
+					!space.control &&
+					!hasBarbarianAt(state, space.coord) &&
+					getTerrainDifficulty(player, space.terrain) <= slotValue
+				) {
+					this.cultureMoveTo = space.coord;
+					return true;
+				}
+				return false;
+			}
+			if (this.cultureMode === "replace" && card.tier >= 4) {
+				if (this.cultureReplaceTarget && hexKey(this.cultureReplaceTarget) === space.key) {
+					this.cultureReplaceTarget = null;
+					return true;
+				}
+				const legal = getLegalCultureReplaceTargets(state, seat, slotValue);
+				if (legal.some((sp) => sp.key === space.key)) {
+					this.cultureReplaceTarget = space.coord;
+					return true;
+				}
+				return false;
+			}
+		} else if (focus === "economy") {
+			const maxCaravans = card.tier >= 2 ? 2 : 1;
+			if (this.caravanActions.length >= maxCaravans || !this.activeCaravanSource) {
+				return false;
+			}
+			const paths = this.getCaravanReachable(state, seat);
+			const chosen = paths.get(space.key);
+			if (!chosen) {
+				return false;
+			}
+			const action: DraftUnitAction =
+				this.activeCaravanSource.kind === "unit"
+					? { unitId: this.activeCaravanSource.id, path: chosen, tradeDiplomacyType: this.tradeDiplomacyType }
+					: { deployAt: this.activeCaravanSource.coord, path: chosen, tradeDiplomacyType: this.tradeDiplomacyType };
+			this.caravanActions = [...this.caravanActions, action];
+			// Select next available caravan if Tier II+ allows 2nd caravan
+			this.advanceNextCaravanSource(state, seat);
+			return true;
+		} else if (focus === "growth") {
+			const caps = this.getGrowthCaps(state, seat);
+			if (this.growthMode === "district") {
+				const existingIdx = this.growthDistricts.findIndex((d) => hexKey(d.target) === space.key);
+				if (existingIdx >= 0) {
+					this.growthDistricts = this.growthDistricts.filter((_, i) => i !== existingIdx);
+					return true;
+				}
+				if (!this.selectedDistrictType || this.growthDistricts.length >= caps.maxDistricts) {
+					return false;
+				}
+				const alreadyUsedType = this.growthDistricts.some((d) => d.type === this.selectedDistrictType);
+				if (alreadyUsedType) {
+					return false;
+				}
+				const legal = getLegalDistrictTargets(state, seat, slotValue, caps.maxCityDist);
+				if (legal.some((sp) => sp.key === space.key)) {
+					this.growthDistricts = [...this.growthDistricts, { type: this.selectedDistrictType, target: space.coord }];
+					// On Tier I with 0 trade tokens, placing a district replaces reinforce
+					if (card.tier === 1 && this.spendTokens === 0) {
+						this.growthReinforce = [];
+					}
+					// Pick next available district type automatically
+					const used = new Set(this.growthDistricts.map((d) => d.type));
+					this.selectedDistrictType = player.availableDistricts.find((t) => !used.has(t)) ?? null;
+					return true;
+				}
+				return false;
+			} else {
+				const existingIdx = this.growthReinforce.findIndex((c) => hexKey(c) === space.key);
+				if (existingIdx >= 0) {
+					this.growthReinforce = this.growthReinforce.filter((_, i) => i !== existingIdx);
+					return true;
+				}
+				if (card.tier === 1 && this.spendTokens === 0 && this.growthDistricts.length > 0) {
+					this.growthDistricts = [];
+				}
+				const updatedCaps = this.getGrowthCaps(state, seat);
+				if (this.growthReinforce.length >= updatedCaps.maxReinforces) {
+					return false;
+				}
+				const legal = getLegalReinforceTargets(state, seat, updatedCaps.maxReinfDiff);
+				if (legal.some((sp) => sp.key === space.key)) {
+					this.growthReinforce = [...this.growthReinforce, space.coord];
+					return true;
+				}
+				return false;
+			}
+		} else if (focus === "industry") {
+			if (this.industryMode === "city") {
+				if (this.cityTarget && hexKey(this.cityTarget) === space.key) {
+					this.cityTarget = null;
+					return true;
+				}
+				const legal = getLegalCityTargets(state, seat, slotValue, card.tier >= 2);
+				if (legal.some((sp) => sp.key === space.key)) {
+					this.cityTarget = space.coord;
+					if (card.tier < 4) {
+						this.wonderCategory = null;
+					}
+					return true;
+				}
+				return false;
+			} else if (space.city?.owner === seat) {
+				this.wonderCityAt = space.coord;
+				return true;
+			}
+		} else if (focus === "military") {
+			const maxArmies = card.tier >= 2 ? 2 : 1;
+			if (this.armyActions.length >= maxArmies || !this.activeArmySource) {
+				return false;
+			}
+			const paths = this.getArmyReachable(state, seat);
+			const chosen = paths.get(space.key);
+			if (!chosen) {
+				return false;
+			}
+			const hostile =
+				isHostileSpace(state, space, seat) || getUnitsAt(state, space.coord).some((u) => u.owner !== seat);
+			const hasCombatQueued = this.armyActions.some((act) => {
+				const end = act.path[act.path.length - 1];
+				const sp = end ? state.map[hexKey(end)] : undefined;
+				return sp
+					? isHostileSpace(state, sp, seat) || getUnitsAt(state, sp.coord).some((u) => u.owner !== seat)
+					: false;
+			});
+			if (hostile && hasCombatQueued) {
+				return false;
+			}
+			const action: DraftUnitAction =
+				this.activeArmySource.kind === "unit"
+					? { unitId: this.activeArmySource.id, path: chosen }
+					: { deployAt: this.activeArmySource.coord, path: chosen };
+			this.armyActions = [...this.armyActions, action];
+			this.advanceNextArmySource(state, seat);
+			return true;
+		} else if (focus === "science" && card.tier >= 4 && this.scienceNukeMode) {
+			if (space.city?.isCapital) {
+				return false;
+			}
+			const friendly = Object.values(state.map).filter((sp) => isFriendlySpace(sp, seat));
+			if (friendly.some((f) => hexDistance(f.coord, space.coord) <= 3)) {
+				this.scienceNukeTarget =
+					this.scienceNukeTarget && hexKey(this.scienceNukeTarget) === space.key ? null : space.coord;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private advanceNextCaravanSource(state: GameState, seat: number): void {
+		const player = state.players[seat]!;
+		const usedIds = new Set(this.caravanActions.map((a) => a.unitId).filter((id): id is string => Boolean(id)));
+		const deployedCount = this.caravanActions.filter((a) => a.deployAt !== undefined).length;
+		const existing = getPlayerUnits(state, seat, "caravan");
+		const nextUnit = existing.find((u) => !usedIds.has(u.id));
+		if (nextUnit) {
+			this.activeCaravanSource = { kind: "unit", id: nextUnit.id };
+			return;
+		}
+		const dep = getLegalDeployCities(state, seat)[0];
+		if (dep && existing.length + deployedCount < player.maxCaravans) {
+			this.activeCaravanSource = { kind: "deploy", coord: dep.coord };
+			return;
+		}
+		this.activeCaravanSource = null;
+	}
+
+	private advanceNextArmySource(state: GameState, seat: number): void {
+		const player = state.players[seat]!;
+		const usedIds = new Set(this.armyActions.map((a) => a.unitId).filter((id): id is string => Boolean(id)));
+		const deployedCount = this.armyActions.filter((a) => a.deployAt !== undefined).length;
+		const existing = getPlayerUnits(state, seat, "army");
+		const nextUnit = existing.find((u) => !usedIds.has(u.id));
+		if (nextUnit) {
+			this.activeArmySource = { kind: "unit", id: nextUnit.id };
+			return;
+		}
+		const dep = getLegalDeployCities(state, seat)[0];
+		if (dep && existing.length + deployedCount < player.maxArmies) {
+			this.activeArmySource = { kind: "deploy", coord: dep.coord };
+			return;
+		}
+		this.activeArmySource = null;
+	}
+
+	selectWonderCategory(state: GameState, seat: number, cat: WonderCategory): void {
+		if (this.wonderCategory === cat) {
+			this.wonderCategory = null;
+			this.wonderResources = [];
+			return;
+		}
+		this.wonderCategory = cat;
+		const player = state.players[seat]!;
+		const card = getFocusCard(getFocusSlot(player, "industry").cardId);
+		if (card.tier < 4) {
+			this.cityTarget = null;
+		}
+		// Auto-select matching controlled resources for convenience!
+		const wId = state.wonderMarket[cat].wonderId;
+		if (wId) {
+			const wonder = WONDER_BY_ID[wId]!;
+			const controlled = getPlayerControlledResources(state, seat);
+			this.wonderResources = controlled.filter((r) => wonder.resources.includes(r));
+		} else {
+			this.wonderResources = [];
+		}
+		if (!this.wonderCityAt) {
+			const cities = getPlayerCities(state, seat);
+			const best = cities.find((c) => (c.city?.wonders.length ?? 0) === 0) ?? cities[0];
+			this.wonderCityAt = best?.coord ?? null;
+		}
+	}
+
+	toggleWonderResource(state: GameState, seat: number, res: ResourceType): void {
+		const controlled = getPlayerControlledResources(state, seat);
+		const ownedCount = controlled.filter((r) => r === res).length;
+		const selectedCount = this.wonderResources.filter((r) => r === res).length;
+		if (selectedCount < ownedCount) {
+			this.wonderResources = [...this.wonderResources, res];
+		} else {
+			this.wonderResources = this.wonderResources.filter((r) => r !== res);
+		}
+	}
+
+	canConfirm(state: GameState, seat: number): boolean {
+		const focus = this.selectedFocus;
+		const player = state.players[seat];
+		if (!focus || !player) {
+			return false;
+		}
+		switch (focus) {
+			case "culture":
+				// Culture is always legal (even with 0 targets if board is full), or when targets/move/replace chosen
+				return true;
+			case "economy":
+				return this.caravanActions.length > 0;
+			case "growth":
+				return this.growthDistricts.length > 0 || this.growthReinforce.length > 0;
+			case "industry": {
+				const hasCity = this.cityTarget !== null;
+				if (!this.wonderCategory) {
+					return hasCity;
+				}
+				const slotVal = getEffectiveSlotValue(state, seat, "industry");
+				const slot = getFocusSlot(player, "industry");
+				const prod = computeWonderProduction(
+					state,
+					seat,
+					this.wonderCategory,
+					slotVal,
+					slot.cardId,
+					this.wonderResources,
+					this.spendTokens
+				);
+				return prod.affordable && this.wonderCityAt !== null;
+			}
+			case "military":
+				return this.armyActions.length > 0;
+			case "science":
+				return true;
+		}
+	}
+
+	buildMove(state: GameState, seat: number): Move | null {
+		const focus = this.selectedFocus;
+		const player = state.players[seat];
+		if (!focus || !player || !this.canConfirm(state, seat)) {
+			return null;
+		}
+		const card = getFocusCard(getFocusSlot(player, focus).cardId);
+		const tok = this.spendTokens > 0 ? { spendTokens: this.spendTokens } : {};
+
+		switch (focus) {
+			case "culture":
+				return {
+					type: "playCulture",
+					targets: this.cultureTargets,
+					...(this.cultureMoveFrom && this.cultureMoveTo
+						? { moveFrom: this.cultureMoveFrom, moveTo: this.cultureMoveTo }
+						: {}),
+					...(this.cultureReplaceTarget ? { replaceTarget: this.cultureReplaceTarget } : {}),
+					...tok,
+				};
+			case "economy":
+				return {
+					type: "playEconomy",
+					caravanActions: this.caravanActions.map((a) => ({
+						...(a.unitId ? { caravanId: a.unitId } : {}),
+						...(a.deployAt ? { deployAt: a.deployAt } : {}),
+						path: a.path,
+						tradeDiplomacyType: this.tradeDiplomacyType,
+					})),
+					...(card.tier >= 3 && this.swapGive && this.swapTake
+						? { swapResourceGive: this.swapGive, swapResourceTake: this.swapTake }
+						: {}),
+					...tok,
+				};
+			case "growth":
+				return {
+					type: "playGrowth",
+					...(this.growthDistricts.length > 0 ? { districts: this.growthDistricts } : {}),
+					...(this.growthReinforce.length > 0 ? { reinforceTargets: this.growthReinforce } : {}),
+					...tok,
+				};
+			case "industry":
+				return {
+					type: "playIndustry",
+					...(this.cityTarget ? { buildCityAt: this.cityTarget } : {}),
+					...(this.wonderCategory
+						? {
+								buildWonderCategory: this.wonderCategory,
+								...(this.wonderCityAt ? { wonderCityAt: this.wonderCityAt } : {}),
+								spendResources: this.wonderResources,
+							}
+						: {}),
+					...tok,
+				};
+			case "military":
+				return {
+					type: "playMilitary",
+					armyActions: this.armyActions.map((a) => ({
+						...(a.unitId ? { armyId: a.unitId } : {}),
+						...(a.deployAt ? { deployAt: a.deployAt } : {}),
+						path: a.path,
+					})),
+					...tok,
+				};
+			case "science":
+				return {
+					type: "playScience",
+					...tok,
+					...(card.tier === 2 ? { bonusTokenCard: this.scienceBonusTokenCard } : {}),
+					...(card.tier === 3 && this.scienceBonusResource ? { bonusResource: this.scienceBonusResource } : {}),
+					...(card.tier >= 4 && this.scienceNukeTarget ? { nukeTarget: this.scienceNukeTarget } : {}),
+				};
+		}
+	}
+}

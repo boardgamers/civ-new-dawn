@@ -1,0 +1,227 @@
+import type { Engine, EngineContext } from "@boardgamers/protocol/engine";
+import { moveAICore } from "./ai.js";
+import { LEADER_BY_ID } from "./content/leaders.js";
+import {
+	compareRankingTuples,
+	countPlayerFriendlySpaces,
+	getPlayerRankingTuple,
+	getPlayerVictoryCardCount,
+} from "./helpers.js";
+import { getExpectedActor, getLegalMoves } from "./legal-moves.js";
+import { applyMove, dropPlayerCore } from "./rules.js";
+import { initGame } from "./setup.js";
+import {
+	ALL_WONDER_CATEGORIES,
+	type GameOptions,
+	type GameState,
+	type LogEntry,
+	type Move,
+	type WonderCategory,
+} from "./types.js";
+
+export async function init(
+	players: number,
+	_expansions: string[],
+	options: Record<string, unknown>,
+	seed: string,
+	_creator?: number,
+	_context?: EngineContext
+): Promise<GameState> {
+	const gameOptions: GameOptions = {};
+	if (options?.leaderDraft === true) {
+		gameOptions.leaderDraft = true;
+	}
+	if (typeof options?.maxRounds === "number" && Number.isInteger(options.maxRounds) && options.maxRounds > 0) {
+		gameOptions.maxRounds = options.maxRounds;
+	}
+	return initGame(players, gameOptions, seed);
+}
+
+export async function move(data: GameState, mv: Move, player: number, _context?: EngineContext): Promise<GameState> {
+	return applyMove(data, mv, player);
+}
+
+export function ended(data: GameState): boolean {
+	return data.ended;
+}
+
+export function scores(data: GameState): number[] {
+	return data.players.map((p) => {
+		const vc = getPlayerVictoryCardCount(data, p.seat);
+		const wonders = p.wonders.length;
+		const friendly = countPlayerFriendlySpaces(data, p.seat);
+		return vc * 100 + wonders * 10 + friendly;
+	});
+}
+
+export function rankings(data: GameState): number[] {
+	const tuples = data.players.map((p) => ({
+		seat: p.seat,
+		tuple: getPlayerRankingTuple(data, p.seat),
+		dropped: p.dropped,
+	}));
+
+	const sorted = [...tuples].sort((a, b) => {
+		if (a.dropped !== b.dropped) {
+			return a.dropped ? 1 : -1;
+		}
+		return compareRankingTuples(a.tuple, b.tuple);
+	});
+
+	const ranks = Array.from<number>({ length: data.players.length }).fill(1);
+	for (let i = 0; i < sorted.length; i += 1) {
+		const cur = sorted[i]!;
+		if (i === 0) {
+			ranks[cur.seat] = 1;
+		} else {
+			const prev = sorted[i - 1]!;
+			const sameRank = cur.dropped === prev.dropped && compareRankingTuples(cur.tuple, prev.tuple) === 0;
+			ranks[cur.seat] = sameRank ? ranks[prev.seat]! : i + 1;
+		}
+	}
+	return ranks;
+}
+
+export async function dropPlayer(data: GameState, player: number, _context?: EngineContext): Promise<GameState> {
+	return dropPlayerCore(data, player);
+}
+
+export function currentPlayer(data: GameState): number | number[] | undefined {
+	return getExpectedActor(data);
+}
+
+export function logLength(data: GameState): number {
+	return data.log.length;
+}
+
+function maskLogEntry(entry: LogEntry): LogEntry {
+	if (entry.type === "init") {
+		return { ...entry, seed: "" };
+	}
+	return entry;
+}
+
+export interface LogSliceOptions {
+	player?: number;
+	start?: number;
+	end?: number;
+}
+
+export interface LogSliceResult {
+	log: LogEntry[];
+	availableMoves?: Move[];
+}
+
+export function logSlice(data: GameState, options?: LogSliceOptions): LogSliceResult {
+	const start = Math.max(0, options?.start ?? 0);
+	const end = options?.end ?? data.log.length;
+	const log = data.log.slice(start, end).map(maskLogEntry);
+	const result: LogSliceResult = { log };
+	if (options?.end === undefined && options?.player !== undefined && options.player >= 0) {
+		result.availableMoves = getLegalMoves(data, options.player);
+	}
+	return result;
+}
+
+/**
+ * Masks secret information before sending GameState to clients:
+ * - hides PRNG `seed` and `rngCounter`
+ * - hides facedown `unexploredTileStack` order & identities (preserves length)
+ * - hides facedown `wonderDecks` orders & identities (preserves lengths)
+ * - hides facedown `victoryDeck` order & identities (preserves length)
+ * - hides `seed` inside the `init` log entry
+ */
+export function stripSecret(data: GameState, _player?: number, _context?: EngineContext): GameState {
+	const maskedWonderDecks = Object.fromEntries(
+		ALL_WONDER_CATEGORIES.map((cat: WonderCategory) => [cat, data.wonderDecks[cat].map(() => "hidden")])
+	) as Record<WonderCategory, string[]>;
+
+	return {
+		...structuredClone(data),
+		seed: "",
+		rngCounter: 0,
+		unexploredTileStack: data.unexploredTileStack.map(() => "hidden"),
+		wonderDecks: maskedWonderDecks,
+		victoryDeck: data.victoryDeck.map(() => "hidden"),
+		log: data.log.map(maskLogEntry),
+	};
+}
+
+export async function moveAI(data: GameState, player: number): Promise<GameState> {
+	return moveAICore(data, player);
+}
+
+export function round(data: GameState): number {
+	return data.round;
+}
+
+export function cancelled(data: GameState): boolean {
+	return data.ended && data.round <= 1 && data.winners.length === 0;
+}
+
+export function factions(data: GameState): string[] {
+	return data.players.map((p) => LEADER_BY_ID[p.leader].civilization);
+}
+
+export function messages(data: GameState): { messages: string[]; data: GameState } {
+	const drained = [...data.messages];
+	const next = { ...data, messages: [] };
+	return { messages: drained, data: next };
+}
+
+export function replay(data: GameState, options?: { to?: number }): GameState {
+	const first = data.log[0];
+	if (!first || first.type !== "init") {
+		throw new Error("Cannot replay state without init log entry");
+	}
+	const limit = options?.to !== undefined ? Math.max(0, Math.min(options.to, data.log.length)) : data.log.length;
+	let reconstructed = initGame(first.players, first.options, first.seed);
+	for (let seat = 0; seat < reconstructed.players.length; seat += 1) {
+		const origName = data.players[seat]?.name;
+		if (origName) {
+			reconstructed.players[seat]!.name = origName;
+		}
+	}
+
+	for (let i = 1; i < limit; i += 1) {
+		const entry = data.log[i]!;
+		if (entry.type === "move") {
+			reconstructed = applyMove(reconstructed, entry.move, entry.player);
+		}
+	}
+	return reconstructed;
+}
+
+export function toSave(data: GameState): GameState {
+	return data;
+}
+
+export function setPlayerMetaData(data: GameState, player: number, metaData: { name: string }): GameState {
+	const next = structuredClone(data);
+	const target = next.players[player];
+	if (target) {
+		target.name = metaData.name;
+	}
+	return next;
+}
+
+export const engine: Engine<GameState, Move> = {
+	init,
+	move,
+	ended,
+	scores,
+	rankings,
+	dropPlayer,
+	currentPlayer,
+	logLength,
+	logSlice,
+	stripSecret,
+	moveAI,
+	round,
+	cancelled,
+	factions,
+	messages,
+	replay,
+	toSave,
+	setPlayerMetaData,
+};

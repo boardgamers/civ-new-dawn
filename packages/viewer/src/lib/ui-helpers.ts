@@ -1,0 +1,243 @@
+import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
+import {
+	countPlayerCities,
+	countPlayerDistricts,
+	countPlayerForts,
+	countPlayerFriendlySpaces,
+	countPlayerNaturalWonders,
+	getPlayerControlledResources,
+	isFriendlySpace,
+	LEADER_BY_ID,
+	WONDER_BY_ID,
+	type DistrictType,
+	type EventIcon,
+	type FocusType,
+	type GameState,
+	type HexCoord,
+	type PlayerState,
+	type ResourceType,
+	type Terrain,
+	type WonderCategory,
+} from "civ-new-dawn-engine";
+
+export const SQRT3 = Math.sqrt(3);
+export const HEX_SIZE = 44;
+
+export function hexToPixel(coord: HexCoord, size = HEX_SIZE): { x: number; y: number } {
+	return {
+		x: size * SQRT3 * (coord.q + coord.r / 2),
+		y: size * 1.5 * coord.r,
+	};
+}
+
+export function hexPolygonPoints(cx: number, cy: number, size = HEX_SIZE): string {
+	const pts: string[] = [];
+	for (let i = 0; i < 6; i += 1) {
+		const angleRad = ((60 * i - 30) * Math.PI) / 180;
+		const px = cx + size * Math.cos(angleRad);
+		const py = cy + size * Math.sin(angleRad);
+		pts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+	}
+	return pts.join(" ");
+}
+
+export const TIER_ROMAN: Record<1 | 2 | 3 | 4, string> = {
+	1: "I",
+	2: "II",
+	3: "III",
+	4: "IV",
+};
+
+export const FOCUS_META: Record<FocusType, { label: string; short: string; colorVar: string }> = {
+	culture: { label: "Culture", short: "CUL", colorVar: "var(--cnd-focus-culture)" },
+	economy: { label: "Economy", short: "ECO", colorVar: "var(--cnd-focus-economy)" },
+	growth: { label: "Growth", short: "GRW", colorVar: "var(--cnd-focus-growth)" },
+	industry: { label: "Industry", short: "IND", colorVar: "var(--cnd-focus-industry)" },
+	military: { label: "Military", short: "MIL", colorVar: "var(--cnd-focus-military)" },
+	science: { label: "Science", short: "SCI", colorVar: "var(--cnd-focus-science)" },
+};
+
+export const SLOT_TERRAIN_LABELS: readonly { slotValue: number; terrain: Terrain; label: string }[] = [
+	{ slotValue: 1, terrain: "grassland", label: "Grassland" },
+	{ slotValue: 1, terrain: "grassland", label: "Grassland" },
+	{ slotValue: 2, terrain: "hills", label: "Hills" },
+	{ slotValue: 3, terrain: "forest", label: "Forest" },
+	{ slotValue: 4, terrain: "desert", label: "Desert" },
+	{ slotValue: 5, terrain: "mountain", label: "Mountain" },
+];
+
+export const TERRAIN_LABELS: Record<Terrain, string> = {
+	grassland: "Grassland",
+	hills: "Hills",
+	forest: "Forest",
+	desert: "Desert",
+	mountain: "Mountain",
+	water: "Water",
+	naturalWonder: "Natural Wonder",
+};
+
+export const RESOURCE_META: Record<ResourceType, { label: string; color: string; short: string }> = {
+	marble: { label: "Marble", color: "#e8e3d9", short: "M" },
+	mercury: { label: "Mercury", color: "#76d4eb", short: "Hg" },
+	oil: { label: "Oil", color: "#3d3b46", short: "O" },
+	diamond: { label: "Diamond", color: "#9ee8ff", short: "D" },
+};
+
+export const DISTRICT_META: Record<DistrictType, { label: string; short: string; color: string }> = {
+	campus: { label: "Campus", short: "CMP", color: "#4aa3f0" },
+	commercialHub: { label: "Commercial Hub", short: "COM", color: "#e8a43a" },
+	industrialZone: { label: "Industrial Zone", short: "IND", color: "#df773a" },
+	encampment: { label: "Encampment", short: "ENC", color: "#df5452" },
+	theaterSquare: { label: "Theater Square", short: "THT", color: "#b374f0" },
+};
+
+export const WONDER_CATEGORY_META: Record<WonderCategory, { label: string; colorVar: string }> = {
+	cultural: { label: "Cultural", colorVar: "var(--cnd-focus-culture)" },
+	economic: { label: "Economic", colorVar: "var(--cnd-focus-economy)" },
+	military: { label: "Military", colorVar: "var(--cnd-focus-military)" },
+	scientific: { label: "Scientific", colorVar: "var(--cnd-focus-science)" },
+};
+
+export const EVENT_ICON_META: Record<EventIcon, { label: string; short: string; description: string; color: string }> =
+	{
+		barbarianSpawn: {
+			label: "Barbarian Spawn",
+			short: "Spawn",
+			description: "Spawn 1 Barbarian at the next available spawn letter (A–K).",
+			color: "#e25555",
+		},
+		barbarianMove: {
+			label: "Barbarian Move",
+			short: "Barb Move",
+			description: "Roll 1d6 direction; all Barbarians advance 1 space and raid unprotected hexes.",
+			color: "#df773a",
+		},
+		district: {
+			label: "District Activation",
+			short: "Districts",
+			description: "Players activate each of their built Districts in turn order.",
+			color: "#41b877",
+		},
+		government: {
+			label: "Government Adoption",
+			short: "Government",
+			description: "Each player may adopt the Government of either Slot-1 Focus Card.",
+			color: "#b374f0",
+		},
+		wonder: {
+			label: "World Wonder Event",
+			short: "Wonders",
+			description: "Discount faceup Wonders (+1), or cycle Wonders already at max discount.",
+			color: "#e0b85c",
+		},
+	};
+
+export function getPlayerColor(player: PlayerState, preferences?: ViewerPreferences | null): string {
+	const prefColor = preferences?.preferredPlayerColors?.[player.seat];
+	if (prefColor) {
+		return prefColor;
+	}
+	const bgsColor = preferences?.bgs?.playerColors?.[player.seat];
+	if (bgsColor) {
+		return bgsColor;
+	}
+	return LEADER_BY_ID[player.leader].color;
+}
+
+export interface AgendaProgress {
+	current: number;
+	target: number;
+	met: boolean;
+}
+
+export function computeAgendaProgress(state: GameState, seat: number, agendaId: string): AgendaProgress {
+	const player = state.players[seat];
+	if (!player) {
+		return { current: 0, target: 1, met: false };
+	}
+	const wonderDefs = player.wonders.map((id) => WONDER_BY_ID[id]).filter((w) => w !== undefined);
+
+	const wrap = (current: number, target: number): AgendaProgress => ({
+		current,
+		target,
+		met: current >= target,
+	});
+
+	switch (agendaId) {
+		case "fortified":
+			return wrap(countPlayerForts(state, seat), 1);
+		case "expeditionary":
+			return wrap(countPlayerForts(state, seat), 2);
+		case "civilized":
+			return wrap(wonderDefs.filter((w) => w.category === "cultural").length, 2);
+		case "money_grubber":
+			return wrap(wonderDefs.filter((w) => w.category === "economic").length, 2);
+		case "warmonger":
+			return wrap(wonderDefs.filter((w) => w.category === "military").length, 2);
+		case "paranoid":
+			return wrap(wonderDefs.filter((w) => w.category === "scientific").length, 2);
+		case "explorer": {
+			const tiles = new Set<string>();
+			for (const sp of Object.values(state.map)) {
+				if (isFriendlySpace(sp, seat) && !sp.isWaterHole) {
+					tiles.add(sp.tileId);
+				}
+			}
+			return wrap(tiles.size, 5);
+		}
+		case "aesthetic":
+			return wrap(countPlayerNaturalWonders(state, seat), 2);
+		case "technophile":
+			return wrap(Math.min(19, player.techDial + (player.techLevel >= 4 ? 19 : 0)), 19);
+		case "scholarly":
+			return wrap(player.focusRow.filter((s) => s.tier >= 3).length, 3);
+		case "populous":
+			return wrap(countPlayerCities(state, seat), 4);
+		case "preservationist":
+			return wrap(countPlayerFriendlySpaces(state, seat), 10);
+		case "progressive":
+			return wrap(countPlayerDistricts(state, seat), 3);
+		case "industrious":
+			return wrap(player.wonders.length, 3);
+		case "hoarder":
+			return wrap(
+				player.focusRow.reduce((s, slot) => s + slot.tradeTokens, 0),
+				8
+			);
+		case "diplomatic":
+			return wrap(player.diplomacy.length, 3);
+		case "defensive": {
+			let count = 0;
+			for (const sp of Object.values(state.map)) {
+				if (sp.control?.owner === seat && sp.control.reinforced) {
+					count += 1;
+				}
+			}
+			return wrap(count, 5);
+		}
+		case "destroyer":
+			return wrap(player.combatVictories, 3);
+		case "patron":
+			return wrap(player.diplomacy.filter((d) => d.kind === "cityState").length, 2);
+		case "expansionist":
+			return wrap(countPlayerFriendlySpaces(state, seat), 12);
+		case "investor":
+			return wrap(getPlayerControlledResources(state, seat).length, 4);
+		case "governor": {
+			const dist = countPlayerDistricts(state, seat);
+			const govPts = player.government ? 1 : 0;
+			return {
+				current: Math.min(2, dist) + govPts,
+				target: 3,
+				met: player.government !== null && dist >= 2,
+			};
+		}
+		default:
+			return { current: 0, target: 1, met: false };
+	}
+}
+
+export interface HexHighlight {
+	kind: "target" | "selected" | "move" | "attack" | "trade" | "explore" | "replace" | "nuke";
+	label?: string;
+}

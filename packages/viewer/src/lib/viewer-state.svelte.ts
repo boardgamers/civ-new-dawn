@@ -1,0 +1,148 @@
+import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
+import type { GameState, Move } from "civ-new-dawn-engine";
+import { wrapper } from "civ-new-dawn-engine";
+
+export class ViewerStore {
+	rawState = $state<GameState | null>(null);
+	playerIndex = $state<number | undefined>(undefined);
+	darkTheme = $state<boolean>(true);
+	preferences = $state<ViewerPreferences | null>(null);
+	lastError = $state<string | null>(null);
+	movePending = $state<boolean>(false);
+
+	// Replay support
+	replayActive = $state<boolean>(false);
+	replayIndex = $state<number>(0);
+	private snapshots: GameState[] = [];
+	private errorTimer: ReturnType<typeof setTimeout> | null = null;
+
+	// Callback wired by registerViewer
+	private sendMoveFn: ((move: Move) => boolean) | null = null;
+	private setReplayInfoFn: ((info: { start: number; current: number; end: number }) => boolean) | null = null;
+
+	/** The GameState currently displayed (replay snapshot when replaying, live state otherwise). */
+	displayState = $derived.by((): GameState | null => {
+		if (!this.replayActive || !this.rawState) {
+			return this.rawState;
+		}
+		if (this.rawState.seed) {
+			try {
+				return wrapper.replay(this.rawState, { to: this.replayIndex });
+			} catch {
+				// Fall back to captured snapshots when seed is stripped
+			}
+		}
+		if (this.snapshots.length > 0) {
+			const idx = Math.max(0, Math.min(this.replayIndex, this.snapshots.length - 1));
+			return this.snapshots[idx] ?? this.rawState;
+		}
+		return this.rawState;
+	});
+
+	configure(handlers: {
+		sendMove: (move: Move) => boolean;
+		setReplayInfo?: (info: { start: number; current: number; end: number }) => boolean;
+	}): void {
+		this.sendMoveFn = handlers.sendMove;
+		this.setReplayInfoFn = handlers.setReplayInfo ?? null;
+	}
+
+	setState(state: GameState): void {
+		this.rawState = state;
+		this.movePending = false;
+		// Keep a compact snapshot list when running without full seed (BGS stripped mode)
+		const last = this.snapshots[this.snapshots.length - 1];
+		if (!last || last.log.length !== state.log.length) {
+			this.snapshots.push(state);
+			if (this.snapshots.length > 250) {
+				this.snapshots.shift();
+			}
+		}
+		if (this.replayActive) {
+			const maxIdx = this.rawState.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
+			this.setReplayInfoFn?.({ start: 0, current: Math.min(this.replayIndex, maxIdx), end: maxIdx });
+		}
+	}
+
+	setPlayer(index: number | undefined): void {
+		this.playerIndex = index;
+	}
+
+	setTheme(dark: boolean): void {
+		this.darkTheme = dark;
+	}
+
+	toggleTheme(): void {
+		this.darkTheme = !this.darkTheme;
+	}
+
+	setPreferences(prefs: ViewerPreferences): void {
+		this.preferences = prefs;
+	}
+
+	handleMoveResult(result: { ok: boolean; error?: string }): void {
+		this.movePending = false;
+		if (!result.ok) {
+			this.showError(result.error ?? "Move rejected by server");
+		} else {
+			this.clearError();
+		}
+	}
+
+	showError(message: string): void {
+		this.lastError = message;
+		if (this.errorTimer !== null) {
+			clearTimeout(this.errorTimer);
+		}
+		this.errorTimer = setTimeout(() => {
+			this.lastError = null;
+			this.errorTimer = null;
+		}, 5000);
+	}
+
+	clearError(): void {
+		this.lastError = null;
+		if (this.errorTimer !== null) {
+			clearTimeout(this.errorTimer);
+			this.errorTimer = null;
+		}
+	}
+
+	startReplay(): void {
+		this.replayActive = true;
+		const maxIdx = this.rawState?.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
+		this.replayIndex = maxIdx;
+		this.setReplayInfoFn?.({ start: 0, current: this.replayIndex, end: maxIdx });
+	}
+
+	replayTo(index: number): void {
+		const maxIdx = this.rawState?.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
+		this.replayIndex = Math.max(0, Math.min(index, maxIdx));
+		this.setReplayInfoFn?.({ start: 0, current: this.replayIndex, end: maxIdx });
+	}
+
+	endReplay(): void {
+		this.replayActive = false;
+	}
+
+	submitMove(move: Move): void {
+		if (this.replayActive) {
+			this.showError("Cannot submit moves while viewing a replay");
+			return;
+		}
+		this.clearError();
+		this.movePending = true;
+		const sent = this.sendMoveFn?.(move) ?? false;
+		if (!sent) {
+			this.movePending = false;
+		}
+	}
+
+	destroy(): void {
+		if (this.errorTimer !== null) {
+			clearTimeout(this.errorTimer);
+			this.errorTimer = null;
+		}
+		this.snapshots = [];
+	}
+}

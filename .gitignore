@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-test
+.DS_Store
+*.local
+.vite
+.pnpm-store
+.playwright-mcp
+*.tgz
