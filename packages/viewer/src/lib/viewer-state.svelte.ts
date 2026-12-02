@@ -6,6 +6,7 @@ export class ViewerStore {
 	rawState = $state<GameState | null>(null);
 	playerIndex = $state<number | undefined>(undefined);
 	darkTheme = $state<boolean>(true);
+	mapView = $state<"3d" | "2d">("3d");
 	preferences = $state<ViewerPreferences | null>(null);
 	lastError = $state<string | null>(null);
 	movePending = $state<boolean>(false);
@@ -76,8 +77,20 @@ export class ViewerStore {
 		this.darkTheme = !this.darkTheme;
 	}
 
+	setMapView(mode: "3d" | "2d"): void {
+		this.mapView = mode;
+	}
+
+	toggleMapView(): void {
+		this.mapView = this.mapView === "3d" ? "2d" : "3d";
+	}
+
 	setPreferences(prefs: ViewerPreferences): void {
 		this.preferences = prefs;
+		const prefMapView = (prefs as Record<string, unknown>).mapView;
+		if (prefMapView === "3d" || prefMapView === "2d") {
+			this.mapView = prefMapView;
+		}
 	}
 
 	handleMoveResult(result: { ok: boolean; error?: string }): void {

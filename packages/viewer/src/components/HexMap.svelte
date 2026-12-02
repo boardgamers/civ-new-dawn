@@ -2,13 +2,9 @@
 	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 	import {
 		CITY_STATE_BY_ID,
-		DISTRICTS,
 		hexKey,
 		hexNeighbors,
 		isMatureCity,
-		LEADER_BY_ID,
-		TERRAIN_DIFFICULTY,
-		WONDER_BY_ID,
 		type GameState,
 		type HexCoord,
 		type HexKey,
@@ -16,35 +12,20 @@
 		type ResourceType,
 		type Terrain,
 	} from "civ-new-dawn-engine";
-	import {
-		Building2,
-		Castle,
-		Compass,
-		Crown,
-		Flag,
-		Hexagon,
-		Landmark,
-		LocateFixed,
-		Minus,
-		Mountain,
-		Plus,
-		Shield,
-		Swords,
-		Truck,
-	} from "lucide-svelte";
+	import { Compass, LocateFixed, Minus, Plus } from "lucide-svelte";
 	import {
 		DISTRICT_META,
 		FOCUS_META,
 		getPlayerColor,
+		getPlayerOwnedHexKeys,
 		HEX_SIZE,
 		hexPolygonPoints,
 		hexToPixel,
 		RESOURCE_META,
 		TERRAIN_LABELS,
+		type FocusCoordRequest,
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
-	import DistrictIcon from "./DistrictIcon.svelte";
-	import ResourceIcon from "./ResourceIcon.svelte";
 
 	export interface ExplorePreviewHex {
 		coord: HexCoord;
@@ -63,6 +44,8 @@
 		explorePreview?: ExplorePreviewHex[];
 		selectedUnitId?: string | null;
 		inspectedKey?: HexKey | null;
+		hoveredPlayer?: number | null;
+		focusCoord?: FocusCoordRequest | null;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
 	}
@@ -75,6 +58,8 @@
 		explorePreview = [],
 		selectedUnitId = null,
 		inspectedKey = null,
+		hoveredPlayer = null,
+		focusCoord = null,
 		onHexClick,
 		onHexHover,
 	}: Props = $props();
@@ -232,15 +217,76 @@
 			.join(" ");
 	});
 
-	const activeInspectSpace = $derived.by((): MapSpace | null => {
-		const k = hoveredKey ?? inspectedKey;
-		if (!k) {
-			return null;
+	const hoveredPlayerHexes = $derived.by((): Set<HexKey> => {
+		if (hoveredPlayer === null) {
+			return new Set();
 		}
-		return gameState.map[k] ?? null;
+		return getPlayerOwnedHexKeys(gameState, hoveredPlayer);
+	});
+
+	const hoveredPlayerColor = $derived.by((): string => {
+		if (hoveredPlayer === null) {
+			return "#f5d68a";
+		}
+		return seatColor(hoveredPlayer);
+	});
+
+	let panAnimRaf = 0;
+
+	function stopPanAnim(): void {
+		if (panAnimRaf !== 0) {
+			cancelAnimationFrame(panAnimRaf);
+			panAnimRaf = 0;
+		}
+	}
+
+	function animatePanTo(targetPanX: number, targetPanY: number, targetZoom: number): void {
+		stopPanAnim();
+		const startX = panX;
+		const startY = panY;
+		const startZ = zoom;
+		const startTime = performance.now();
+		const duration = 360;
+
+		function step(now: number): void {
+			const t = Math.min(1, (now - startTime) / duration);
+			const ease = 1 - (1 - t) * (1 - t) * (1 - t);
+			panX = startX + (targetPanX - startX) * ease;
+			panY = startY + (targetPanY - startY) * ease;
+			zoom = startZ + (targetZoom - startZ) * ease;
+			if (t < 1) {
+				panAnimRaf = requestAnimationFrame(step);
+			} else {
+				panAnimRaf = 0;
+			}
+		}
+
+		panAnimRaf = requestAnimationFrame(step);
+	}
+
+	let lastFocusSeq = -1;
+	$effect(() => {
+		if (!focusCoord || !containerEl || focusCoord.seq === lastFocusSeq) {
+			return;
+		}
+		lastFocusSeq = focusCoord.seq;
+		const rect = containerEl.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) {
+			return;
+		}
+		const pt = hexToPixel(focusCoord.coord);
+		const targetZoom = Math.max(zoom, 0.95);
+		const targetPanX = rect.width / 2 - pt.x * targetZoom;
+		const targetPanY = rect.height / 2 - pt.y * targetZoom;
+		animatePanTo(targetPanX, targetPanY, targetZoom);
+	});
+
+	$effect(() => {
+		return () => stopPanAnim();
 	});
 
 	function fitToBoard(): void {
+		stopPanAnim();
 		if (!containerEl) {
 			return;
 		}
@@ -282,6 +328,7 @@
 		if (e.button !== 0) {
 			return;
 		}
+		stopPanAnim();
 		dragging = true;
 		dragMoved = false;
 		dragStartX = e.clientX;
@@ -311,6 +358,7 @@
 
 	function handleWheel(e: WheelEvent): void {
 		e.preventDefault();
+		stopPanAnim();
 		if (!containerEl) {
 			return;
 		}
@@ -856,6 +904,33 @@
 				{/each}
 			</g>
 
+			<!-- Hovered Player Territory Highlight Rings -->
+			{#if hoveredPlayerHexes.size > 0}
+				<g pointer-events="none" data-player-highlight-layer>
+					{#each spaces as sp (sp.key)}
+						{#if hoveredPlayerHexes.has(sp.key)}
+							{@const pt = hexToPixel(sp.coord)}
+							<polygon
+								class="cnd-hex-pulse"
+								data-player-highlight={sp.key}
+								points={hexPolygonPoints(pt.x, pt.y, HEX_SIZE - 2.6)}
+								fill={hoveredPlayerColor}
+								fill-opacity="0.2"
+								stroke={hoveredPlayerColor}
+								stroke-width="3.2"
+							/>
+							<polygon
+								points={hexPolygonPoints(pt.x, pt.y, HEX_SIZE - 5.2)}
+								fill="none"
+								stroke="#fff3cb"
+								stroke-opacity="0.72"
+								stroke-width="1.2"
+							/>
+						{/if}
+					{/each}
+				</g>
+			{/if}
+
 			<!-- Movement / Attack Path Preview Polyline -->
 			{#if pathPolyline}
 				<polyline
@@ -884,114 +959,6 @@
 			{/if}
 		</g>
 	</svg>
-
-	<!-- Floating Hex Inspector Badge (top-left) -->
-	{#if activeInspectSpace}
-		{@const sp = activeInspectSpace}
-		{@const spUnits = unitsByKey.get(sp.key) ?? []}
-		{@const hasBarb = barbByKey.has(sp.key)}
-		<div class="cnd-inspector" aria-live="polite">
-			<div class="cnd-inspector-head">
-				<span class="cnd-terrain-dot" style={`background:${terrainFill(sp.terrain)};`}></span>
-				<strong>{TERRAIN_LABELS[sp.terrain]}</strong>
-				<span class="cnd-inspector-diff">Diff {TERRAIN_DIFFICULTY[sp.terrain]}</span>
-				<span class="cnd-inspector-coord">({sp.coord.q}, {sp.coord.r})</span>
-			</div>
-			<div class="cnd-inspector-body">
-				{#if sp.naturalWonder}
-					<div class="cnd-insp-row cnd-insp-gold">
-						<Mountain size={12} />
-						<strong>{sp.naturalWonder}</strong>
-						<span class="cnd-insp-dim">(+2 Wonder Prod)</span>
-					</div>
-				{/if}
-				{#if sp.resource}
-					<div class="cnd-insp-row">
-						<ResourceIcon resource={sp.resource} size={12} />
-						<strong>{RESOURCE_META[sp.resource].label}</strong>
-						<span class="cnd-insp-dim">(+2 matching Wonder)</span>
-					</div>
-				{/if}
-				{#if sp.city}
-					{@const owner = gameState.players[sp.city.owner]}
-					{@const mature = isMatureCity(gameState, sp, sp.city.owner)}
-					<div class="cnd-insp-row">
-						<span class="cnd-seat-dot" style={`background:${seatColor(sp.city.owner)};`}></span>
-						{#if sp.city.isCapital}
-							<Crown size={12} class="cnd-insp-gold" />
-						{:else}
-							<Building2 size={12} />
-						{/if}
-						<span>{owner?.name}</span>
-						<strong>{sp.city.isCapital ? "Capital" : "City"}</strong>
-						{#if mature}<span class="cnd-tag-gold">Mature</span>{/if}
-					</div>
-					{#if sp.city.wonders.length > 0}
-						<div class="cnd-insp-sub cnd-insp-row">
-							<Landmark size={11} class="cnd-insp-gold" />
-							{sp.city.wonders.map((id) => WONDER_BY_ID[id]?.name ?? id).join(", ")}
-						</div>
-					{/if}
-				{/if}
-				{#if sp.district}
-					{@const owner = gameState.players[sp.district.owner]}
-					<div class="cnd-insp-row">
-						<span class="cnd-seat-dot" style={`background:${seatColor(sp.district.owner)};`}></span>
-						<DistrictIcon district={sp.district.type} size={12} />
-						<span>{owner?.name}</span>
-						<strong>{DISTRICTS[sp.district.type].name}</strong>
-					</div>
-				{/if}
-				{#if sp.control}
-					{@const owner = gameState.players[sp.control.owner]}
-					<div class="cnd-insp-row">
-						<span class="cnd-seat-dot" style={`background:${seatColor(sp.control.owner)};`}></span>
-						<Hexagon size={12} />
-						<span>{owner?.name} Control</span>
-						{#if sp.control.reinforced}
-							<span class="cnd-tag-gold"><Shield size={9} /> Reinforced</span>
-						{/if}
-					</div>
-				{/if}
-				{#if sp.fort}
-					<div class="cnd-insp-row">
-						<Castle size={12} />
-						<span>Fort</span>
-						<strong>
-							{sp.fort.owner !== null ? gameState.players[sp.fort.owner]?.name : "Neutral"}
-						</strong>
-					</div>
-				{/if}
-				{#if sp.cityState}
-					{@const cs = CITY_STATE_BY_ID[sp.cityState.id]}
-					<div class="cnd-insp-row">
-						<Flag size={12} />
-						<strong>{cs.name}</strong>
-						<span class="cnd-insp-dim">(Def {cs.defense})</span>
-					</div>
-					<div class="cnd-insp-sub">{cs.diplomacyBonus}</div>
-				{/if}
-				{#if hasBarb}
-					<div class="cnd-insp-row cnd-insp-danger">
-						<Swords size={12} /> Barbarian
-					</div>
-				{/if}
-				{#each spUnits as u (u.id)}
-					{@const owner = gameState.players[u.owner]}
-					<div class="cnd-insp-row">
-						<span class="cnd-seat-dot" style={`background:${seatColor(u.owner)};`}></span>
-						{#if u.kind === "army"}
-							<Swords size={12} />
-						{:else}
-							<Truck size={12} />
-						{/if}
-						<span>{owner ? LEADER_BY_ID[owner.leader].civilization : `P${u.owner + 1}`}</span>
-						<strong>{u.kind === "army" ? "Army" : "Caravan"}</strong>
-					</div>
-				{/each}
-			</div>
-		</div>
-	{/if}
 
 	<!-- Map Zoom & Fit Controls (top-right) -->
 	<div class="cnd-map-controls">
@@ -1083,120 +1050,7 @@
 		z-index: 14;
 	}
 
-	.cnd-inspector {
-		position: absolute;
-		top: 10px;
-		left: 10px;
-		max-width: min(270px, calc(100% - 70px));
-		padding: 8px 10px;
-		border-radius: 10px;
-		background: var(--cnd-bg-panel);
-		border: 1px solid var(--cnd-border);
-		box-shadow:
-			inset 0 0 0 1px var(--cnd-card-inset),
-			var(--cnd-shadow-md);
-		backdrop-filter: blur(10px);
-		font-size: 12px;
-		pointer-events: none;
-		z-index: 15;
-	}
-
-	.cnd-inspector-head {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding-bottom: 5px;
-		border-bottom: 1px solid var(--cnd-border-subtle);
-	}
-
-	.cnd-terrain-dot {
-		width: 10px;
-		height: 10px;
-		border-radius: 3px;
-		border: 1px solid rgba(255, 255, 255, 0.35);
-		flex-shrink: 0;
-	}
-
-	.cnd-inspector-diff {
-		padding: 1px 5px;
-		border-radius: 4px;
-		background: var(--cnd-bg-subtle);
-		font-size: 10.5px;
-		font-weight: 700;
-		color: var(--cnd-gold-bright);
-	}
-
-	.cnd-inspector-coord {
-		margin-left: auto;
-		font-size: 10.5px;
-		color: var(--cnd-text-dim);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.cnd-inspector-body {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		margin-top: 5px;
-	}
-
-	.cnd-insp-row {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		flex-wrap: wrap;
-		color: var(--cnd-text);
-		line-height: 1.3;
-	}
-
-	.cnd-insp-sub {
-		font-size: 11px;
-		color: var(--cnd-text-muted);
-		line-height: 1.3;
-	}
-
-	.cnd-insp-gold {
-		color: var(--cnd-gold-bright);
-		font-weight: 600;
-	}
-
-	.cnd-insp-danger {
-		color: var(--cnd-danger);
-		font-weight: 700;
-	}
-
-	.cnd-seat-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		border: 1px solid rgba(255, 255, 255, 0.45);
-		flex-shrink: 0;
-	}
-
-	.cnd-insp-dim {
-		font-size: 11px;
-		color: var(--cnd-text-dim);
-	}
-
-	.cnd-tag-gold {
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		padding: 0 5px;
-		border-radius: 4px;
-		background: var(--cnd-gold-soft);
-		border: 1px solid var(--cnd-gold);
-		color: var(--cnd-gold-bright);
-		font-size: 10px;
-		font-weight: 700;
-	}
-
 	@media (max-width: 640px) {
-		.cnd-inspector {
-			font-size: 11px;
-			padding: 6px 8px;
-		}
-
 		.cnd-unexplored-pill {
 			display: none;
 		}

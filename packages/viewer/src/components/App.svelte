@@ -18,12 +18,19 @@
 	} from "civ-new-dawn-engine";
 	import { AlertTriangle, Compass, X } from "lucide-svelte";
 	import { ActionDraft } from "../lib/action-draft.svelte.js";
-	import type { HexHighlight } from "../lib/ui-helpers.js";
+	import {
+		getPlayerCapitalCoord,
+		type FocusCoordRequest,
+		type HexHighlight,
+	} from "../lib/ui-helpers.js";
 	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
 	import ActionTray from "./ActionTray.svelte";
 	import Drawers from "./Drawers.svelte";
 	import FocusRow from "./FocusRow.svelte";
+	import HexInspector from "./HexInspector.svelte";
 	import HexMap, { type ExplorePreviewHex } from "./HexMap.svelte";
+	import HexMap3D from "./HexMap3D.svelte";
+	import PlayerRoster from "./PlayerRoster.svelte";
 	import PromptModal from "./PromptModal.svelte";
 	import TopBar, { type DrawerKind } from "./TopBar.svelte";
 
@@ -36,6 +43,11 @@
 	const draft = new ActionDraft();
 	let activeDrawer = $state<DrawerKind>(null);
 	let inspectedKey = $state<HexKey | null>(null);
+	let hoveredHexKey = $state<HexKey | null>(null);
+	let hoveredPlayerId = $state<number | null>(null);
+	let selectedPlayerId = $state<number | null>(null);
+	let focusCoord = $state<FocusCoordRequest | null>(null);
+	let focusSeq = 0;
 	let exploreIndex = $state<number>(0);
 	let exploreSide = $state<TileSide>("A");
 
@@ -261,8 +273,32 @@
 		}
 	}
 
+	const activeInspectSpace = $derived.by((): MapSpace | null => {
+		if (!gameState) {
+			return null;
+		}
+		const k = hoveredHexKey ?? inspectedKey;
+		if (!k) {
+			return null;
+		}
+		return gameState.map[k] ?? null;
+	});
+
 	function handleHexHover(space: MapSpace | null): void {
-		draft.hoveredHexKey = space ? space.key : null;
+		const k = space ? space.key : null;
+		hoveredHexKey = k;
+		draft.hoveredHexKey = k;
+	}
+
+	function handleFocusPlayer(seat: number): void {
+		if (!gameState) {
+			return;
+		}
+		const coord = getPlayerCapitalCoord(gameState, seat);
+		if (coord) {
+			focusSeq += 1;
+			focusCoord = { coord, seq: focusSeq };
+		}
 	}
 
 	function toggleDrawer(drawer: Exclude<DrawerKind, null>): void {
@@ -283,23 +319,62 @@
 			preferences={store.preferences}
 			{activeDrawer}
 			darkTheme={store.darkTheme}
+			mapView={store.mapView}
 			replayActive={store.replayActive}
 			onToggleDrawer={toggleDrawer}
 			onToggleTheme={() => store.toggleTheme()}
+			onSetMapView={(mode) => store.setMapView(mode)}
 		/>
 
 		<main class="cnd-main" class:has-drawer={activeDrawer !== null}>
-			<HexMap
+			{#if store.mapView === "3d"}
+				<HexMap3D
+					state={gameState}
+					preferences={store.preferences}
+					{highlights}
+					{previewPath}
+					{explorePreview}
+					{selectedUnitId}
+					{inspectedKey}
+					hoveredPlayer={hoveredPlayerId}
+					{focusCoord}
+					darkTheme={store.darkTheme}
+					onHexClick={handleHexClick}
+					onHexHover={handleHexHover}
+					onWebGLFallback={() => store.setMapView("2d")}
+				/>
+			{:else}
+				<HexMap
+					state={gameState}
+					preferences={store.preferences}
+					{highlights}
+					{previewPath}
+					{explorePreview}
+					{selectedUnitId}
+					{inspectedKey}
+					hoveredPlayer={hoveredPlayerId}
+					{focusCoord}
+					onHexClick={handleHexClick}
+					onHexHover={handleHexHover}
+				/>
+			{/if}
+
+			<!-- 1-Click Floating Player Roster & Player Detail Card (top-left) -->
+			<PlayerRoster
 				state={gameState}
+				{viewerSeat}
 				preferences={store.preferences}
-				{highlights}
-				{previewPath}
-				{explorePreview}
-				{selectedUnitId}
-				{inspectedKey}
-				onHexClick={handleHexClick}
-				onHexHover={handleHexHover}
+				{hoveredPlayerId}
+				{selectedPlayerId}
+				onHoverPlayer={(seat) => (hoveredPlayerId = seat)}
+				onSelectPlayer={(seat) => (selectedPlayerId = seat)}
+				onFocusPlayer={handleFocusPlayer}
 			/>
+
+			<!-- Shared Floating Hex Inspector (bottom-left — works identically in 3D & 2D!) -->
+			{#if activeInspectSpace}
+				<HexInspector state={gameState} space={activeInspectSpace} preferences={store.preferences} />
+			{/if}
 
 			<!-- Floating Contextual Action Tray (anchored above Focus Row — zero map shift!) -->
 			{#if canPlayFocusCard && draft.selectedFocus}

@@ -11,15 +11,18 @@
 	} from "civ-new-dawn-engine";
 	import {
 		BookOpen,
+		Box,
 		Compass,
 		FlaskConical,
 		Landmark,
+		Map as MapIcon,
 		Moon,
 		Sun,
 		Trophy,
 		Users,
 	} from "lucide-svelte";
 	import { EVENT_ICON_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import CivEmblem from "./CivEmblem.svelte";
 
 	export type DrawerKind = "eventDial" | "victory" | "wonders" | "players" | "journal" | null;
 
@@ -30,9 +33,11 @@
 		preferences: ViewerPreferences | null;
 		activeDrawer: DrawerKind;
 		darkTheme: boolean;
+		mapView: "3d" | "2d";
 		replayActive: boolean;
 		onToggleDrawer: (drawer: Exclude<DrawerKind, null>) => void;
 		onToggleTheme: () => void;
+		onSetMapView: (mode: "3d" | "2d") => void;
 	}
 
 	let {
@@ -42,9 +47,11 @@
 		preferences,
 		activeDrawer,
 		darkTheme,
+		mapView,
 		replayActive,
 		onToggleDrawer,
 		onToggleTheme,
+		onSetMapView,
 	}: Props = $props();
 
 	const expectedSeat = $derived(getExpectedActor(gameState));
@@ -91,7 +98,11 @@
 		</span>
 
 		<div class="cnd-turn-badge" class:my-turn={isMyTurn}>
-			<span class="cnd-turn-dot" style={`background:${activeColor};`}></span>
+			{#if expectedPlayer}
+				<CivEmblem leader={expectedPlayer.leader} color={activeColor} size={18} />
+			{:else}
+				<span class="cnd-turn-dot" style={`background:${activeColor};`}></span>
+			{/if}
 			{#if gameState.ended}
 				<strong class="cnd-serif">Game Ended</strong>
 			{:else if isMyTurn}
@@ -205,6 +216,34 @@
 			<BookOpen size={13} />
 			<span class="cnd-hide-md">Journal</span>
 		</button>
+
+		<!-- 3D / 2D Map View Toggle -->
+		<div class="cnd-view-toggle" data-map-view-toggle role="group" aria-label="Map view mode">
+			<button
+				type="button"
+				class="cnd-view-btn"
+				class:active={mapView === "3d"}
+				data-map-view="3d"
+				title="3D Tabletop Map View (drag to pan, right-drag / Shift+drag to orbit)"
+				aria-pressed={mapView === "3d"}
+				onclick={() => onSetMapView("3d")}
+			>
+				<Box size={12} />
+				<span>3D</span>
+			</button>
+			<button
+				type="button"
+				class="cnd-view-btn"
+				class:active={mapView === "2d"}
+				data-map-view="2d"
+				title="2D Strategy Map View (flat cartographic SVG)"
+				aria-pressed={mapView === "2d"}
+				onclick={() => onSetMapView("2d")}
+			>
+				<MapIcon size={12} />
+				<span>2D</span>
+			</button>
+		</div>
 
 		<!-- Theme Toggle -->
 		<button
@@ -390,6 +429,45 @@
 		color: var(--cnd-gold-bright);
 		font-size: 11px;
 		font-weight: 600;
+	}
+
+	.cnd-view-toggle {
+		display: inline-flex;
+		align-items: center;
+		padding: 2px;
+		border-radius: 999px;
+		border: 1px solid var(--cnd-border);
+		background: var(--cnd-bg-subtle);
+		flex-shrink: 0;
+	}
+
+	.cnd-view-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 3px 7px;
+		border: 1px solid transparent;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--cnd-text-muted);
+		font-size: 11px;
+		font-weight: 800;
+		line-height: 1;
+		transition:
+			background 130ms ease,
+			color 130ms ease,
+			border-color 130ms ease;
+	}
+
+	.cnd-view-btn:hover:not(.active) {
+		color: var(--cnd-text);
+		background: var(--cnd-bg-subtle-hover);
+	}
+
+	.cnd-view-btn.active {
+		background: var(--cnd-gold-soft);
+		border-color: var(--cnd-gold);
+		color: var(--cnd-gold-bright);
 	}
 
 	.cnd-theme-btn {

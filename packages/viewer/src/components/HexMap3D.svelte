@@ -1,0 +1,758 @@
+<script lang="ts">
+	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
+	import type { GameState, HexCoord, HexKey, MapSpace } from "civ-new-dawn-engine";
+	import {
+		Compass,
+		LocateFixed,
+		Minus,
+		Plus,
+		RotateCw,
+		SlidersHorizontal,
+	} from "lucide-svelte";
+	import { onDestroy, onMount } from "svelte";
+	import * as THREE from "three";
+	import {
+		axialToWorld3D,
+		buildBoard3D,
+		buildOverlays3D,
+		buildTabletopGround,
+		ResourceTracker,
+	} from "../lib/map3d-scene.js";
+	import {
+		getPlayerColor,
+		getPlayerOwnedHexKeys,
+		type FocusCoordRequest,
+		type HexHighlight,
+	} from "../lib/ui-helpers.js";
+	import type { ExplorePreviewHex } from "./HexMap.svelte";
+
+	interface Props {
+		state: GameState;
+		preferences: ViewerPreferences | null;
+		highlights: Map<HexKey, HexHighlight>;
+		previewPath?: HexCoord[];
+		explorePreview?: ExplorePreviewHex[];
+		selectedUnitId?: string | null;
+		inspectedKey?: HexKey | null;
+		hoveredPlayer?: number | null;
+		focusCoord?: FocusCoordRequest | null;
+		darkTheme?: boolean;
+		onHexClick: (space: MapSpace) => void;
+		onHexHover?: (space: MapSpace | null) => void;
+		onWebGLFallback?: () => void;
+	}
+
+	let {
+		state: gameState,
+		preferences,
+		highlights,
+		previewPath = [],
+		explorePreview = [],
+		selectedUnitId = null,
+		inspectedKey = null,
+		hoveredPlayer = null,
+		focusCoord = null,
+		darkTheme = true,
+		onHexClick,
+		onHexHover,
+		onWebGLFallback,
+	}: Props = $props();
+
+	let containerEl = $state<HTMLDivElement | null>(null);
+	let canvasHostEl = $state<HTMLDivElement | null>(null);
+	let hoveredKey = $state<HexKey | null>(null);
+	let draggingMode = $state<"none" | "pan" | "orbit">("none");
+	let ready = $state(false);
+
+	// Three.js persistent core objects (non-reactive for zero Svelte proxy overhead)
+	let renderer: THREE.WebGLRenderer | null = null;
+	let scene: THREE.Scene | null = null;
+	let camera: THREE.PerspectiveCamera | null = null;
+	let keyLight: THREE.DirectionalLight | null = null;
+	let fillLight: THREE.DirectionalLight | null = null;
+	let hemiLight: THREE.HemisphereLight | null = null;
+
+	let groundGroup: THREE.Group | null = null;
+	let boardGroup: THREE.Group | null = null;
+	let overlayGroup: THREE.Group | null = null;
+
+	const groundTracker = new ResourceTracker();
+	const boardTracker = new ResourceTracker();
+	const overlayTracker = new ResourceTracker();
+
+	let pickMeshes: THREE.Mesh[] = [];
+	let pulsingMeshes: THREE.Mesh[] = [];
+	let boardBounds = { cx: 0, cz: 0, radius: 7 };
+	let initializedMapSig = "";
+
+	// Smooth damped spherical camera state
+	// Polar = angle down from +Y axis: 0.32 rad ≈ 72° elevation (near top-down), 0.96 rad ≈ 35° elevation (tabletop iso)
+	const MIN_POLAR = 0.32;
+	const MAX_POLAR = 0.96;
+	const DEFAULT_POLAR = 0.72; // ~49° elevation — classic crisp tabletop angle
+	const MIN_DIST = 5.5;
+	const MAX_DIST = 34;
+
+	const curTarget = new THREE.Vector3(0, 0, 0);
+	const dstTarget = new THREE.Vector3(0, 0, 0);
+	let curDist = 16;
+	let dstDist = 16;
+	let curAzimuth = 0;
+	let dstAzimuth = 0;
+	let curPolar = DEFAULT_POLAR;
+	let dstPolar = DEFAULT_POLAR;
+
+	// Pointer & raycaster state
+	const raycaster = new THREE.Raycaster();
+	const ndc = new THREE.Vector2();
+	let activePointerId: number | null = null;
+	let dragMoved = false;
+	let dragStartX = 0;
+	let dragStartY = 0;
+	let prevX = 0;
+	let prevY = 0;
+	let rafId = 0;
+	let resizeObserver: ResizeObserver | null = null;
+	let disposed = false;
+
+	const hoveredPlayerHexes = $derived.by((): Set<HexKey> => {
+		if (hoveredPlayer === null) {
+			return new Set();
+		}
+		return getPlayerOwnedHexKeys(gameState, hoveredPlayer);
+	});
+
+	const hoveredPlayerColor = $derived.by((): string => {
+		if (hoveredPlayer === null) {
+			return "#f5d68a";
+		}
+		const p = gameState.players[hoveredPlayer];
+		return p ? getPlayerColor(p, preferences) : "#f5d68a";
+	});
+
+	function updateCameraTransform(): void {
+		if (!camera) {
+			return;
+		}
+		const sinP = Math.sin(curPolar);
+		const cosP = Math.cos(curPolar);
+		camera.position.set(
+			curTarget.x + curDist * sinP * Math.sin(curAzimuth),
+			curTarget.y + curDist * cosP,
+			curTarget.z + curDist * sinP * Math.cos(curAzimuth)
+		);
+		camera.lookAt(curTarget);
+	}
+
+	function fitToBoard(immediate = false): void {
+		const fovRad = ((camera?.fov ?? 42) * Math.PI) / 180;
+		const aspect = camera?.aspect ?? 1.5;
+		const effectiveFov = aspect < 1 ? fovRad * aspect : fovRad;
+		const fitMultiplier = aspect < 1 ? 1.02 : 0.82;
+		const needed = Math.max(
+			MIN_DIST + 1.5,
+			Math.min(MAX_DIST - 2, (boardBounds.radius * fitMultiplier) / Math.sin(effectiveFov / 2))
+		);
+
+		dstTarget.set(boardBounds.cx, 0, boardBounds.cz);
+		dstDist = needed;
+		dstAzimuth = 0;
+		dstPolar = DEFAULT_POLAR;
+
+		if (immediate) {
+			curTarget.copy(dstTarget);
+			curDist = dstDist;
+			curAzimuth = dstAzimuth;
+			curPolar = dstPolar;
+			updateCameraTransform();
+		}
+	}
+
+	function zoomBy(factor: number): void {
+		dstDist = Math.max(MIN_DIST, Math.min(MAX_DIST, dstDist * factor));
+	}
+
+	function rotateStep(): void {
+		dstAzimuth += Math.PI / 4;
+	}
+
+	function toggleTilt(): void {
+		dstPolar = dstPolar > 0.56 ? 0.36 : DEFAULT_POLAR;
+	}
+
+	function applyThemeToScene(isDark: boolean): void {
+		if (!scene || !keyLight || !fillLight || !hemiLight) {
+			return;
+		}
+		const bgHex = isDark ? 0x071120 : 0xd8cab0;
+		scene.background = new THREE.Color(bgHex);
+		scene.fog = new THREE.Fog(bgHex, 26, 66);
+
+		if (isDark) {
+			keyLight.color.setHex(0xfff1d4);
+			keyLight.intensity = 1.95;
+			fillLight.color.setHex(0x88b4f0);
+			fillLight.intensity = 0.55;
+			hemiLight.color.setHex(0xb8d4ff);
+			hemiLight.groundColor.setHex(0x1b2638);
+			hemiLight.intensity = 0.88;
+		} else {
+			keyLight.color.setHex(0xfff8e6);
+			keyLight.intensity = 2.15;
+			fillLight.color.setHex(0xffe6b8);
+			fillLight.intensity = 0.45;
+			hemiLight.color.setHex(0xfffaf0);
+			hemiLight.groundColor.setHex(0x9a8868);
+			hemiLight.intensity = 0.95;
+		}
+
+		if (groundGroup) {
+			scene.remove(groundGroup);
+			groundTracker.disposeAll();
+			groundGroup = null;
+		}
+		groundGroup = buildTabletopGround(isDark, groundTracker);
+		scene.add(groundGroup);
+	}
+
+	function rebuildBoard(
+		st: GameState,
+		prefs: ViewerPreferences | null,
+		isDark: boolean,
+		selUnit: string | null
+	): void {
+		if (!scene) {
+			return;
+		}
+		if (boardGroup) {
+			scene.remove(boardGroup);
+			boardTracker.disposeAll();
+			boardGroup = null;
+		}
+		const built = buildBoard3D(st, prefs, isDark, selUnit, boardTracker);
+		boardGroup = built.group;
+		pickMeshes = built.pickMeshes;
+		boardBounds = built.bounds;
+		scene.add(boardGroup);
+
+		// Center shadow frustum cleanly around the board
+		if (keyLight) {
+			const r = Math.max(10, boardBounds.radius * 1.35);
+			keyLight.position.set(boardBounds.cx + 12, 20, boardBounds.cz + 10);
+			keyLight.target.position.set(boardBounds.cx, 0, boardBounds.cz);
+			keyLight.target.updateMatrixWorld();
+			keyLight.shadow.camera.left = -r;
+			keyLight.shadow.camera.right = r;
+			keyLight.shadow.camera.top = r;
+			keyLight.shadow.camera.bottom = -r;
+			keyLight.shadow.camera.updateProjectionMatrix();
+		}
+
+		const sig = `${st.players.length}:${st.placedTiles[0]?.tileId ?? ""}:${st.placedTiles[0]?.side ?? ""}`;
+		if (sig !== initializedMapSig) {
+			initializedMapSig = sig;
+			fitToBoard(true);
+		}
+	}
+
+	function rebuildOverlays(
+		st: GameState,
+		hl: Map<HexKey, HexHighlight>,
+		path: HexCoord[],
+		ghosts: ExplorePreviewHex[],
+		hovPlayerHexes: Set<HexKey>,
+		hovPlayerCol: string,
+		hovKey: HexKey | null,
+		inspKey: HexKey | null,
+		isDark: boolean
+	): void {
+		if (!scene) {
+			return;
+		}
+		if (overlayGroup) {
+			scene.remove(overlayGroup);
+			overlayTracker.disposeAll();
+			overlayGroup = null;
+		}
+		const built = buildOverlays3D(
+			st,
+			hl,
+			path,
+			ghosts,
+			hovPlayerHexes,
+			hovPlayerCol,
+			hovKey,
+			inspKey,
+			isDark,
+			overlayTracker
+		);
+		overlayGroup = built.group;
+		pulsingMeshes = built.pulsingMeshes;
+		scene.add(overlayGroup);
+	}
+
+	function resizeRenderer(): void {
+		if (!renderer || !camera || !containerEl) {
+			return;
+		}
+		const rect = containerEl.getBoundingClientRect();
+		const w = Math.max(1, Math.floor(rect.width));
+		const h = Math.max(1, Math.floor(rect.height));
+		camera.aspect = w / h;
+		camera.updateProjectionMatrix();
+		renderer.setSize(w, h, false);
+	}
+
+	function pickHexAtClientPos(clientX: number, clientY: number): HexKey | null {
+		if (!camera || !containerEl || pickMeshes.length === 0) {
+			return null;
+		}
+		const rect = containerEl.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) {
+			return null;
+		}
+		ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+		ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+		raycaster.setFromCamera(ndc, camera);
+		const hits = raycaster.intersectObjects(pickMeshes, false);
+		const first = hits[0];
+		if (!first) {
+			return null;
+		}
+		const key = first.object.userData?.hexKey;
+		return typeof key === "string" ? (key as HexKey) : null;
+	}
+
+	function handlePointerDown(e: PointerEvent): void {
+		if (!containerEl) {
+			return;
+		}
+		if ((e.target as HTMLElement | null)?.closest(".cnd-map-controls, .cnd-unexplored-pill")) {
+			return;
+		}
+		if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
+			draggingMode = "orbit";
+		} else if (e.button === 0) {
+			draggingMode = "pan";
+		} else {
+			return;
+		}
+		activePointerId = e.pointerId;
+		dragMoved = false;
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		prevX = e.clientX;
+		prevY = e.clientY;
+		try {
+			containerEl.setPointerCapture(e.pointerId);
+		} catch {
+			// Ignore synthetic events without capture support
+		}
+	}
+
+	function handlePointerMove(e: PointerEvent): void {
+		if (draggingMode !== "none" && (activePointerId === null || e.pointerId === activePointerId)) {
+			const dx = e.clientX - prevX;
+			const dy = e.clientY - prevY;
+			prevX = e.clientX;
+			prevY = e.clientY;
+
+			if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 5) {
+				dragMoved = true;
+			}
+
+			if (draggingMode === "orbit") {
+				dstAzimuth -= dx * 0.0075;
+				dstPolar = Math.max(MIN_POLAR, Math.min(MAX_POLAR, dstPolar - dy * 0.006));
+			} else if (draggingMode === "pan") {
+				const panScale = dstDist * 0.00145;
+				const cosA = Math.cos(curAzimuth);
+				const sinA = Math.sin(curAzimuth);
+				// Right vector in XZ: (cosA, 0, -sinA), Forward vector into screen in XZ: (-sinA, 0, -cosA)
+				dstTarget.x += (-dx * cosA - dy * sinA) * panScale;
+				dstTarget.z += (dx * sinA - dy * cosA) * panScale;
+				// Soft clamp pan so board cannot get lost off-screen
+				const maxOffset = boardBounds.radius + 7;
+				dstTarget.x = Math.max(boardBounds.cx - maxOffset, Math.min(boardBounds.cx + maxOffset, dstTarget.x));
+				dstTarget.z = Math.max(boardBounds.cz - maxOffset, Math.min(boardBounds.cz + maxOffset, dstTarget.z));
+			}
+			return;
+		}
+
+		// Raycast hover when pointer moves freely
+		const key = pickHexAtClientPos(e.clientX, e.clientY);
+		if (key !== hoveredKey) {
+			hoveredKey = key;
+			onHexHover?.(key ? (gameState.map[key] ?? null) : null);
+		}
+	}
+
+	function handlePointerUp(e: PointerEvent): void {
+		const wasPanClick = draggingMode === "pan" && !dragMoved && e.button === 0;
+		if (activePointerId !== null && containerEl) {
+			try {
+				containerEl.releasePointerCapture(activePointerId);
+			} catch {
+				// Ignore
+			}
+		}
+		activePointerId = null;
+		draggingMode = "none";
+
+		if (wasPanClick) {
+			const key = pickHexAtClientPos(e.clientX, e.clientY);
+			if (key) {
+				const sp = gameState.map[key];
+				if (sp) {
+					onHexClick(sp);
+				}
+			}
+		}
+	}
+
+	function handlePointerLeave(): void {
+		if (draggingMode === "none" && hoveredKey !== null) {
+			hoveredKey = null;
+			onHexHover?.(null);
+		}
+	}
+
+	function handleWheel(e: WheelEvent): void {
+		e.preventDefault();
+		const factor = e.deltaY > 0 ? 1.1 : 0.91;
+		zoomBy(factor);
+	}
+
+	function handleContextMenu(e: MouseEvent): void {
+		e.preventDefault();
+	}
+
+	onMount(() => {
+		if (!canvasHostEl || !containerEl) {
+			return;
+		}
+
+		try {
+			const testCanvas = document.createElement("canvas");
+			const gl =
+				testCanvas.getContext("webgl2", { antialias: true }) ??
+				testCanvas.getContext("webgl", { antialias: true });
+			if (!gl) {
+				onWebGLFallback?.();
+				return;
+			}
+
+			const r = new THREE.WebGLRenderer({
+				canvas: testCanvas,
+				context: gl,
+				antialias: true,
+				alpha: false,
+				powerPreference: "high-performance",
+			});
+			r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+			r.shadowMap.enabled = true;
+			r.shadowMap.type = THREE.PCFSoftShadowMap;
+			r.toneMapping = THREE.ACESFilmicToneMapping;
+			r.toneMappingExposure = 1.08;
+			r.outputColorSpace = THREE.SRGBColorSpace;
+			r.domElement.className = "cnd-map-canvas";
+			r.domElement.setAttribute("data-map-3d-canvas", "true");
+			canvasHostEl.appendChild(r.domElement);
+			renderer = r;
+		} catch {
+			onWebGLFallback?.();
+			return;
+		}
+
+		scene = new THREE.Scene();
+		camera = new THREE.PerspectiveCamera(42, 1.5, 0.2, 140);
+
+		hemiLight = new THREE.HemisphereLight(0xb8d4ff, 0x1b2638, 0.88);
+		scene.add(hemiLight);
+
+		keyLight = new THREE.DirectionalLight(0xfff1d4, 1.95);
+		keyLight.position.set(12, 20, 10);
+		keyLight.castShadow = true;
+		keyLight.shadow.mapSize.width = 1024;
+		keyLight.shadow.mapSize.height = 1024;
+		keyLight.shadow.camera.near = 2;
+		keyLight.shadow.camera.far = 55;
+		keyLight.shadow.bias = -0.0012;
+		scene.add(keyLight);
+		scene.add(keyLight.target);
+
+		fillLight = new THREE.DirectionalLight(0x88b4f0, 0.55);
+		fillLight.position.set(-14, 12, -10);
+		scene.add(fillLight);
+
+		resizeRenderer();
+
+		if (typeof ResizeObserver !== "undefined") {
+			resizeObserver = new ResizeObserver(() => resizeRenderer());
+			resizeObserver.observe(containerEl);
+		}
+
+		ready = true;
+
+		const animate = (timeMs: number): void => {
+			if (disposed) {
+				return;
+			}
+			rafId = requestAnimationFrame(animate);
+
+			// Smooth exponential damping
+			const damp = 0.16;
+			curTarget.lerp(dstTarget, damp);
+			curDist += (dstDist - curDist) * damp;
+			curAzimuth += (dstAzimuth - curAzimuth) * damp;
+			curPolar += (dstPolar - curPolar) * damp;
+			updateCameraTransform();
+
+			// Gentle pulse animation on legal targets / hovered player territory / exploration ghosts
+			if (pulsingMeshes.length > 0) {
+				const pulse = 0.68 + 0.32 * Math.sin(timeMs * 0.0042);
+				for (const mesh of pulsingMeshes) {
+					const mat = mesh.material;
+					if (mat instanceof THREE.MeshBasicMaterial) {
+						mat.opacity = 0.52 + pulse * 0.42;
+					}
+				}
+			}
+
+			if (renderer && scene && camera) {
+				renderer.render(scene, camera);
+			}
+		};
+
+		rafId = requestAnimationFrame(animate);
+	});
+
+	// Reactive Theme & Lighting Sync
+	$effect(() => {
+		if (!ready) {
+			return;
+		}
+		applyThemeToScene(darkTheme);
+	});
+
+	// Reactive Board Geometry Sync
+	$effect(() => {
+		if (!ready) {
+			return;
+		}
+		rebuildBoard(gameState, preferences, darkTheme, selectedUnitId);
+	});
+
+	// Reactive Overlay Sync (cheap rebuild on hover/highlights/path/ghosts)
+	$effect(() => {
+		if (!ready) {
+			return;
+		}
+		rebuildOverlays(
+			gameState,
+			highlights,
+			previewPath,
+			explorePreview,
+			hoveredPlayerHexes,
+			hoveredPlayerColor,
+			hoveredKey,
+			inspectedKey,
+			darkTheme
+		);
+	});
+
+	// Smooth camera focus flight when clicking a player in PlayerRoster
+	let lastFocusSeq = -1;
+	$effect(() => {
+		if (!ready || !focusCoord || focusCoord.seq === lastFocusSeq) {
+			return;
+		}
+		lastFocusSeq = focusCoord.seq;
+		const { x, z } = axialToWorld3D(focusCoord.coord);
+		dstTarget.set(x, 0, z);
+		dstDist = Math.min(dstDist, 12.5);
+	});
+
+	onDestroy(() => {
+		disposed = true;
+		if (rafId !== 0) {
+			cancelAnimationFrame(rafId);
+			rafId = 0;
+		}
+		resizeObserver?.disconnect();
+		resizeObserver = null;
+
+		if (scene) {
+			if (groundGroup) {
+				scene.remove(groundGroup);
+			}
+			if (boardGroup) {
+				scene.remove(boardGroup);
+			}
+			if (overlayGroup) {
+				scene.remove(overlayGroup);
+			}
+		}
+		groundTracker.disposeAll();
+		boardTracker.disposeAll();
+		overlayTracker.disposeAll();
+		pickMeshes = [];
+		pulsingMeshes = [];
+
+		if (renderer) {
+			const dom = renderer.domElement;
+			renderer.dispose();
+			if (dom.parentNode) {
+				dom.parentNode.removeChild(dom);
+			}
+			renderer = null;
+		}
+		scene = null;
+		camera = null;
+		keyLight = null;
+		fillLight = null;
+		hemiLight = null;
+	});
+</script>
+
+<div
+	bind:this={containerEl}
+	class="cnd-map-stage cnd-map-3d"
+	class:dragging={draggingMode !== "none"}
+	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey)}
+	data-map-view-active="3d"
+	role="application"
+	aria-label="Terra Incognita 3D interactive tabletop hex map"
+	onpointerdown={handlePointerDown}
+	onpointermove={handlePointerMove}
+	onpointerup={handlePointerUp}
+	onpointercancel={handlePointerUp}
+	onpointerleave={handlePointerLeave}
+	onwheel={handleWheel}
+	oncontextmenu={handleContextMenu}
+>
+	<div bind:this={canvasHostEl} class="cnd-canvas-host"></div>
+
+	<!-- Compact 3D Camera Controls (top-right, matching HexMap.svelte) -->
+	<div class="cnd-map-controls">
+		<button type="button" class="cnd-btn cnd-btn-icon" title="Zoom In" aria-label="Zoom in" onclick={() => zoomBy(0.82)}>
+			<Plus size={15} />
+		</button>
+		<button type="button" class="cnd-btn cnd-btn-icon" title="Zoom Out" aria-label="Zoom out" onclick={() => zoomBy(1.22)}>
+			<Minus size={15} />
+		</button>
+		<button
+			type="button"
+			class="cnd-btn cnd-btn-icon"
+			title="Rotate Camera 45° (or Right-drag / Shift+drag)"
+			aria-label="Rotate camera"
+			onclick={rotateStep}
+		>
+			<RotateCw size={14} />
+		</button>
+		<button
+			type="button"
+			class="cnd-btn cnd-btn-icon"
+			title="Toggle Tabletop Tilt / Top-Down Angle"
+			aria-label="Toggle camera tilt"
+			onclick={toggleTilt}
+		>
+			<SlidersHorizontal size={14} />
+		</button>
+		<button
+			type="button"
+			class="cnd-btn cnd-btn-icon"
+			title="Fit Map to View"
+			aria-label="Fit map to view"
+			onclick={() => fitToBoard(false)}
+		>
+			<LocateFixed size={15} />
+		</button>
+	</div>
+
+	<!-- Unexplored Tiles Counter Badge (top-right beside controls) -->
+	<div
+		class="cnd-unexplored-pill"
+		title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
+	>
+		<Compass size={13} />
+		<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
+		<span class="cnd-unexp-lbl">Unexplored</span>
+	</div>
+</div>
+
+<style>
+	.cnd-map-stage {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		width: 100%;
+		overflow: hidden;
+		cursor: grab;
+		touch-action: none;
+	}
+
+	.cnd-map-stage.dragging {
+		cursor: grabbing;
+	}
+
+	.cnd-map-stage.interactive-hover:not(.dragging) {
+		cursor: pointer;
+	}
+
+	.cnd-canvas-host {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	.cnd-canvas-host :global(.cnd-map-canvas) {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.cnd-map-controls {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+		padding: 4px;
+		border-radius: 9px;
+		background: var(--cnd-bg-panel);
+		border: 1px solid var(--cnd-border);
+		box-shadow: var(--cnd-shadow-sm);
+		backdrop-filter: blur(8px);
+		z-index: 15;
+	}
+
+	.cnd-unexplored-pill {
+		position: absolute;
+		top: 10px;
+		right: 54px;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 5px 10px;
+		border-radius: 999px;
+		background: var(--cnd-bg-panel);
+		border: 1px solid var(--cnd-border);
+		box-shadow:
+			inset 0 0 0 1px var(--cnd-card-inset),
+			var(--cnd-shadow-sm);
+		backdrop-filter: blur(8px);
+		font-size: 11.5px;
+		font-weight: 600;
+		color: var(--cnd-text-muted);
+		z-index: 14;
+	}
+
+	@media (max-width: 640px) {
+		.cnd-unexplored-pill {
+			display: none;
+		}
+	}
+</style>

@@ -54,6 +54,7 @@
 		TIER_ROMAN,
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
+	import CivEmblem from "./CivEmblem.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import type { DrawerKind } from "./TopBar.svelte";
 	import WonderArt from "./WonderArt.svelte";
@@ -291,7 +292,7 @@
 			{:else if activeDrawer === "victory"}
 				<div class="cnd-vc-summary">
 					<span class="cnd-vc-viewer">
-						<span class="cnd-dot-sm" style={`background:${getPlayerColor(viewedPlayer, preferences)};`}></span>
+						<CivEmblem leader={viewedPlayer.leader} color={getPlayerColor(viewedPlayer, preferences)} size={20} />
 						<strong>{viewedPlayer.name}</strong>
 					</span>
 					<span
@@ -413,7 +414,7 @@
 											{@const owner = gameState.players[seat]}
 											{#if owner}
 												<span class="cnd-owner-chip">
-													<span class="cnd-dot-sm" style={`background:${getPlayerColor(owner, preferences)};`}></span>
+													<CivEmblem leader={owner.leader} color={getPlayerColor(owner, preferences)} size={16} />
 													{owner.name}
 												</span>
 											{/if}
@@ -537,9 +538,12 @@
 						>
 							<div class="cnd-box-head">
 								<div class="cnd-p-identity">
-									<span class="cnd-civ-emblem" style={`--emblem-col:${pCol};`} aria-hidden="true">
-										<Crown size={12} />
-									</span>
+									<CivEmblem
+										leader={p.leader}
+										color={pCol}
+										size={28}
+										active={p.seat === gameState.activePlayer && !gameState.ended}
+									/>
 									<div class="cnd-p-names">
 										<strong class="cnd-serif">{p.name}</strong>
 										<span class="cnd-p-leader">{lDef.name}</span>
@@ -717,7 +721,7 @@
 								{#if entry.type === "move"}
 									{@const pl = gameState.players[entry.player]}
 									{#if pl}
-										<span class="cnd-dot-sm" style={`background:${getPlayerColor(pl, preferences)};`}></span>
+										<CivEmblem leader={pl.leader} color={getPlayerColor(pl, preferences)} size={16} />
 										<strong>{pl.name}</strong>
 									{/if}
 								{:else}
@@ -1171,27 +1175,6 @@
 		min-width: 0;
 	}
 
-	.cnd-civ-emblem {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 26px;
-		height: 26px;
-		border-radius: 50%;
-		background: radial-gradient(
-			circle at 35% 30%,
-			color-mix(in srgb, var(--emblem-col) 85%, #ffffff) 0%,
-			var(--emblem-col) 68%,
-			color-mix(in srgb, var(--emblem-col) 70%, #000000) 100%
-		);
-		border: 1.5px solid color-mix(in srgb, var(--emblem-col) 45%, var(--cnd-gold-bright));
-		box-shadow:
-			inset 0 1px 2px rgba(255, 255, 255, 0.35),
-			0 0 8px color-mix(in srgb, var(--emblem-col) 40%, transparent);
-		color: #fff8e7;
-		flex-shrink: 0;
-	}
-
 	.cnd-p-names {
 		display: flex;
 		flex-direction: column;
@@ -1376,10 +1359,4 @@
 		color: var(--cnd-text-dim);
 	}
 
-	.cnd-dot-sm {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
 </style>

@@ -12,8 +12,10 @@ import {
 	type DistrictType,
 	type EventIcon,
 	type FocusType,
+	hexKey,
 	type GameState,
 	type HexCoord,
+	type HexKey,
 	type PlayerState,
 	type ResourceType,
 	type Terrain,
@@ -240,4 +242,57 @@ export function computeAgendaProgress(state: GameState, seat: number, agendaId: 
 export interface HexHighlight {
 	kind: "target" | "selected" | "move" | "attack" | "trade" | "explore" | "replace" | "nuke";
 	label?: string;
+}
+
+export interface FocusCoordRequest {
+	coord: HexCoord;
+	seq: number;
+}
+
+/** Locate a player's Capital hex, falling back to their first city or any owned hex. */
+export function getPlayerCapitalCoord(state: GameState, seat: number): HexCoord | null {
+	let fallbackCity: HexCoord | null = null;
+	let fallbackAny: HexCoord | null = null;
+	for (const sp of Object.values(state.map)) {
+		if (sp.city?.owner === seat) {
+			if (sp.city.isCapital) {
+				return sp.coord;
+			}
+			if (!fallbackCity) {
+				fallbackCity = sp.coord;
+			}
+		} else if (!fallbackAny && (sp.control?.owner === seat || sp.district?.owner === seat || sp.fort?.owner === seat)) {
+			fallbackAny = sp.coord;
+		}
+	}
+	if (fallbackCity) {
+		return fallbackCity;
+	}
+	if (fallbackAny) {
+		return fallbackAny;
+	}
+	const unit = state.units.find((u) => u.owner === seat);
+	return unit ? unit.pos : null;
+}
+
+/** Compute every HexKey containing a player's Cities, Control Tokens, Districts, Forts, Armies, or Caravans. */
+export function getPlayerOwnedHexKeys(state: GameState, seat: number): Set<HexKey> {
+	const keys = new Set<HexKey>();
+	for (const sp of Object.values(state.map)) {
+		if (
+			sp.city?.owner === seat ||
+			sp.control?.owner === seat ||
+			sp.district?.owner === seat ||
+			sp.fort?.owner === seat ||
+			sp.cityState?.conqueredBy === seat
+		) {
+			keys.add(sp.key);
+		}
+	}
+	for (const u of state.units) {
+		if (u.owner === seat) {
+			keys.add(hexKey(u.pos));
+		}
+	}
+	return keys;
 }

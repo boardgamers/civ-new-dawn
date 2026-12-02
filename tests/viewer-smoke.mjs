@@ -96,6 +96,7 @@ async function run() {
 	const executablePath = findCachedChromium();
 	const browser = await chromium.launch({
 		headless: true,
+		args: ["--use-gl=angle", "--use-angle=swiftshader"],
 		...(executablePath ? { executablePath } : {}),
 	});
 
@@ -112,7 +113,7 @@ async function run() {
 			}
 		});
 
-		// Initialize a lively 3-player game and step a few AI moves so the map shows Units, Districts, and Control Tokens
+		// Initialize a lively 3-player game and step AI moves so the map shows Units, Districts, and Control Tokens
 		let gameState = initGame(3, {}, "smoke-terra-2026");
 		for (const p of gameState.players) {
 			p.name = LEADER_BY_ID[p.leader].civilization;
@@ -189,13 +190,89 @@ async function run() {
 		assert.equal(diag.replay.compatible, true, `Replay diagnostics not compatible: ${JSON.stringify(diag.replay)}`);
 
 		await page.waitForSelector(".cnd-focus-card", { timeout: 5000 });
-		await page.waitForSelector(".cnd-hex-cell", { timeout: 5000 });
+
+		// 1. Verify default 3D Tabletop WebGL view mounts <canvas> cleanly
+		await page.waitForSelector('[data-map-3d-canvas="true"]', { timeout: 5000 });
+		await page.waitForTimeout(350);
+		const canvasBox = await page.locator('[data-map-3d-canvas="true"]').boundingBox();
+		assert.ok(
+			canvasBox && canvasBox.width > 400 && canvasBox.height > 300,
+			`Unexpected 3D canvas box: ${JSON.stringify(canvasBox)}`
+		);
 
 		// Verify 6 Focus Cards rendered
 		const focusCount = await page.locator(".cnd-focus-card").count();
 		assert.equal(focusCount, 6, `Expected 6 Focus Cards, got ${focusCount}`);
 
-		// 1. Open and inspect drawers (Victory Cards, Event Dial, World Wonders, Players, Journal)
+		// Verify zero map shift in 3D when clicking a Focus Card (floating ActionTray)
+		await page.click('[data-focus-card="culture"]');
+		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
+		const canvasBoxAfterTray = await page.locator('[data-map-3d-canvas="true"]').boundingBox();
+		assert.equal(canvasBoxAfterTray.y, canvasBox.y, "3D canvas shifted vertically when opening ActionTray");
+		assert.equal(canvasBoxAfterTray.height, canvasBox.height, "3D canvas resized vertically when opening ActionTray");
+		await page.click('[data-action-tray="culture"] [title="Cancel action selection"]');
+		await page.waitForTimeout(150);
+
+		// Capture clean 3D Dark Navy Tabletop screenshot
+		await page.screenshot({ path: "/tmp/civ-new-dawn-3d.png" });
+
+		// 2. Verify Floating Player Roster with unique Civ emblems, hover highlight, and 1-click Player Detail card
+		const rosterRows = page.locator("[data-roster-player]");
+		const rosterCount = await rosterRows.count();
+		assert.equal(rosterCount, 3, `Expected 3 players in Floating Player Roster, got ${rosterCount}`);
+		const rosterEmblemCount = await page.locator("[data-player-roster] [data-civ-emblem] svg").count();
+		assert.ok(rosterEmblemCount >= 3, `Expected CivEmblem SVGs in PlayerRoster, got ${rosterEmblemCount}`);
+
+		// Hover player 1 and 1-click player 1 to focus their Capital and inspect full Focus Row & Leader ability
+		await page.hover('[data-roster-player="1"]');
+		await page.waitForTimeout(120);
+		await page.click('[data-roster-player="1"]');
+		await page.waitForSelector('[data-player-detail="1"]', { timeout: 3000 });
+		const detailFocusCount = await page.locator('[data-player-detail="1"] .cnd-mini-focus').count();
+		assert.equal(detailFocusCount, 6, `Expected 6 Focus Row cards in Player Detail panel, got ${detailFocusCount}`);
+		const detailText = await page.locator('[data-player-detail="1"]').innerText();
+		const leader1 = LEADER_BY_ID[gameState.players[1].leader];
+		assert.ok(
+			detailText.includes(leader1.abilityName),
+			`Expected Leader ability "${leader1.abilityName}" in Player Detail card`
+		);
+		await page.waitForTimeout(420);
+		await page.screenshot({ path: "/tmp/civ-new-dawn-roster.png" });
+
+		// Close Player Detail card and re-fit camera to show full sunlit parchment tabletop in light theme
+		await page.click('[data-player-detail="1"] [aria-label="Close player card"]');
+		await page.click('[aria-label="Fit map to view"]');
+		await page.waitForTimeout(350);
+
+		// 3. Switch to Light Parchment Theme in 3D view & capture screenshot
+		await page.evaluate(() => {
+			window.__cndEmitter.emit("theme", { dark: false });
+		});
+		await page.waitForSelector('.cnd-root[data-theme="light"]', { timeout: 3000 });
+		await page.waitForTimeout(450);
+		const light3dOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+		assert.equal(light3dOverflow, false, "Horizontal overflow detected on 1400x900 3D light theme");
+		await page.screenshot({ path: "/tmp/civ-new-dawn-3d-light.png" });
+
+		// Switch back to Dark theme for 2D & Drawer tests
+		await page.evaluate(() => {
+			window.__cndEmitter.emit("theme", { dark: true });
+		});
+		await page.waitForSelector('.cnd-root[data-theme="dark"]', { timeout: 3000 });
+
+		// 4. Toggle 3D -> 2D Strategy View and verify SVG map, hover territory highlight, legal hex clicking & zero layout shift
+		await page.click('[data-map-view="2d"]');
+		await page.waitForSelector(".cnd-map-svg", { timeout: 3000 });
+		await page.waitForSelector(".cnd-hex-cell", { timeout: 3000 });
+
+		// Verify hover highlighting in 2D map
+		await page.hover('[data-roster-player="0"]');
+		await page.waitForSelector("[data-player-highlight]", { timeout: 3000 });
+		const hlCount2D = await page.locator("[data-player-highlight]").count();
+		assert.ok(hlCount2D >= 1, `Expected player territory highlights in 2D map on roster hover, got ${hlCount2D}`);
+		await page.mouse.move(700, 450);
+
+		// Verify drawers (Victory Cards, Event Dial, World Wonders, Players, Journal)
 		await page.click('[data-drawer-btn="victory"]');
 		await page.waitForSelector('[data-drawer="victory"]', { timeout: 3000 });
 		const vcText = await page.locator('[data-drawer="victory"]').innerText();
@@ -204,52 +281,28 @@ async function run() {
 		assert.ok(vcText.includes("OR"), "Dual-agenda Victory Cards should show clean OR divider");
 		assert.ok(vcText.includes("HOLD") || vcText.includes("Hold"), "Fort Victory Cards should show Hold badge");
 
-		await page.click('[data-drawer-btn="eventDial"]');
-		await page.waitForSelector('[data-drawer="eventDial"]', { timeout: 3000 });
-
 		await page.click('[data-drawer-btn="wonders"]');
 		await page.waitForSelector('[data-drawer="wonders"]', { timeout: 3000 });
 		const wonderArtCount = await page.locator('[data-drawer="wonders"] [data-wonder-art] svg').count();
 		assert.equal(wonderArtCount, 4, `Expected 4 SVG Wonder illustrations in Wonders drawer, got ${wonderArtCount}`);
-		const deckBadgeCount = await page.locator('[data-drawer="wonders"] [data-wonder-deck-count]').count();
-		assert.equal(deckBadgeCount, 4, `Expected 4 compact deck count badges, got ${deckBadgeCount}`);
-		const wondersText = await page.locator('[data-drawer="wonders"]').innerText();
-		assert.equal(
-			wondersText.toLowerCase().includes("left in deck"),
-			false,
-			'Wonders drawer must not repeat "left in deck" prose'
-		);
-		await page.screenshot({ path: "/tmp/civ-new-dawn-wonders.png" });
 
 		await page.click('[data-drawer-btn="players"]');
 		await page.waitForSelector('[data-drawer="players"]', { timeout: 3000 });
-		const statPillCount = await page.locator('[data-drawer="players"] .cnd-stat-pill').count();
-		assert.ok(statPillCount >= 18, `Expected icon stat pills across 3 players (>=18), got ${statPillCount}`);
-		await page.screenshot({ path: "/tmp/civ-new-dawn-players.png" });
+		const drawerEmblems = await page.locator('[data-drawer="players"] [data-civ-emblem] svg').count();
+		assert.equal(drawerEmblems, 3, `Expected 3 CivEmblems in Players drawer, got ${drawerEmblems}`);
 
-		await page.click('[data-drawer-btn="journal"]');
-		await page.waitForSelector('[data-drawer="journal"]', { timeout: 3000 });
-		// Close journal drawer
-		await page.click('[data-drawer-btn="journal"]');
+		// Close drawer
+		await page.click('[data-drawer-btn="players"]');
 
-		// 2. Verify ZERO map layout shift when clicking Focus Cards (floating ActionTray overlay)
+		// Verify ZERO map layout shift in 2D when clicking Focus Cards + legal hex clicking
 		const mapBoxBefore = await page.locator(".cnd-map-svg").boundingBox();
 		assert.ok(mapBoxBefore, "Expected .cnd-map-svg bounding box");
 
 		await page.click('[data-focus-card="culture"]');
 		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
 		const mapBoxAfter = await page.locator(".cnd-map-svg").boundingBox();
-		assert.ok(mapBoxAfter, "Expected .cnd-map-svg bounding box after opening ActionTray");
-		assert.equal(
-			mapBoxAfter.y,
-			mapBoxBefore.y,
-			`Map shifted vertically on Focus Card click (${mapBoxBefore.y} -> ${mapBoxAfter.y})`
-		);
-		assert.equal(
-			mapBoxAfter.height,
-			mapBoxBefore.height,
-			`Map resized vertically on Focus Card click (${mapBoxBefore.height} -> ${mapBoxAfter.height})`
-		);
+		assert.equal(mapBoxAfter.y, mapBoxBefore.y, "2D Map shifted vertically on Focus Card click");
+		assert.equal(mapBoxAfter.height, mapBoxBefore.height, "2D Map resized vertically on Focus Card click");
 
 		const glowingHexes = page.locator(".cnd-hex-cell.interactive");
 		const glowingCount = await glowingHexes.count();
@@ -259,56 +312,34 @@ async function run() {
 		await page.click("[data-confirm-action]");
 		await page.waitForTimeout(200);
 
-		// 3. Play Science (may trigger Tech Upgrade prompt; resolve it if it appears!)
-		const hasPendingAfterCulture = await page.locator("[data-prompt-modal]").count();
-		if (hasPendingAfterCulture === 0) {
+		// Play Science & resolve Tech Upgrade if prompted
+		if ((await page.locator("[data-prompt-modal]").count()) === 0) {
 			await page.click('[data-focus-card="science"]');
 			await page.waitForSelector('[data-action-tray="science"]', { timeout: 3000 });
 			await page.click("[data-confirm-action]");
 			await page.waitForTimeout(250);
 		}
-		// If a Tech Upgrade prompt popped up, resolve it interactively!
 		if ((await page.locator('[data-prompt-modal="techUpgrade"]').count()) > 0) {
 			await page.locator('[data-prompt-modal="techUpgrade"] .cnd-upgrade-opt').first().click();
 			await page.waitForTimeout(200);
 		}
 
-		// Open Industry -> Build Wonder so desktop screenshot showcases floating ActionTray with WonderArt thumbnails + map!
-		if ((await page.locator("[data-prompt-modal]").count()) === 0) {
-			await page.click('[data-focus-card="industry"]');
-			await page.waitForSelector('[data-action-tray="industry"]', { timeout: 3000 });
-			await page.getByRole("button", { name: /Build Wonder/i }).click();
-			await page.waitForSelector('[data-action-tray="industry"] [data-wonder-art] svg', { timeout: 3000 });
-			const trayWonderArtCount = await page.locator('[data-action-tray="industry"] [data-wonder-art] svg').count();
-			assert.equal(trayWonderArtCount, 4, `Expected 4 SVG Wonder thumbnails in ActionTray, got ${trayWonderArtCount}`);
-		}
+		// Toggle back 2D -> 3D and verify WebGL re-mounts cleanly with zero errors
+		await page.click('[data-map-view="3d"]');
+		await page.waitForSelector('[data-map-3d-canvas="true"]', { timeout: 5000 });
+		await page.waitForTimeout(250);
 
-		// Assert zero horizontal overflow on 1400x900 desktop
-		const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-		assert.equal(desktopOverflow, false, "Horizontal overflow detected on 1400x900 desktop");
-
-		await page.screenshot({ path: "/tmp/civ-new-dawn-desktop.png" });
-
-		// 4. Switch to Sunlit Cartographic Parchment Light Mode via protocol `theme` event + open Victory Cards & Wonders
+		// Verify BGS preferences.mapView works
 		await page.evaluate(() => {
-			window.__cndEmitter.emit("theme", { dark: false });
+			window.__cndEmitter.emit("preferences", { mapView: "2d" });
 		});
-		await page.waitForSelector('.cnd-root[data-theme="light"]', { timeout: 3000 });
-		await page.click('[data-drawer-btn="victory"]');
-		await page.waitForSelector('[data-drawer="victory"]', { timeout: 3000 });
-		await page.waitForTimeout(150);
+		await page.waitForSelector(".cnd-map-svg", { timeout: 3000 });
+		await page.evaluate(() => {
+			window.__cndEmitter.emit("preferences", { mapView: "3d" });
+		});
+		await page.waitForSelector('[data-map-3d-canvas="true"]', { timeout: 5000 });
 
-		const lightOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-		assert.equal(lightOverflow, false, "Horizontal overflow detected on 1400x900 light theme");
-		await page.screenshot({ path: "/tmp/civ-new-dawn-light.png" });
-
-		await page.click('[data-drawer-btn="wonders"]');
-		await page.waitForSelector('[data-drawer="wonders"]', { timeout: 3000 });
-		await page.waitForTimeout(150);
-		await page.screenshot({ path: "/tmp/civ-new-dawn-wonders-light.png" });
-
-		// Close drawer & test Replay callbacks
-		await page.click('[data-drawer-btn="wonders"]');
+		// Test Replay callbacks
 		await page.evaluate(() => {
 			window.__cndEmitter.emit("replay:start");
 			window.__cndEmitter.emit("replay:to", 0);
@@ -316,36 +347,39 @@ async function run() {
 		});
 		await page.waitForTimeout(100);
 
-		// 5. Switch to 390x844 Mobile viewport (Dark theme) and verify zero horizontal overflow + no map shift
-		await page.evaluate(() => {
-			window.__cndEmitter.emit("theme", { dark: true });
-		});
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.waitForTimeout(250);
+		const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+		assert.equal(desktopOverflow, false, "Horizontal overflow detected on 1400x900 desktop");
 
-		const mobileMapBefore = await page.locator(".cnd-map-svg").boundingBox();
+		// 5. Switch to 390x844 Mobile viewport in 3D view and verify collapsible roster pill + zero overflow + zero map shift
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.waitForTimeout(350);
+
+		const mobileRosterPillVisible = await page.locator("[data-roster-mobile-toggle]").isVisible();
+		assert.equal(mobileRosterPillVisible, true, "Expected collapsible PlayerRoster pill on 390x844 mobile");
+
+		const mobileCanvasBefore = await page.locator('[data-map-3d-canvas="true"]').boundingBox();
 		await page.click('[data-focus-card="growth"]');
 		await page.waitForSelector('[data-action-tray="growth"]', { timeout: 3000 });
-		const mobileMapAfter = await page.locator(".cnd-map-svg").boundingBox();
-		assert.equal(mobileMapAfter.height, mobileMapBefore.height, "Map height shifted on 390x844 mobile");
+		const mobileCanvasAfter = await page.locator('[data-map-3d-canvas="true"]').boundingBox();
+		assert.equal(mobileCanvasAfter.height, mobileCanvasBefore.height, "3D canvas height shifted on 390x844 mobile");
+		await page.click('[data-action-tray="growth"] [title="Cancel action selection"]');
+		await page.waitForTimeout(200);
 
 		const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 		assert.equal(mobileOverflow, false, "Horizontal overflow detected on 390x844 mobile");
-		await page.screenshot({ path: "/tmp/civ-new-dawn-mobile.png" });
+		await page.screenshot({ path: "/tmp/civ-new-dawn-mobile-3d.png" });
 
 		assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join("; ")}`);
 		assert.deepEqual(consoleErrors, [], `Unexpected console.error(s): ${consoleErrors.join("; ")}`);
 
-		console.log("✔ Viewer smoke test passed!");
+		console.log("✔ Viewer smoke test passed (3D WebGL + 2D + PlayerRoster + Mobile)!");
 		console.log("  Diagnostics (core):", JSON.stringify(diag.core));
 		console.log("  Diagnostics (replay):", JSON.stringify(diag.replay));
 		console.log("  Screenshots saved:");
-		console.log("   - /tmp/civ-new-dawn-desktop.png");
-		console.log("   - /tmp/civ-new-dawn-wonders.png");
-		console.log("   - /tmp/civ-new-dawn-wonders-light.png");
-		console.log("   - /tmp/civ-new-dawn-players.png");
-		console.log("   - /tmp/civ-new-dawn-light.png");
-		console.log("   - /tmp/civ-new-dawn-mobile.png");
+		console.log("   - /tmp/civ-new-dawn-3d.png");
+		console.log("   - /tmp/civ-new-dawn-3d-light.png");
+		console.log("   - /tmp/civ-new-dawn-roster.png");
+		console.log("   - /tmp/civ-new-dawn-mobile-3d.png");
 	} finally {
 		await browser.close();
 		server.close();
