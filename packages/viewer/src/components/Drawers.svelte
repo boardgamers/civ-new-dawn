@@ -216,16 +216,16 @@
 							{@const pos = wedgeLabelPos(sec.index)}
 							<path
 								d={wedgePath(sec.index)}
-								fill={isCur ? "rgba(224, 184, 92, 0.34)" : isNext ? "rgba(74, 163, 240, 0.16)" : "rgba(255,255,255,0.04)"}
-								stroke={isCur ? "#f5d68a" : "rgba(216, 178, 98, 0.32)"}
+								fill={isCur ? "rgba(200, 155, 75, 0.34)" : isNext ? "rgba(79, 125, 160, 0.22)" : "rgba(233, 223, 200, 0.05)"}
+								stroke={isCur ? "var(--cnd-gold-bright)" : "rgba(200, 155, 75, 0.36)"}
 								stroke-width={isCur ? "2.4" : "1.1"}
 							/>
 							<text
 								x={pos.x}
 								y={pos.y - 3}
 								text-anchor="middle"
-								fill={isCur ? "#f5d68a" : "var(--cnd-text)"}
-								font-size="11"
+								fill={isCur ? "var(--cnd-gold-bright)" : "var(--cnd-text)"}
+								font-size="12"
 								font-weight="800"
 							>
 								#{sec.index + 1}
@@ -235,7 +235,7 @@
 								y={pos.y + 10}
 								text-anchor="middle"
 								fill="var(--cnd-text-muted)"
-								font-size="7.2"
+								font-size="8.2"
 								font-weight="700"
 							>
 								{sec.icons.map((i) => EVENT_ICON_META[i].short.slice(0, 5)).join("+")}
@@ -745,7 +745,7 @@
 		top: 0;
 		right: 0;
 		bottom: 0;
-		width: min(392px, 100%);
+		width: min(410px, 100%);
 		display: flex;
 		flex-direction: column;
 		background: var(--cnd-bg-panel-solid);
@@ -758,15 +758,15 @@
 	.cnd-drawer-head {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 10px 12px;
+		gap: 9px;
+		padding: 11px 14px;
 		border-bottom: 1px solid var(--cnd-border);
 		background: var(--cnd-bg-panel);
 	}
 
 	.cnd-drawer-head h3 {
 		margin: 0;
-		font-size: 15px;
+		font-size: 17.5px;
 	}
 
 	.cnd-drawer-head :global(.cnd-ico-gold),
@@ -783,52 +783,83 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 10px 12px 18px;
+		padding: 12px 14px 20px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 11px;
 	}
 
 	.cnd-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 9px;
+		gap: 10px;
 	}
 
 	.cnd-wonder-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 13px;
+		gap: 14px;
 		padding-bottom: 4px;
 	}
 
-	/* Bespoke tabletop strategy card frame — zero thick flat accent stripes */
+	/* Historical Atlas engraved brass card frame */
 	.cnd-card-box {
 		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
-		padding: 10px 11px;
+		gap: 8px;
+		padding: 11px 13px;
 		border-radius: 10px;
 		background: var(--cnd-card-surface);
 		border: 1px solid var(--cnd-border);
 		box-shadow:
 			inset 0 0 0 1px var(--cnd-card-inset),
 			var(--cnd-card-shadow);
-		font-size: 12px;
+		font-size: 13.5px;
 	}
 
 	.cnd-framed-card {
-		border-color: color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 42%, var(--cnd-border));
-		background:
+		border-color: color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 46%, var(--cnd-border));
+		background-image:
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
 			radial-gradient(
-				ellipse 95% 58% at 18% 0%,
-				color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 18%, transparent) 0%,
+				ellipse 95% 55% at 18% 0%,
+				color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 15%, transparent) 0%,
 				transparent 74%
 			),
 			var(--cnd-card-surface);
+		background-position:
+			5px 5px,
+			5px 5px,
+			calc(100% - 5px) 5px,
+			calc(100% - 5px) 5px,
+			5px calc(100% - 5px),
+			5px calc(100% - 5px),
+			calc(100% - 5px) calc(100% - 5px),
+			calc(100% - 5px) calc(100% - 5px),
+			0 0,
+			0 0;
+		background-size:
+			8px 1px,
+			1px 8px,
+			8px 1px,
+			1px 8px,
+			8px 1px,
+			1px 8px,
+			8px 1px,
+			1px 8px,
+			100% 100%,
+			100% 100%;
+		background-repeat: no-repeat;
 		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 14%, var(--cnd-card-inset)),
+			inset 0 0 0 1px color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 16%, var(--cnd-card-inset)),
 			var(--cnd-card-shadow);
 	}
 
@@ -837,7 +868,7 @@
 		position: absolute;
 		inset: 4px;
 		border-radius: 7px;
-		border: 1px solid color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 16%, transparent);
+		border: 1px solid color-mix(in srgb, var(--card-tint, var(--cnd-gold)) 20%, transparent);
 		pointer-events: none;
 	}
 
@@ -866,8 +897,8 @@
 	.cnd-event-line {
 		display: flex;
 		align-items: flex-start;
-		gap: 7px;
-		line-height: 1.35;
+		gap: 8px;
+		line-height: 1.38;
 		color: var(--cnd-text-muted);
 	}
 
@@ -878,7 +909,7 @@
 	.cnd-event-ico {
 		display: inline-flex;
 		align-items: center;
-		margin-top: 2px;
+		margin-top: 3px;
 		flex-shrink: 0;
 	}
 
@@ -887,14 +918,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		font-size: 12.5px;
+		font-size: 14px;
 		color: var(--cnd-text-muted);
 	}
 
 	.cnd-vc-viewer {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 7px;
 		color: var(--cnd-text);
 	}
 
@@ -906,12 +937,12 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 1px 7px;
+		padding: 2px 8px;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--cnd-focus-military) 18%, transparent);
 		border: 1px solid color-mix(in srgb, var(--cnd-focus-military) 55%, transparent);
-		color: var(--cnd-focus-military);
-		font-size: 10.5px;
+		color: color-mix(in srgb, var(--cnd-focus-military) 78%, var(--cnd-text));
+		font-size: 11.5px;
 		font-weight: 800;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
@@ -923,9 +954,9 @@
 		gap: 8px;
 		margin: 1px 0;
 		color: var(--cnd-text-dim);
-		font-size: 9.5px;
+		font-size: 11.5px;
 		font-weight: 800;
-		letter-spacing: 0.1em;
+		letter-spacing: 0.08em;
 	}
 
 	.cnd-or-divider::before,
@@ -940,22 +971,22 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 7px;
+		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 	}
 
 	.cnd-badge-info {
-		padding: 2px 7px;
+		padding: 2px 8px;
 		border-radius: 999px;
-		background: rgba(74, 163, 240, 0.16);
+		background: color-mix(in srgb, var(--cnd-info) 18%, transparent);
 		border: 1px solid var(--cnd-info);
-		color: var(--cnd-info);
-		font-size: 10.5px;
+		color: color-mix(in srgb, var(--cnd-info) 78%, var(--cnd-text));
+		font-size: 12px;
 		font-weight: 700;
 	}
 
@@ -963,19 +994,19 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 1px 7px;
+		padding: 2px 8px;
 		border-radius: 999px;
-		background: rgba(69, 190, 123, 0.18);
+		background: color-mix(in srgb, var(--cnd-success) 18%, transparent);
 		border: 1px solid var(--cnd-success);
 		color: var(--cnd-success);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 	}
 
 	.cnd-agenda-row {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 4px;
 	}
 
 	.cnd-agenda-top {
@@ -988,7 +1019,8 @@
 	.cnd-agenda-name {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
+		font-size: 14.5px;
 		color: var(--cnd-text);
 	}
 
@@ -999,7 +1031,7 @@
 	}
 
 	.cnd-agenda-val {
-		font-size: 11.5px;
+		font-size: 13px;
 		font-weight: 700;
 		color: var(--cnd-text-muted);
 	}
@@ -1010,14 +1042,14 @@
 	}
 
 	.cnd-agenda-desc {
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
-		line-height: 1.32;
+		line-height: 1.38;
 	}
 
 	.cnd-prog-bar {
 		width: 100%;
-		height: 5px;
+		height: 6px;
 		border-radius: 999px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
@@ -1037,11 +1069,11 @@
 	.cnd-vc-owners {
 		display: flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
 		flex-wrap: wrap;
-		padding-top: 5px;
+		padding-top: 6px;
 		border-top: 1px solid var(--cnd-border-subtle);
-		font-size: 11px;
+		font-size: 12.5px;
 	}
 
 	.cnd-owner-chip,
@@ -1050,11 +1082,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 1px 6px;
+		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 600;
 	}
 
@@ -1081,7 +1113,7 @@
 		box-shadow:
 			3px 3px 0 -1px var(--cnd-card-stack-bg),
 			3px 3px 0 0 color-mix(in srgb, var(--w-col) 22%, var(--cnd-card-stack-border)),
-			0 6px 14px rgba(0, 0, 0, 0.28);
+			0 6px 14px rgba(8, 5, 2, 0.34);
 		z-index: -1;
 		pointer-events: none;
 	}
@@ -1090,25 +1122,25 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
-		color: var(--w-col);
+		color: color-mix(in srgb, var(--w-col) 78%, var(--cnd-text));
 	}
 
 	.cnd-w-head-right {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
 	}
 
 	.cnd-era-pill {
-		padding: 1px 6px;
+		padding: 2px 7px;
 		border-radius: 4px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 9.5px;
+		font-size: 11.5px;
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
@@ -1119,31 +1151,31 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 3px;
-		padding: 1px 6px;
+		padding: 2px 7px;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--w-col) 15%, var(--cnd-bg-subtle));
 		border: 1px solid color-mix(in srgb, var(--w-col) 40%, var(--cnd-border));
 		color: var(--cnd-text);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 	}
 
 	.cnd-w-main {
 		display: flex;
 		align-items: flex-start;
-		gap: 9px;
+		gap: 10px;
 	}
 
 	.cnd-w-info {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 6px;
 		min-width: 0;
 		flex: 1;
 	}
 
 	.cnd-w-title {
-		font-size: 14px;
+		font-size: 16px;
 		line-height: 1.2;
 		color: var(--cnd-text);
 	}
@@ -1151,27 +1183,27 @@
 	.cnd-w-meta {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
 		flex-wrap: wrap;
 	}
 
 	.cnd-w-desc {
 		margin: 0;
-		font-size: 11px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
-		line-height: 1.35;
+		line-height: 1.38;
 	}
 
 	.cnd-w-empty {
 		margin: 2px 0 0;
-		font-size: 11.5px;
+		font-size: 13px;
 	}
 
 	/* Players & Diplomacy */
 	.cnd-p-identity {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 9px;
 		min-width: 0;
 	}
 
@@ -1183,20 +1215,20 @@
 	}
 
 	.cnd-p-names strong {
-		font-size: 13.5px;
+		font-size: 15.5px;
 		color: var(--cnd-text);
 	}
 
 	.cnd-p-leader {
-		font-size: 11px;
+		font-size: 12.5px;
 		color: var(--cnd-text-muted);
 	}
 
 	.cnd-p-stat-grid {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 5px;
-		padding: 6px 0 5px;
+		gap: 6px;
+		padding: 7px 0 6px;
 		border-top: 1px solid var(--cnd-border-subtle);
 		border-bottom: 1px solid var(--cnd-border-subtle);
 	}
@@ -1205,11 +1237,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 7px;
+		padding: 3px 8px;
 		border-radius: 6px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -1219,33 +1251,33 @@
 	}
 
 	.cnd-stat-sub {
-		font-size: 10px;
+		font-size: 11.5px;
 		font-weight: 700;
-		opacity: 0.85;
+		opacity: 0.88;
 	}
 
 	.cnd-stat-tech {
-		color: var(--cnd-focus-science);
-		border-color: color-mix(in srgb, var(--cnd-focus-science) 32%, var(--cnd-border-subtle));
+		color: color-mix(in srgb, var(--cnd-focus-science) 72%, var(--cnd-text));
+		border-color: color-mix(in srgb, var(--cnd-focus-science) 38%, var(--cnd-border-subtle));
 	}
 
 	.cnd-stat-gold {
 		color: var(--cnd-gold-bright);
-		border-color: color-mix(in srgb, var(--cnd-gold) 32%, var(--cnd-border-subtle));
+		border-color: color-mix(in srgb, var(--cnd-gold) 36%, var(--cnd-border-subtle));
 	}
 
 	.cnd-p-ability {
 		display: flex;
 		align-items: flex-start;
-		gap: 6px;
-		font-size: 11.5px;
+		gap: 7px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
-		line-height: 1.35;
+		line-height: 1.38;
 	}
 
 	.cnd-p-ability :global(.cnd-p-ab-ico) {
 		color: var(--cnd-gold-bright);
-		margin-top: 2px;
+		margin-top: 3px;
 		flex-shrink: 0;
 	}
 
@@ -1257,7 +1289,7 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -1268,14 +1300,14 @@
 	.cnd-p-tags {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 5px;
+		gap: 6px;
 	}
 
 	.cnd-p-dip {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		font-size: 11.5px;
+		gap: 5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -1287,11 +1319,11 @@
 	}
 
 	.cnd-dip-item {
-		padding: 4px 7px;
+		padding: 5px 8px;
 		border-radius: 6px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		line-height: 1.32;
+		line-height: 1.35;
 	}
 
 	.cnd-dip-name {
@@ -1308,15 +1340,15 @@
 	.cnd-journal-list {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 7px;
 	}
 
 	.cnd-log-item {
-		padding: 7px 9px;
+		padding: 8px 10px;
 		border-radius: 8px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 12px;
+		font-size: 13.5px;
 	}
 
 	.cnd-log-item.is-event {
@@ -1330,13 +1362,13 @@
 	.cnd-log-meta {
 		display: flex;
 		align-items: center;
-		gap: 5px;
-		font-size: 11px;
-		margin-bottom: 2px;
+		gap: 6px;
+		font-size: 12px;
+		margin-bottom: 3px;
 	}
 
 	.cnd-log-round {
-		padding: 0 5px;
+		padding: 1px 6px;
 		border-radius: 4px;
 		background: var(--cnd-bg-panel);
 		color: var(--cnd-gold-bright);
@@ -1345,14 +1377,14 @@
 
 	.cnd-log-type {
 		text-transform: uppercase;
-		font-size: 10px;
+		font-size: 11.5px;
 		font-weight: 700;
 		color: var(--cnd-text-dim);
 	}
 
 	.cnd-log-text {
 		color: var(--cnd-text-muted);
-		line-height: 1.35;
+		line-height: 1.38;
 	}
 
 	.cnd-dim {

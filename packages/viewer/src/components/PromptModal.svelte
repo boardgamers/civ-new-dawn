@@ -395,7 +395,7 @@
 						onclick={() =>
 							onSubmit({
 								type: "placeExploredTile",
-								anchor: chosenExplore.anchor,
+								anchor: { q: chosenExplore.anchor.q, r: chosenExplore.anchor.r },
 								rotation: chosenExplore.rotation,
 								side: chosenExplore.side,
 							})}
@@ -464,7 +464,11 @@
 							type="button"
 							class="cnd-btn cnd-btn-sm"
 							onclick={() =>
-								onSubmit({ type: "resolveDistrict", moveArmyId: mv.armyId, moveArmyTo: mv.to })}
+								onSubmit({
+									type: "resolveDistrict",
+									moveArmyId: mv.armyId,
+									moveArmyTo: { q: mv.to.q, r: mv.to.r },
+								})}
 						>
 							Move Army → ({mv.to.q},{mv.to.r})
 						</button>
@@ -483,7 +487,8 @@
 							<button
 								type="button"
 								class="cnd-btn cnd-btn-sm cnd-btn-primary"
-								onclick={() => onSubmit({ type: "resolveDistrict", targetHex: sp.coord })}
+								onclick={() =>
+									onSubmit({ type: "resolveDistrict", targetHex: { q: sp.coord.q, r: sp.coord.r } })}
 							>
 								Place Control ({sp.coord.q},{sp.coord.r})
 							</button>
@@ -492,7 +497,8 @@
 							<button
 								type="button"
 								class="cnd-btn cnd-btn-sm"
-								onclick={() => onSubmit({ type: "resolveDistrict", reinforceHex: sp.coord })}
+								onclick={() =>
+									onSubmit({ type: "resolveDistrict", reinforceHex: { q: sp.coord.q, r: sp.coord.r } })}
 							>
 								Reinforce ({sp.coord.q},{sp.coord.r})
 							</button>
@@ -741,21 +747,53 @@
 	}
 
 	.cnd-modal {
-		width: min(560px, 100%);
-		max-height: min(86vh, 680px);
+		width: min(580px, 100%);
+		max-height: min(86vh, 690px);
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-		padding: 16px 18px;
+		gap: 13px;
+		padding: 18px 20px;
 		border-radius: 14px;
-		background: var(--cnd-bg-panel-solid);
+		background-image:
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
+			var(--cnd-card-surface);
+		background-position:
+			7px 7px,
+			7px 7px,
+			calc(100% - 7px) 7px,
+			calc(100% - 7px) 7px,
+			7px calc(100% - 7px),
+			7px calc(100% - 7px),
+			calc(100% - 7px) calc(100% - 7px),
+			calc(100% - 7px) calc(100% - 7px),
+			0 0;
+		background-size:
+			10px 1px,
+			1px 10px,
+			10px 1px,
+			1px 10px,
+			10px 1px,
+			1px 10px,
+			10px 1px,
+			1px 10px,
+			100% 100%;
+		background-repeat: no-repeat;
 		border: 1px solid var(--cnd-border-strong);
-		box-shadow: var(--cnd-shadow-lg);
+		box-shadow:
+			inset 0 0 0 1px var(--cnd-card-inset),
+			var(--cnd-shadow-lg);
 		overflow: hidden;
 	}
 
 	.cnd-draft-modal {
-		width: min(760px, 100%);
+		width: min(780px, 100%);
 	}
 
 	.cnd-modal-head {
@@ -766,7 +804,7 @@
 
 	.cnd-modal-head h2 {
 		margin: 0;
-		font-size: 18px;
+		font-size: 20px;
 	}
 
 	.cnd-ml-auto {
@@ -775,9 +813,9 @@
 
 	.cnd-modal-sub {
 		margin: 0;
-		font-size: 13px;
+		font-size: 14px;
 		color: var(--cnd-text-muted);
-		line-height: 1.4;
+		line-height: 1.42;
 	}
 
 	.cnd-modal-head :global(.cnd-ico-gold) {
@@ -790,12 +828,12 @@
 
 	.cnd-target-badge {
 		margin-left: auto;
-		padding: 2px 8px;
+		padding: 3px 9px;
 		border-radius: 999px;
-		background: rgba(226, 85, 85, 0.18);
-		border: 1px solid rgba(226, 85, 85, 0.5);
+		background: color-mix(in srgb, var(--cnd-danger) 18%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cnd-danger) 55%, transparent);
 		color: var(--cnd-danger);
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 800;
 		text-transform: uppercase;
 	}
@@ -803,20 +841,20 @@
 	.cnd-combat-grid {
 		display: grid;
 		grid-template-columns: 1fr auto 1fr;
-		gap: 10px;
+		gap: 11px;
 		align-items: stretch;
 	}
 
 	.cnd-combat-side {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		padding: 12px;
+		gap: 9px;
+		padding: 13px;
 		border-radius: 10px;
 		background:
 			radial-gradient(
 				ellipse 100% 58% at 50% 0%,
-				color-mix(in srgb, var(--side-col) 22%, transparent) 0%,
+				color-mix(in srgb, var(--side-col) 20%, transparent) 0%,
 				transparent 74%
 			),
 			var(--cnd-card-surface);
@@ -829,19 +867,19 @@
 	.cnd-side-head {
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
+		gap: 2px;
 	}
 
 	.cnd-side-role {
-		font-size: 10px;
+		font-size: 11.5px;
 		font-weight: 800;
 		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.05em;
 		color: var(--cnd-text-dim);
 	}
 
 	.cnd-side-sub {
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -849,24 +887,24 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 7px;
-		padding: 8px;
+		gap: 8px;
+		padding: 9px;
 		border-radius: 9px;
-		background: rgba(0, 0, 0, 0.25);
+		background: rgba(16, 11, 7, 0.32);
 		border: 1px solid var(--cnd-border);
 		color: var(--cnd-gold-bright);
 	}
 
 	.cnd-die-num {
-		font-size: 26px;
+		font-size: 28px;
 		font-weight: 900;
 	}
 
 	.cnd-cv-lines {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		font-size: 12px;
+		gap: 4px;
+		font-size: 13.5px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -880,15 +918,15 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 6px 9px;
+		padding: 7px 10px;
 		border-radius: 7px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border);
-		font-size: 13px;
+		font-size: 14.5px;
 	}
 
 	.cnd-cv-total.winning {
-		background: rgba(69, 190, 123, 0.18);
+		background: color-mix(in srgb, var(--cnd-success) 18%, transparent);
 		border-color: var(--cnd-success);
 		color: var(--cnd-success);
 	}
@@ -898,21 +936,21 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 4px;
-		padding: 0 4px;
+		gap: 5px;
+		padding: 0 5px;
 	}
 
 	.cnd-vs {
 		font-weight: 900;
-		font-size: 15px;
+		font-size: 16px;
 		color: var(--cnd-gold-bright);
 	}
 
 	.cnd-tie-note {
-		font-size: 10px;
+		font-size: 11.5px;
 		color: var(--cnd-text-dim);
 		text-align: center;
-		max-width: 68px;
+		max-width: 78px;
 	}
 
 	.cnd-modal-foot {
@@ -921,27 +959,27 @@
 		justify-content: space-between;
 		gap: 10px;
 		flex-wrap: wrap;
-		padding-top: 8px;
+		padding-top: 9px;
 		border-top: 1px solid var(--cnd-border-subtle);
 	}
 
 	.cnd-foot-info {
-		font-size: 12.5px;
+		font-size: 13.5px;
 		color: var(--cnd-text-muted);
 	}
 
 	.cnd-foot-btns {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		flex-wrap: wrap;
 		margin-left: auto;
 	}
 
 	.cnd-upgrade-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-		gap: 9px;
+		grid-template-columns: repeat(auto-fill, minmax(244px, 1fr));
+		gap: 10px;
 		overflow-y: auto;
 		padding-right: 4px;
 	}
@@ -949,17 +987,17 @@
 	.cnd-upgrade-card {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: 10px;
+		gap: 7px;
+		padding: 11px;
 		border-radius: 10px;
 		background:
 			radial-gradient(
 				ellipse 105% 58% at 50% 0%,
-				color-mix(in srgb, var(--u-accent) 20%, transparent) 0%,
+				color-mix(in srgb, var(--u-accent) 18%, transparent) 0%,
 				transparent 74%
 			),
 			var(--cnd-card-surface);
-		border: 1px solid color-mix(in srgb, var(--u-accent) 44%, var(--cnd-border));
+		border: 1px solid color-mix(in srgb, var(--u-accent) 46%, var(--cnd-border));
 		box-shadow:
 			inset 0 0 0 1px color-mix(in srgb, var(--u-accent) 16%, var(--cnd-card-inset)),
 			var(--cnd-card-shadow);
@@ -968,36 +1006,37 @@
 	.cnd-uc-head {
 		display: flex;
 		justify-content: space-between;
-		font-size: 11px;
+		font-size: 12.5px;
 		color: var(--cnd-text-muted);
 	}
 
 	.cnd-uc-type {
 		font-weight: 800;
 		text-transform: uppercase;
-		color: var(--u-accent);
+		color: color-mix(in srgb, var(--u-accent) 78%, var(--cnd-text));
 	}
 
 	.cnd-upgrade-opt {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		padding: 8px;
+		gap: 4px;
+		padding: 9px 10px;
 		border-radius: 7px;
 		border: 1px solid var(--cnd-border);
 		background: var(--cnd-bg-card);
 		text-align: left;
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
+		line-height: 1.35;
 		transition: border-color 140ms ease;
 	}
 
 	.cnd-upgrade-opt strong {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
 		color: var(--cnd-text);
-		font-size: 12.5px;
+		font-size: 14.5px;
 	}
 
 	.cnd-upgrade-opt:hover:not(:disabled) {
@@ -1006,7 +1045,7 @@
 
 	.cnd-upgrade-opt.unique {
 		border-color: var(--cnd-gold);
-		background: linear-gradient(165deg, rgba(224, 184, 92, 0.16) 0%, rgba(16, 26, 44, 0.85) 100%);
+		background: linear-gradient(165deg, var(--cnd-gold-soft) 0%, var(--cnd-bg-panel-solid) 100%);
 	}
 
 	.cnd-upgrade-opt.unique strong {
@@ -1020,12 +1059,12 @@
 		bottom: 12px;
 		transform: translateX(-50%);
 		width: max-content;
-		min-width: min(520px, calc(100% - 24px));
+		min-width: min(540px, calc(100% - 24px));
 		max-width: calc(100% - 24px);
 		display: flex;
 		flex-direction: column;
-		gap: 7px;
-		padding: 9px 12px;
+		gap: 8px;
+		padding: 10px 14px;
 		border-radius: 12px;
 		background:
 			radial-gradient(ellipse 65% 85% at 15% 0%, var(--cnd-gold-soft) 0%, transparent 72%),
@@ -1041,9 +1080,9 @@
 	.cnd-dock-head {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 9px;
 		flex-wrap: wrap;
-		font-size: 13px;
+		font-size: 15px;
 	}
 
 	.cnd-dock-head :global(.cnd-ico-gold) {
@@ -1051,25 +1090,25 @@
 	}
 
 	.cnd-dock-sub {
-		font-size: 12px;
+		font-size: 13.5px;
 		color: var(--cnd-text-muted);
 	}
 
 	.cnd-dock-controls {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 9px;
 		flex-wrap: wrap;
 	}
 
 	.cnd-seg-inline {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
 	}
 
 	.cnd-dock-meta {
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-gold-bright);
 		font-weight: 700;
 	}
@@ -1077,8 +1116,8 @@
 	.cnd-inline-lbl {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		font-size: 12px;
+		gap: 7px;
+		font-size: 13.5px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -1087,28 +1126,28 @@
 		background: var(--cnd-bg-panel-solid);
 		border: 1px solid var(--cnd-border);
 		border-radius: 6px;
-		padding: 4px 8px;
-		font-size: 12px;
+		padding: 5px 9px;
+		font-size: 13.5px;
 		color: var(--cnd-text);
 	}
 
 	.cnd-gov-choices {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 10px;
+		gap: 11px;
 	}
 
 	.cnd-gov-card {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		padding: 12px;
+		gap: 5px;
+		padding: 13px;
 		border-radius: 10px;
 		border: 1px solid color-mix(in srgb, var(--g-accent) 46%, var(--cnd-border));
 		background:
 			radial-gradient(
 				ellipse 100% 60% at 50% 0%,
-				color-mix(in srgb, var(--g-accent) 22%, transparent) 0%,
+				color-mix(in srgb, var(--g-accent) 18%, transparent) 0%,
 				transparent 74%
 			),
 			var(--cnd-card-surface);
@@ -1116,12 +1155,12 @@
 			inset 0 0 0 1px color-mix(in srgb, var(--g-accent) 16%, var(--cnd-card-inset)),
 			var(--cnd-card-shadow);
 		text-align: left;
-		font-size: 12px;
+		font-size: 13.5px;
 		color: var(--cnd-text-muted);
 	}
 
 	.cnd-gov-card strong {
-		font-size: 15px;
+		font-size: 16.5px;
 		color: var(--cnd-text);
 	}
 
@@ -1130,10 +1169,10 @@
 	}
 
 	.cnd-gov-slot {
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 		text-transform: uppercase;
-		color: var(--g-accent);
+		color: color-mix(in srgb, var(--g-accent) 78%, var(--cnd-text));
 	}
 
 	.cnd-bonus-opts {
@@ -1145,18 +1184,18 @@
 	.cnd-bonus-tokens {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		flex-wrap: wrap;
-		font-size: 12.5px;
+		font-size: 13.5px;
 		color: var(--cnd-text-muted);
-		padding-top: 8px;
+		padding-top: 9px;
 		border-top: 1px solid var(--cnd-border-subtle);
 	}
 
 	.cnd-leader-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-		gap: 8px;
+		grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+		gap: 9px;
 		overflow-y: auto;
 		padding-right: 4px;
 	}
@@ -1164,14 +1203,14 @@
 	.cnd-leader-card {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
-		padding: 10px;
+		gap: 6px;
+		padding: 11px;
 		border-radius: 10px;
 		border: 1px solid color-mix(in srgb, var(--l-col) 46%, var(--cnd-border));
 		background:
 			radial-gradient(
 				ellipse 90% 58% at 14% 0%,
-				color-mix(in srgb, var(--l-col) 20%, transparent) 0%,
+				color-mix(in srgb, var(--l-col) 18%, transparent) 0%,
 				transparent 72%
 			),
 			var(--cnd-card-surface);
@@ -1179,7 +1218,7 @@
 			inset 0 0 0 1px color-mix(in srgb, var(--l-col) 15%, var(--cnd-card-inset)),
 			var(--cnd-card-shadow);
 		text-align: left;
-		font-size: 11.5px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -1201,8 +1240,8 @@
 	}
 
 	.cnd-lc-dot {
-		width: 9px;
-		height: 9px;
+		width: 10px;
+		height: 10px;
 		border-radius: 50%;
 		flex-shrink: 0;
 		box-shadow: 0 0 6px var(--l-col);
@@ -1210,38 +1249,38 @@
 
 	.cnd-lc-head strong {
 		color: var(--cnd-text);
-		font-size: 13px;
+		font-size: 15px;
 	}
 
 	.cnd-lc-ab {
-		line-height: 1.32;
+		line-height: 1.38;
 	}
 
 	.cnd-lc-uniq {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
+		gap: 5px;
 		color: var(--cnd-gold-bright);
 		font-weight: 600;
-		font-size: 11px;
+		font-size: 12.5px;
 		margin-top: auto;
 	}
 
 	.cnd-standings {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 12.5px;
+		font-size: 14px;
 	}
 
 	.cnd-standings th,
 	.cnd-standings td {
-		padding: 7px 8px;
+		padding: 8px 9px;
 		text-align: left;
 		border-bottom: 1px solid var(--cnd-border-subtle);
 	}
 
 	.cnd-standings th {
-		font-size: 11px;
+		font-size: 12px;
 		text-transform: uppercase;
 		color: var(--cnd-text-dim);
 	}
@@ -1253,17 +1292,17 @@
 
 	.cnd-dot-sm {
 		display: inline-block;
-		width: 8px;
-		height: 8px;
+		width: 9px;
+		height: 9px;
 		border-radius: 50%;
 		margin-right: 6px;
 	}
 
 	@media (min-width: 820px) {
 		:global(.cnd-main.has-drawer) .cnd-dock-prompt {
-			left: calc((100% - 392px) / 2);
+			left: calc((100% - 410px) / 2);
 			min-width: 0;
-			max-width: calc(100% - 416px);
+			max-width: calc(100% - 434px);
 		}
 	}
 

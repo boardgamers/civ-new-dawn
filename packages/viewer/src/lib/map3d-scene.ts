@@ -1339,12 +1339,13 @@ export function buildOverlays3D(
 	const group = new THREE.Group();
 	const pulsingMeshes: THREE.Mesh[] = [];
 
-	const targetRingGeo = tracker.geo(createHexRingGeometry(0.76, 0.94));
-	const previewRingGeo = tracker.geo(createHexRingGeometry(0.81, 0.94));
+	const targetRingGeo = tracker.geo(createHexRingGeometry(0.74, 0.95));
+	const previewRingGeo = tracker.geo(createHexRingGeometry(0.77, 0.95));
+	const previewInnerGeo = tracker.geo(createHexRingGeometry(0.64, 0.69));
 	const playerAuraOuterGeo = tracker.geo(createHexRingGeometry(0.8, 0.96));
 	const playerAuraInnerGeo = tracker.geo(createHexRingGeometry(0.68, 0.74));
 	const cursorRingGeo = tracker.geo(createHexRingGeometry(0.86, 0.96));
-	const fillDiscGeo = tracker.geo(new THREE.CircleGeometry(0.82, 6));
+	const fillDiscGeo = tracker.geo(new THREE.CircleGeometry(0.84, 6));
 
 	// 1. Legal Target & Live Hover Preview Highlight Rings
 	for (const [k, hl] of highlights.entries()) {
@@ -1354,14 +1355,14 @@ export function buildOverlays3D(
 		}
 		const { x, z } = axialToWorld3D(sp.coord);
 		const isPreview = hl.kind.startsWith("preview");
-		const y = TERRAIN_HEIGHT_3D[sp.terrain] + (isPreview ? 0.04 : 0.048);
+		const y = TERRAIN_HEIGHT_3D[sp.terrain] + (isPreview ? 0.044 : 0.05);
 		const col = highlightHexColor3D(hl.kind);
 
 		const ringMat = tracker.mat(
 			new THREE.MeshBasicMaterial({
 				color: col,
 				transparent: true,
-				opacity: isPreview ? 0.78 : 0.92,
+				opacity: isPreview ? 0.88 : 0.94,
 				side: THREE.DoubleSide,
 			})
 		);
@@ -1370,11 +1371,25 @@ export function buildOverlays3D(
 		group.add(ring);
 		pulsingMeshes.push(ring);
 
+		if (isPreview) {
+			const innerMat = tracker.mat(
+				new THREE.MeshBasicMaterial({
+					color: 0xf7e7be,
+					transparent: true,
+					opacity: 0.68,
+					side: THREE.DoubleSide,
+				})
+			);
+			const inner = new THREE.Mesh(previewInnerGeo, innerMat);
+			inner.position.set(x, y + 0.004, z);
+			group.add(inner);
+		}
+
 		const fillMat = tracker.mat(
 			new THREE.MeshBasicMaterial({
 				color: col,
 				transparent: true,
-				opacity: isPreview ? 0.14 : 0.22,
+				opacity: isPreview ? 0.22 : 0.24,
 				side: THREE.DoubleSide,
 			})
 		);

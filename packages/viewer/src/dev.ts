@@ -8,11 +8,11 @@ if (!root) {
 
 root.innerHTML = `
 	<div id="dev-shell" style="display:flex;flex-direction:column;width:100vw;height:100dvh;overflow:hidden;">
-		<div id="dev-bar" style="display:flex;align-items:center;gap:8px;padding:4px 10px;background:#070d17;border-bottom:1px solid rgba(224,184,92,0.3);font-family:Inter,system-ui,sans-serif;font-size:12px;color:#e8dfc8;flex-wrap:wrap;z-index:200;flex-shrink:0;">
-			<strong style="color:#f5d68a;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Sandbox</strong>
+		<div id="dev-bar" style="display:flex;align-items:center;gap:8px;padding:5px 10px;background:#18130e;border-bottom:1px solid rgba(200,155,75,0.34);font-family:Inter,system-ui,sans-serif;font-size:12.5px;color:#e9dfc8;flex-wrap:wrap;z-index:200;flex-shrink:0;">
+			<strong style="color:#e3be76;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;">Sandbox</strong>
 			<label style="display:inline-flex;align-items:center;gap:4px;">
 				Players
-				<select id="dev-players" style="background:#121f34;color:#f0e8d4;border:1px solid rgba(224,184,92,0.35);border-radius:5px;padding:2px 6px;font-size:12px;">
+				<select id="dev-players" style="background:#261f18;color:#e9dfc8;border:1px solid rgba(200,155,75,0.36);border-radius:5px;padding:2px 6px;font-size:12.5px;">
 					<option value="2">2P</option>
 					<option value="3" selected>3P</option>
 					<option value="4">4P</option>
@@ -21,22 +21,22 @@ root.innerHTML = `
 			</label>
 			<label style="display:inline-flex;align-items:center;gap:4px;">
 				Seed
-				<input id="dev-seed" type="text" value="terra-incognita-1" style="width:128px;background:#121f34;color:#f0e8d4;border:1px solid rgba(224,184,92,0.35);border-radius:5px;padding:2px 6px;font-size:12px;" />
+				<input id="dev-seed" type="text" value="terra-incognita-1" style="width:128px;background:#261f18;color:#e9dfc8;border:1px solid rgba(200,155,75,0.36);border-radius:5px;padding:2px 6px;font-size:12.5px;" />
 			</label>
 			<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
 				<input id="dev-draft" type="checkbox" />
 				Draft
 			</label>
-			<button id="dev-new" type="button" style="background:#1c3152;color:#f5d68a;border:1px solid rgba(224,184,92,0.45);border-radius:5px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">New</button>
-			<span style="width:1px;height:16px;background:rgba(255,255,255,0.14);"></span>
+			<button id="dev-new" type="button" style="background:#33281d;color:#e3be76;border:1px solid rgba(200,155,75,0.48);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">New</button>
+			<span style="width:1px;height:16px;background:rgba(233,223,200,0.16);"></span>
 			<label style="display:inline-flex;align-items:center;gap:4px;">
 				Seat
-				<select id="dev-seat" style="background:#121f34;color:#f0e8d4;border:1px solid rgba(224,184,92,0.35);border-radius:5px;padding:2px 6px;font-size:12px;"></select>
+				<select id="dev-seat" style="background:#261f18;color:#e9dfc8;border:1px solid rgba(200,155,75,0.36);border-radius:5px;padding:2px 6px;font-size:12.5px;"></select>
 			</label>
-			<button id="dev-ai-step" type="button" style="background:#1a2b46;color:#e8dfc8;border:1px solid rgba(255,255,255,0.2);border-radius:5px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">AI Step</button>
-			<button id="dev-ai-auto" type="button" style="background:#1a2b46;color:#e8dfc8;border:1px solid rgba(255,255,255,0.2);border-radius:5px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">Auto AI</button>
-			<button id="dev-undo" type="button" style="background:#1a2b46;color:#e8dfc8;border:1px solid rgba(255,255,255,0.2);border-radius:5px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">Undo</button>
-			<button id="dev-theme" type="button" style="margin-left:auto;background:#1a2b46;color:#f5d68a;border:1px solid rgba(224,184,92,0.35);border-radius:5px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">Light Mode</button>
+			<button id="dev-ai-step" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">AI Step</button>
+			<button id="dev-ai-auto" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Auto AI</button>
+			<button id="dev-undo" type="button" style="background:#2b2219;color:#e9dfc8;border:1px solid rgba(233,223,200,0.2);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Undo</button>
+			<button id="dev-theme" type="button" style="margin-left:auto;background:#2b2219;color:#e3be76;border:1px solid rgba(200,155,75,0.38);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Light Mode</button>
 		</div>
 		<div id="app" style="flex:1;min-height:0;position:relative;overflow:hidden;"></div>
 	</div>

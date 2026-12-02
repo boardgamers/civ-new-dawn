@@ -50,10 +50,10 @@
 	}
 </script>
 
-<div class="cnd-inspector" data-hex-inspector={sp.key} aria-live="polite">
+<div class="cnd-inspector cnd-atlas-frame" data-hex-inspector={sp.key} aria-live="polite">
 	<div class="cnd-inspector-head">
 		<span class="cnd-terrain-dot" style={`background:${terrainFill(sp.terrain)};`}></span>
-		<strong>{TERRAIN_LABELS[sp.terrain]}</strong>
+		<strong class="cnd-serif">{TERRAIN_LABELS[sp.terrain]}</strong>
 		<span
 			class="cnd-inspector-diff"
 			title={`Terrain Difficulty ${TERRAIN_DIFFICULTY[sp.terrain]}: requires a Focus Card at slot ${TERRAIN_DIFFICULTY[sp.terrain]}+ to build, control, or enter.`}
@@ -171,16 +171,12 @@
 		position: absolute;
 		bottom: 10px;
 		left: 10px;
-		max-width: min(264px, calc(100% - 20px));
-		padding: 8px 10px;
+		max-width: min(286px, calc(100% - 20px));
+		padding: 9px 12px;
 		border-radius: 10px;
-		background: var(--cnd-bg-panel);
 		border: 1px solid var(--cnd-border);
-		box-shadow:
-			inset 0 0 0 1px var(--cnd-card-inset),
-			var(--cnd-shadow-md);
 		backdrop-filter: blur(10px);
-		font-size: 12px;
+		font-size: 13px;
 		pointer-events: none;
 		z-index: 20;
 	}
@@ -188,31 +184,32 @@
 	.cnd-inspector-head {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		padding-bottom: 5px;
+		gap: 7px;
+		padding-bottom: 6px;
 		border-bottom: 1px solid var(--cnd-border-subtle);
+		font-size: 14.5px;
 	}
 
 	.cnd-terrain-dot {
-		width: 10px;
-		height: 10px;
+		width: 11px;
+		height: 11px;
 		border-radius: 3px;
-		border: 1px solid rgba(255, 255, 255, 0.35);
+		border: 1px solid rgba(244, 234, 210, 0.35);
 		flex-shrink: 0;
 	}
 
 	.cnd-inspector-diff {
-		padding: 1px 5px;
+		padding: 1px 6px;
 		border-radius: 4px;
 		background: var(--cnd-bg-subtle);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 700;
 		color: var(--cnd-gold-bright);
 	}
 
 	.cnd-inspector-coord {
 		margin-left: auto;
-		font-size: 10.5px;
+		font-size: 12px;
 		color: var(--cnd-text-dim);
 		font-variant-numeric: tabular-nums;
 	}
@@ -220,8 +217,8 @@
 	.cnd-inspector-body {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		margin-top: 5px;
+		gap: 4px;
+		margin-top: 6px;
 	}
 
 	.cnd-insp-row {
@@ -230,13 +227,13 @@
 		gap: 5px;
 		flex-wrap: wrap;
 		color: var(--cnd-text);
-		line-height: 1.3;
+		line-height: 1.32;
 	}
 
 	.cnd-insp-sub {
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--cnd-text-muted);
-		line-height: 1.3;
+		line-height: 1.32;
 	}
 
 	.cnd-insp-gold {
@@ -250,7 +247,7 @@
 	}
 
 	.cnd-insp-dim {
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--cnd-text-dim);
 	}
 
@@ -258,20 +255,21 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 3px;
-		padding: 0 5px;
+		padding: 1px 6px;
 		border-radius: 4px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 10px;
+		font-size: 11.5px;
 		font-weight: 700;
 	}
 
 	@media (max-width: 640px) {
 		.cnd-inspector {
-			font-size: 11px;
-			padding: 6px 8px;
-			max-width: min(230px, calc(100% - 20px));
+			bottom: 50px;
+			font-size: 12px;
+			padding: 7px 9px;
+			max-width: min(244px, calc(100% - 20px));
 		}
 	}
 </style>

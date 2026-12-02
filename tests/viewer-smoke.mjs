@@ -164,10 +164,37 @@ async function run() {
 				}
 				const emitter = api.launch("#app");
 				window.__cndEmitter = emitter;
+				window.__submittedMoves = [];
+				window.__moveErrors = [];
+
+				emitter.on("replay:info", (info) => {
+					try {
+						structuredClone(info);
+					} catch (err) {
+						window.__moveErrors.push(
+							`replay:info structuredClone failed: ${err instanceof Error ? err.message : String(err)}`
+						);
+					}
+				});
 
 				emitter.on("move", async (mv) => {
-					const res = await window.__engineMove(mv);
-					emitter.emit("move:result", { move: mv, ok: res.ok, ...(res.error ? { error: res.error } : {}) });
+					let cloned;
+					try {
+						// Enforce BGS host postMessage / structuredClone safety on EVERY move
+						cloned = structuredClone(mv);
+					} catch (err) {
+						const msg = err instanceof Error ? err.message : String(err);
+						window.__moveErrors.push(`move structuredClone failed: ${msg}`);
+						emitter.emit("move:result", { move: mv, ok: false, error: msg });
+						return;
+					}
+					const res = await window.__engineMove(cloned);
+					if (!res.ok) {
+						window.__moveErrors.push(`engine rejected ${cloned.type}: ${res.error}`);
+					} else {
+						window.__submittedMoves.push(cloned);
+					}
+					emitter.emit("move:result", { move: cloned, ok: res.ok, ...(res.error ? { error: res.error } : {}) });
 					if (res.ok) {
 						emitter.emit("player", { index: res.seat });
 						emitter.emit("state", res.state);
@@ -200,30 +227,139 @@ async function run() {
 			`Unexpected 3D canvas box: ${JSON.stringify(canvasBox)}`
 		);
 
-		// Verify 6 Focus Cards rendered
+		// Verify 6 Focus Cards + 6 bespoke FocusCardArt SVG illustrations
 		const focusCount = await page.locator(".cnd-focus-card").count();
 		assert.equal(focusCount, 6, `Expected 6 Focus Cards, got ${focusCount}`);
+		const focusArtCount = await page.locator("[data-focus-art] svg").count();
+		assert.equal(focusArtCount, 6, `Expected 6 FocusCardArt SVGs, got ${focusArtCount}`);
 
-		// Verify zero map shift in 3D when clicking a Focus Card (floating ActionTray)
+		// Verify Historical Atlas Earth Palette (zero cyberpunk navy) & larger comfortable typography
+		const styleCheck = await page.evaluate(() => {
+			const root = document.querySelector(".cnd-root");
+			const cardTitle = document.querySelector(".cnd-card-name");
+			const pill = document.querySelector(".cnd-pill");
+			const csRoot = root ? getComputedStyle(root) : null;
+			const csTitle = cardTitle ? getComputedStyle(cardTitle) : null;
+			const csPill = pill ? getComputedStyle(pill) : null;
+			return {
+				canvasBg: csRoot ? csRoot.getPropertyValue("--cnd-bg-canvas").trim() : "",
+				focusCulture: csRoot ? csRoot.getPropertyValue("--cnd-focus-culture").trim() : "",
+				focusScience: csRoot ? csRoot.getPropertyValue("--cnd-focus-science").trim() : "",
+				rootFontSize: csRoot ? Number.parseFloat(csRoot.fontSize) : 0,
+				cardTitleFontSize: csTitle ? Number.parseFloat(csTitle.fontSize) : 0,
+				pillFontSize: csPill ? Number.parseFloat(csPill.fontSize) : 0,
+			};
+		});
+		assert.equal(
+			styleCheck.canvasBg,
+			"#1a1612",
+			`Expected warm aged-walnut canvas #1a1612, got ${styleCheck.canvasBg}`
+		);
+		assert.equal(
+			styleCheck.focusCulture,
+			"#9b5472",
+			`Expected earth-pigment Culture #9b5472, got ${styleCheck.focusCulture}`
+		);
+		assert.equal(
+			styleCheck.focusScience,
+			"#4f7da0",
+			`Expected Aegean slate Science #4f7da0, got ${styleCheck.focusScience}`
+		);
+		assert.ok(styleCheck.rootFontSize >= 13.5, `Expected root font >= 13.5px, got ${styleCheck.rootFontSize}`);
+		assert.ok(
+			styleCheck.cardTitleFontSize >= 15,
+			`Expected Focus Card title >= 15px, got ${styleCheck.cardTitleFontSize}`
+		);
+		assert.ok(styleCheck.pillFontSize >= 12.5, `Expected TopBar pill font >= 12.5px, got ${styleCheck.pillFontSize}`);
+
+		// Verify "Choose a Focus Card" onboarding cue appears on your turn before selecting a card
+		const turnCue = page.locator("[data-turn-cue]");
+		assert.equal(await turnCue.isVisible(), true, "Expected Choose a Focus Card onboarding cue to be visible");
+		const cueText = await turnCue.innerText();
+		assert.ok(
+			cueText.includes("Choose a Focus Card"),
+			`Expected onboarding cue to include "Choose a Focus Card", got: "${cueText}"`
+		);
+
+		// Capture clean 3D Candlelit Study Dark Atlas screenshot
+		await page.screenshot({ path: "/tmp/civ-new-dawn-atlas-dark.png" });
+
+		// 2. Verify Live Hover Impact Preview on 3D Board + Science Tech Dial + Clean Mouseleave!
+		// Hover Culture (or Military/Economy) and verify live 3D board preview highlights + compact hover badge
+		let hoveredCardWithBoardImpact = null;
+		let bestPreviewCount = 0;
+		for (const candidate of ["economy", "military", "culture", "growth", "industry"]) {
+			await page.hover(`[data-focus-card="${candidate}"]`);
+			await page.waitForTimeout(160);
+			const previewCount = Number(
+				await page.locator('[data-map-view-active="3d"]').getAttribute("data-preview-highlight-count")
+			);
+			const badgeVisible = await page.locator(`[data-hover-impact="${candidate}"]`).isVisible();
+			assert.equal(badgeVisible, true, `Expected compact hover impact badge on ${candidate} card`);
+			if (previewCount > bestPreviewCount) {
+				bestPreviewCount = previewCount;
+				hoveredCardWithBoardImpact = candidate;
+			}
+		}
+		if (hoveredCardWithBoardImpact) {
+			await page.hover(`[data-focus-card="${hoveredCardWithBoardImpact}"]`);
+		}
+		assert.ok(
+			hoveredCardWithBoardImpact !== null,
+			"Expected at least one Focus Card hover to light up board preview hexes"
+		);
+		// Capture Live Hover Impact Preview screenshot in 3D view!
+		await page.waitForTimeout(180);
+		await page.screenshot({ path: "/tmp/civ-new-dawn-hover.png" });
+
+		// Hover Science and verify TopBar Tech Dial live projection!
+		await page.hover('[data-focus-card="science"]');
+		await page.waitForSelector("[data-tech-preview]", { timeout: 3000 });
+		const techPreviewText = await page.locator("[data-tech-preview]").innerText();
+		assert.ok(
+			techPreviewText.includes("Tech ") && techPreviewText.includes("→"),
+			`Expected live Tech Dial projection on Science hover, got: "${techPreviewText}"`
+		);
+
+		// Move mouse away and verify hover preview clears cleanly!
+		await page.mouse.move(700, 420);
+		await page.waitForTimeout(160);
+		const clearedCount3D = Number(
+			await page.locator('[data-map-view-active="3d"]').getAttribute("data-preview-highlight-count")
+		);
+		assert.equal(clearedCount3D, 0, `Expected 0 preview highlights after mouseleave, got ${clearedCount3D}`);
+		assert.equal(
+			await page.locator("[data-tech-preview]").count(),
+			0,
+			"Expected Tech Dial preview to clear on mouseleave"
+		);
+
+		// Verify zero map shift in 3D when clicking a Focus Card (and onboarding cue disappears!)
 		await page.click('[data-focus-card="culture"]');
 		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
+		assert.equal(
+			await page.locator("[data-turn-cue]").count(),
+			0,
+			"Expected onboarding cue to hide when a Focus Card is selected"
+		);
 		const canvasBoxAfterTray = await page.locator('[data-map-3d-canvas="true"]').boundingBox();
 		assert.equal(canvasBoxAfterTray.y, canvasBox.y, "3D canvas shifted vertically when opening ActionTray");
 		assert.equal(canvasBoxAfterTray.height, canvasBox.height, "3D canvas resized vertically when opening ActionTray");
 		await page.click('[data-action-tray="culture"] [title="Cancel action selection"]');
 		await page.waitForTimeout(150);
+		assert.equal(
+			await page.locator("[data-turn-cue]").isVisible(),
+			true,
+			"Expected onboarding cue to return after cancelling"
+		);
 
-		// Capture clean 3D Dark Navy Tabletop screenshot
-		await page.screenshot({ path: "/tmp/civ-new-dawn-3d.png" });
-
-		// 2. Verify Floating Player Roster with unique Civ emblems, hover highlight, and 1-click Player Detail card
+		// 3. Verify Floating Player Roster with unique Civ emblems, hover highlight, and 1-click Player Detail card
 		const rosterRows = page.locator("[data-roster-player]");
 		const rosterCount = await rosterRows.count();
 		assert.equal(rosterCount, 3, `Expected 3 players in Floating Player Roster, got ${rosterCount}`);
 		const rosterEmblemCount = await page.locator("[data-player-roster] [data-civ-emblem] svg").count();
 		assert.ok(rosterEmblemCount >= 3, `Expected CivEmblem SVGs in PlayerRoster, got ${rosterEmblemCount}`);
 
-		// Hover player 1 and 1-click player 1 to focus their Capital and inspect full Focus Row & Leader ability
 		await page.hover('[data-roster-player="1"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-roster-player="1"]');
@@ -236,15 +372,13 @@ async function run() {
 			detailText.includes(leader1.abilityName),
 			`Expected Leader ability "${leader1.abilityName}" in Player Detail card`
 		);
-		await page.waitForTimeout(420);
-		await page.screenshot({ path: "/tmp/civ-new-dawn-roster.png" });
 
-		// Close Player Detail card and re-fit camera to show full sunlit parchment tabletop in light theme
+		// Close Player Detail card and re-fit camera
 		await page.click('[data-player-detail="1"] [aria-label="Close player card"]');
 		await page.click('[aria-label="Fit map to view"]');
 		await page.waitForTimeout(350);
 
-		// 3. Switch to Light Parchment Theme in 3D view & capture screenshot
+		// 4. Switch to Sunlit Cartographic Vellum Light Theme in 3D view & capture screenshot
 		await page.evaluate(() => {
 			window.__cndEmitter.emit("theme", { dark: false });
 		});
@@ -252,7 +386,7 @@ async function run() {
 		await page.waitForTimeout(450);
 		const light3dOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 		assert.equal(light3dOverflow, false, "Horizontal overflow detected on 1400x900 3D light theme");
-		await page.screenshot({ path: "/tmp/civ-new-dawn-3d-light.png" });
+		await page.screenshot({ path: "/tmp/civ-new-dawn-atlas-light.png" });
 
 		// Switch back to Dark theme for 2D & Drawer tests
 		await page.evaluate(() => {
@@ -260,19 +394,32 @@ async function run() {
 		});
 		await page.waitForSelector('.cnd-root[data-theme="dark"]', { timeout: 3000 });
 
-		// 4. Toggle 3D -> 2D Strategy View and verify SVG map, hover territory highlight, legal hex clicking & zero layout shift
+		// 5. Toggle 3D -> 2D Strategy View and verify SVG map, live hover preview rings, roster hover, drawers & zero layout shift
 		await page.click('[data-map-view="2d"]');
 		await page.waitForSelector(".cnd-map-svg", { timeout: 3000 });
 		await page.waitForSelector(".cnd-hex-cell", { timeout: 3000 });
 
-		// Verify hover highlighting in 2D map
+		// Verify live Focus Card hover highlights on 2D SVG map too!
+		await page.hover(`[data-focus-card="${hoveredCardWithBoardImpact}"]`);
+		await page.waitForSelector("[data-preview-highlight]", { timeout: 3000 });
+		const previewCount2D = await page.locator("[data-preview-highlight]").count();
+		assert.ok(previewCount2D >= 1, `Expected 2D SVG preview highlights on card hover, got ${previewCount2D}`);
+		await page.mouse.move(700, 420);
+		await page.waitForTimeout(140);
+		assert.equal(
+			await page.locator("[data-preview-highlight]").count(),
+			0,
+			"Expected 2D preview highlights to clear on mouseleave"
+		);
+
+		// Verify roster hover highlighting in 2D map
 		await page.hover('[data-roster-player="0"]');
 		await page.waitForSelector("[data-player-highlight]", { timeout: 3000 });
 		const hlCount2D = await page.locator("[data-player-highlight]").count();
 		assert.ok(hlCount2D >= 1, `Expected player territory highlights in 2D map on roster hover, got ${hlCount2D}`);
 		await page.mouse.move(700, 450);
 
-		// Verify drawers (Victory Cards, Event Dial, World Wonders, Players, Journal)
+		// Verify drawers (Victory Cards, World Wonders, Players)
 		await page.click('[data-drawer-btn="victory"]');
 		await page.waitForSelector('[data-drawer="victory"]', { timeout: 3000 });
 		const vcText = await page.locator('[data-drawer="victory"]').innerText();
@@ -294,35 +441,107 @@ async function run() {
 		// Close drawer
 		await page.click('[data-drawer-btn="players"]');
 
+		async function resolvePendingPrompts() {
+			for (let step = 0; step < 10; step += 1) {
+				await page.waitForTimeout(180);
+				if ((await page.locator('[data-prompt-modal="combat"]').count()) > 0) {
+					await page.locator('[data-prompt-modal="combat"] .cnd-btn-primary').first().click();
+					continue;
+				}
+				if ((await page.locator('[data-prompt-modal="exploreTile"]').count()) > 0) {
+					await page.locator('[data-prompt-modal="exploreTile"] .cnd-btn-primary').first().click();
+					continue;
+				}
+				if ((await page.locator('[data-prompt-modal="techUpgrade"]').count()) > 0) {
+					await page.locator('[data-prompt-modal="techUpgrade"] .cnd-upgrade-opt').first().click();
+					continue;
+				}
+				if ((await page.locator('[data-prompt-modal="districtActivation"]').count()) > 0) {
+					await page.locator('[data-prompt-modal="districtActivation"] .cnd-btn-primary').first().click();
+					continue;
+				}
+				if ((await page.locator('[data-prompt-modal="governmentAdoption"]').count()) > 0) {
+					await page.locator('[data-prompt-modal="governmentAdoption"] .cnd-modal-foot button').first().click();
+					continue;
+				}
+				if ((await page.locator('[data-prompt-modal="bonusSlotOne"]').count()) > 0) {
+					await page.locator('[data-prompt-modal="bonusSlotOne"] button').first().click();
+					continue;
+				}
+				break;
+			}
+		}
+
 		// Verify ZERO map layout shift in 2D when clicking Focus Cards + legal hex clicking
 		const mapBoxBefore = await page.locator(".cnd-map-svg").boundingBox();
 		assert.ok(mapBoxBefore, "Expected .cnd-map-svg bounding box");
 
+		// 5a. End-to-end Culture move (place Control Token + Confirm)
 		await page.click('[data-focus-card="culture"]');
 		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
 		const mapBoxAfter = await page.locator(".cnd-map-svg").boundingBox();
 		assert.equal(mapBoxAfter.y, mapBoxBefore.y, "2D Map shifted vertically on Focus Card click");
 		assert.equal(mapBoxAfter.height, mapBoxBefore.height, "2D Map resized vertically on Focus Card click");
 
-		const glowingHexes = page.locator(".cnd-hex-cell.interactive");
-		const glowingCount = await glowingHexes.count();
-		if (glowingCount > 0) {
-			await glowingHexes.first().click();
-		}
+		const cultureHexes = page.locator(".cnd-hex-cell.interactive");
+		assert.ok((await cultureHexes.count()) > 0, "Expected reachable glowing hexes for Culture");
+		await cultureHexes.first().click();
 		await page.click("[data-confirm-action]");
-		await page.waitForTimeout(200);
+		await resolvePendingPrompts();
 
-		// Play Science & resolve Tech Upgrade if prompted
+		// 5b. End-to-end Military move (deploy an Army + click reachable hex + Confirm)
+		await page.click('[data-focus-card="military"]');
+		await page.waitForSelector('[data-action-tray="military"]', { timeout: 3000 });
+		const deployArmyBtn = page.locator('[data-action-tray="military"] button', { hasText: "Deploy @" }).first();
+		assert.ok(
+			(await deployArmyBtn.count()) > 0,
+			"Expected Deploy @ button in Military ActionTray to test deploying a fresh Army"
+		);
+		await deployArmyBtn.click();
+		const armyHexes = page.locator(".cnd-hex-cell.interactive");
+		assert.ok((await armyHexes.count()) > 0, "Expected reachable glowing hexes for deployed Army");
+		await armyHexes.first().click();
+		await page.click("[data-confirm-action]");
+		await resolvePendingPrompts();
+
+		// 5c. End-to-end Economy move (move/deploy Caravan + click reachable hex + Confirm)
+		await page.click('[data-focus-card="economy"]');
+		await page.waitForSelector('[data-action-tray="economy"]', { timeout: 3000 });
+		const caravanHexes = page.locator(".cnd-hex-cell.interactive");
+		assert.ok((await caravanHexes.count()) > 0, "Expected reachable glowing hexes for Economy Caravan");
+		await caravanHexes.first().click();
+		await page.click("[data-confirm-action]");
+		await resolvePendingPrompts();
+
+		// 5d. Play Science & resolve Tech Upgrade if prompted
 		if ((await page.locator("[data-prompt-modal]").count()) === 0) {
 			await page.click('[data-focus-card="science"]');
 			await page.waitForSelector('[data-action-tray="science"]', { timeout: 3000 });
 			await page.click("[data-confirm-action]");
-			await page.waitForTimeout(250);
+			await resolvePendingPrompts();
 		}
-		if ((await page.locator('[data-prompt-modal="techUpgrade"]').count()) > 0) {
-			await page.locator('[data-prompt-modal="techUpgrade"] .cnd-upgrade-opt').first().click();
-			await page.waitForTimeout(200);
-		}
+
+		// Verify all moves passed structuredClone + engine validation cleanly
+		const { submittedMoves, moveErrors } = await page.evaluate(() => ({
+			submittedMoves: window.__submittedMoves,
+			moveErrors: window.__moveErrors,
+		}));
+		assert.deepEqual(moveErrors, [], `Move / structuredClone error(s): ${moveErrors.join("; ")}`);
+		const cultureMv = submittedMoves.find((m) => m.type === "playCulture");
+		assert.ok(
+			cultureMv && cultureMv.targets.length > 0,
+			`Expected playCulture move with targets, got: ${JSON.stringify(submittedMoves)}`
+		);
+		const milMv = submittedMoves.find((m) => m.type === "playMilitary");
+		assert.ok(
+			milMv && milMv.armyActions.length > 0 && milMv.armyActions[0].deployAt && milMv.armyActions[0].path.length > 0,
+			`Expected playMilitary move with deployAt + path, got: ${JSON.stringify(milMv)}`
+		);
+		const econMv = submittedMoves.find((m) => m.type === "playEconomy");
+		assert.ok(
+			econMv && econMv.caravanActions.length > 0 && econMv.caravanActions[0].path.length > 0,
+			`Expected playEconomy move with caravan path, got: ${JSON.stringify(econMv)}`
+		);
 
 		// Toggle back 2D -> 3D and verify WebGL re-mounts cleanly with zero errors
 		await page.click('[data-map-view="3d"]');
@@ -350,7 +569,7 @@ async function run() {
 		const desktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 		assert.equal(desktopOverflow, false, "Horizontal overflow detected on 1400x900 desktop");
 
-		// 5. Switch to 390x844 Mobile viewport in 3D view and verify collapsible roster pill + zero overflow + zero map shift
+		// 6. Switch to 390x844 Mobile viewport in 3D view and verify collapsible roster pill + zero overflow + zero map shift
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.waitForTimeout(350);
 
@@ -367,19 +586,24 @@ async function run() {
 
 		const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 		assert.equal(mobileOverflow, false, "Horizontal overflow detected on 390x844 mobile");
-		await page.screenshot({ path: "/tmp/civ-new-dawn-mobile-3d.png" });
+		await page.screenshot({ path: "/tmp/civ-new-dawn-mobile-atlas.png" });
 
+		const finalMoveErrors = await page.evaluate(() => window.__moveErrors);
+		assert.deepEqual(finalMoveErrors, [], `Unexpected move/clone error(s): ${finalMoveErrors.join("; ")}`);
+		assert.equal(await page.locator(".cnd-toast").count(), 0, "Unexpected error toast visible in viewer");
 		assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join("; ")}`);
 		assert.deepEqual(consoleErrors, [], `Unexpected console.error(s): ${consoleErrors.join("; ")}`);
 
-		console.log("✔ Viewer smoke test passed (3D WebGL + 2D + PlayerRoster + Mobile)!");
+		console.log(
+			`✔ Viewer smoke test passed (Historical Atlas 3D/2D + FocusCardArt + Live Hover Previews + Culture/Military/Economy structuredClone + Mobile; ${submittedMoves.length} moves verified)!`
+		);
 		console.log("  Diagnostics (core):", JSON.stringify(diag.core));
 		console.log("  Diagnostics (replay):", JSON.stringify(diag.replay));
 		console.log("  Screenshots saved:");
-		console.log("   - /tmp/civ-new-dawn-3d.png");
-		console.log("   - /tmp/civ-new-dawn-3d-light.png");
-		console.log("   - /tmp/civ-new-dawn-roster.png");
-		console.log("   - /tmp/civ-new-dawn-mobile-3d.png");
+		console.log("   - /tmp/civ-new-dawn-atlas-dark.png");
+		console.log("   - /tmp/civ-new-dawn-atlas-light.png");
+		console.log("   - /tmp/civ-new-dawn-hover.png");
+		console.log("   - /tmp/civ-new-dawn-mobile-atlas.png");
 	} finally {
 		await browser.close();
 		server.close();

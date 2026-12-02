@@ -123,7 +123,7 @@
 
 {#if focus && slot && card}
 	{@const fMeta = FOCUS_META[focus]}
-	<div class="cnd-tray" data-action-tray={focus} style={`--tray-accent: ${fMeta.colorVar};`}>
+	<div class="cnd-tray cnd-atlas-frame" data-action-tray={focus} style={`--tray-accent: ${fMeta.colorVar};`}>
 		<!-- Floating Tray Header: Card identity + Trade Token Spend + Confirm/Cancel -->
 		<div class="cnd-tray-top">
 			<div class="cnd-tray-title">
@@ -633,20 +633,10 @@
 		bottom: 12px;
 		transform: translateX(-50%);
 		width: max-content;
-		min-width: min(560px, calc(100% - 24px));
+		min-width: min(580px, calc(100% - 24px));
 		max-width: calc(100% - 24px);
 		border-radius: 12px;
-		background:
-			radial-gradient(
-				ellipse 60% 85% at 12% 0%,
-				color-mix(in srgb, var(--tray-accent) 20%, transparent) 0%,
-				transparent 70%
-			),
-			var(--cnd-bg-elevated);
-		border: 1px solid color-mix(in srgb, var(--tray-accent) 44%, var(--cnd-border));
-		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--tray-accent) 16%, var(--cnd-card-inset)),
-			var(--cnd-shadow-lg);
+		border: 1px solid color-mix(in srgb, var(--tray-accent) 52%, var(--cnd-border-strong));
 		backdrop-filter: blur(12px);
 		z-index: 32;
 		overflow: hidden;
@@ -655,8 +645,8 @@
 	.cnd-tray-top {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 7px 11px;
+		gap: 9px;
+		padding: 9px 13px;
 		border-bottom: 1px solid var(--cnd-border-subtle);
 		flex-wrap: wrap;
 	}
@@ -664,50 +654,50 @@
 	.cnd-tray-title {
 		display: flex;
 		align-items: center;
-		gap: 7px;
-		font-size: 13px;
+		gap: 8px;
+		font-size: 15.5px;
 	}
 
 	.cnd-tray-badge {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		padding: 2px 7px;
+		gap: 5px;
+		padding: 3px 8px;
 		border-radius: 6px;
-		background: color-mix(in srgb, var(--tray-accent) 18%, transparent);
-		border: 1px solid color-mix(in srgb, var(--tray-accent) 52%, transparent);
-		color: var(--tray-accent);
-		font-size: 10.5px;
+		background: color-mix(in srgb, var(--tray-accent) 22%, transparent);
+		border: 1px solid color-mix(in srgb, var(--tray-accent) 55%, transparent);
+		color: color-mix(in srgb, var(--tray-accent) 75%, var(--cnd-text));
+		font-size: 12px;
 		font-weight: 800;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 	}
 
 	.cnd-tray-slot {
-		padding: 2px 7px;
+		padding: 3px 9px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
-		border: 1px solid color-mix(in srgb, var(--cnd-gold) 45%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cnd-gold) 48%, transparent);
 		color: var(--cnd-gold-bright);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 	}
 
 	.cnd-token-ctrl {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		padding: 2px 6px;
+		gap: 5px;
+		padding: 3px 8px;
 		border-radius: 7px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border);
-		font-size: 11px;
+		font-size: 12.5px;
 		font-weight: 600;
 		color: var(--cnd-gold-bright);
 	}
 
 	.cnd-tok-val {
-		min-width: 22px;
+		min-width: 24px;
 		text-align: center;
 		font-weight: 800;
 	}
@@ -716,29 +706,29 @@
 		margin-left: auto;
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 7px;
 	}
 
 	.cnd-tray-body {
-		padding: 7px 11px 8px;
+		padding: 9px 13px 10px;
 		overflow-x: auto;
-		max-height: 150px;
+		max-height: 165px;
 		overflow-y: auto;
 	}
 
 	.cnd-tray-row {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 8px;
 		flex-wrap: wrap;
-		font-size: 12px;
+		font-size: 13.5px;
 	}
 
 	.cnd-seg-group,
 	.cnd-chip-group {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 6px;
 		flex-wrap: wrap;
 	}
 
@@ -746,11 +736,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		padding: 4px 9px;
+		padding: 5px 11px;
 		border-radius: 7px;
 		border: 1px solid var(--cnd-border);
 		background: var(--cnd-bg-subtle);
-		font-size: 11.5px;
+		font-size: 13px;
 		font-weight: 600;
 		transition: all 130ms ease;
 	}
@@ -772,19 +762,19 @@
 		gap: 4px;
 		font-weight: 800;
 		color: var(--cnd-text-muted);
-		font-size: 11.5px;
+		font-size: 13px;
 	}
 
 	.cnd-hint {
 		color: var(--cnd-text-muted);
-		font-size: 11.5px;
+		font-size: 13px;
 	}
 
 	.cnd-inline-select {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		font-size: 11.5px;
+		gap: 6px;
+		font-size: 13px;
 		color: var(--cnd-text-muted);
 	}
 
@@ -792,34 +782,28 @@
 		background: var(--cnd-bg-panel-solid);
 		border: 1px solid var(--cnd-border);
 		border-radius: 6px;
-		padding: 3px 7px;
-		font-size: 11.5px;
+		padding: 4px 8px;
+		font-size: 13px;
 		color: var(--cnd-text);
 	}
 
 	.cnd-wonder-strip {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 7px;
 		flex-wrap: wrap;
 	}
 
 	.cnd-wonder-mini {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
-		padding: 4px 8px 4px 5px;
+		gap: 8px;
+		padding: 5px 9px 5px 6px;
 		border-radius: 8px;
-		border: 1px solid color-mix(in srgb, var(--w-col) 40%, var(--cnd-border));
-		background:
-			radial-gradient(
-				ellipse 90% 80% at 15% 50%,
-				color-mix(in srgb, var(--w-col) 16%, transparent) 0%,
-				transparent 75%
-			),
-			var(--cnd-card-surface);
+		border: 1px solid color-mix(in srgb, var(--w-col) 44%, var(--cnd-border));
+		background: var(--cnd-card-surface);
 		box-shadow: inset 0 0 0 1px var(--cnd-card-inset);
-		font-size: 11.5px;
+		font-size: 13px;
 		font-weight: 600;
 		text-align: left;
 		transition:
@@ -834,7 +818,7 @@
 	}
 
 	.cnd-wonder-mini.affordable {
-		border-color: color-mix(in srgb, var(--cnd-success) 68%, var(--cnd-border));
+		border-color: color-mix(in srgb, var(--cnd-success) 72%, var(--cnd-border));
 	}
 
 	.cnd-wonder-mini.active {
@@ -848,7 +832,7 @@
 	.cnd-w-mini-text {
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
+		gap: 2px;
 		line-height: 1.15;
 	}
 
@@ -860,7 +844,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 3px;
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 		color: var(--cnd-text-muted);
 	}
@@ -878,9 +862,9 @@
 	.cnd-sci-preview {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		color: var(--cnd-focus-science);
-		font-size: 12px;
+		gap: 7px;
+		color: color-mix(in srgb, var(--cnd-focus-science) 72%, var(--cnd-text));
+		font-size: 13.5px;
 		flex-wrap: wrap;
 	}
 
@@ -888,20 +872,20 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 7px;
+		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--cnd-gold-soft);
 		border: 1px solid var(--cnd-gold);
 		color: var(--cnd-gold-bright);
-		font-size: 10.5px;
+		font-size: 12px;
 		font-weight: 800;
 	}
 
 	@media (min-width: 820px) {
 		:global(.cnd-main.has-drawer) .cnd-tray {
-			left: calc((100% - 392px) / 2);
+			left: calc((100% - 410px) / 2);
 			min-width: 0;
-			max-width: calc(100% - 416px);
+			max-width: calc(100% - 434px);
 		}
 	}
 
