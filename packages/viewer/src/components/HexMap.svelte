@@ -35,6 +35,7 @@
 		fortSlot?: boolean;
 		cityStateSlot?: boolean;
 		naturalWonder?: string;
+		naturalWonderResource?: ResourceType;
 	}
 
 	interface Props {

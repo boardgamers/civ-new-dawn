@@ -1,4 +1,5 @@
 import type { HexCoord, MapTileDef, ResourceType, Terrain, TileSpaceTemplate } from "../types.js";
+import { NATURAL_WONDER_RESOURCES, type NaturalWonderName } from "./natural-wonders.js";
 
 /**
  * Standard interlocking 8-hex tile footprint (a 7-hex rosette plus one interlock lobe at (1,1)).
@@ -18,7 +19,7 @@ export const TILE_HEX_OFFSETS: readonly HexCoord[] = [
 interface SpaceSpec {
 	terrain: Terrain;
 	resource?: ResourceType;
-	naturalWonder?: string;
+	naturalWonder?: NaturalWonderName;
 	cityStateSlot?: boolean;
 	fortSlot?: boolean;
 	capitalSlot?: boolean;
@@ -31,6 +32,7 @@ function makeSide(
 	return specs.map((sp, i) => ({
 		offset: TILE_HEX_OFFSETS[i]!,
 		...sp,
+		...(sp.naturalWonder ? { naturalWonderResource: NATURAL_WONDER_RESOURCES[sp.naturalWonder] } : {}),
 	}));
 }
 
@@ -217,7 +219,7 @@ export const MAP_TILES: readonly MapTileDef[] = [
 			B: makeSide([
 				{ terrain: "hills", fortSlot: true },
 				{ terrain: "grassland" },
-				{ terrain: "naturalWonder", naturalWonder: "Yosemite" },
+				{ terrain: "naturalWonder", naturalWonder: "Grand Mesa" },
 				{ terrain: "forest", resource: "diamond" },
 				{ terrain: "water" },
 				{ terrain: "grassland", cityStateSlot: true },
@@ -363,7 +365,7 @@ export const MAP_TILES: readonly MapTileDef[] = [
 		kind: "unexplored",
 		sides: {
 			A: makeSide([
-				{ terrain: "naturalWonder", naturalWonder: "Great Barrier Reef" },
+				{ terrain: "naturalWonder", naturalWonder: "Cliffs of Dover" },
 				{ terrain: "water" },
 				{ terrain: "grassland", resource: "marble" },
 				{ terrain: "hills" },
@@ -419,7 +421,7 @@ export const MAP_TILES: readonly MapTileDef[] = [
 				{ terrain: "hills", resource: "diamond" },
 				{ terrain: "grassland" },
 				{ terrain: "desert" },
-				{ terrain: "naturalWonder", naturalWonder: "Dead Sea" },
+				{ terrain: "naturalWonder", naturalWonder: "The Dead Sea" },
 				{ terrain: "grassland", barbarianSpawnLetter: "D" },
 				{ terrain: "hills" },
 				{ terrain: "water" },
@@ -522,7 +524,7 @@ export const MAP_TILES: readonly MapTileDef[] = [
 				{ terrain: "forest" },
 				{ terrain: "grassland", resource: "marble" },
 				{ terrain: "hills" },
-				{ terrain: "naturalWonder", naturalWonder: "Tsingy de Bemaraha" },
+				{ terrain: "naturalWonder", naturalWonder: "Mato Tipila" },
 				{ terrain: "grassland" },
 				{ terrain: "desert", barbarianSpawnLetter: "H" },
 				{ terrain: "hills" },
@@ -571,7 +573,7 @@ export const MAP_TILES: readonly MapTileDef[] = [
 		kind: "unexplored",
 		sides: {
 			A: makeSide([
-				{ terrain: "naturalWonder", naturalWonder: "Piopiotahi" },
+				{ terrain: "naturalWonder", naturalWonder: "Ha Long Bay" },
 				{ terrain: "water" },
 				{ terrain: "hills", resource: "diamond" },
 				{ terrain: "grassland" },

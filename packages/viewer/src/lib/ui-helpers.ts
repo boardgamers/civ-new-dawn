@@ -204,10 +204,7 @@ export function computeAgendaProgress(state: GameState, seat: number, agendaId: 
 		case "industrious":
 			return wrap(player.wonders.length, 3);
 		case "hoarder":
-			return wrap(
-				player.focusRow.reduce((s, slot) => s + slot.tradeTokens, 0),
-				8
-			);
+			return wrap(player.resources.length + countPlayerNaturalWonders(state, seat), 5);
 		case "diplomatic":
 			return wrap(player.diplomacy.length, 3);
 		case "defensive": {

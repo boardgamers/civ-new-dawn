@@ -4,7 +4,13 @@ import { ALL_LEADER_IDS, LEADER_BY_ID } from "./content/leaders.js";
 import { CAPITAL_TILE_IDS, CORE_TILE_IDS, UNEXPLORED_TILE_IDS } from "./content/tiles.js";
 import { FORT_VICTORY_CARDS, STANDARD_VICTORY_CARDS, VICTORY_CARD_BY_ID } from "./content/victory.js";
 import { getWondersByCategory } from "./content/wonders.js";
-import { allocateEntityId, applyTileToMap, BARBARIAN_SPAWN_LETTERS, refreshVictoryCards } from "./helpers.js";
+import {
+	allocateEntityId,
+	applyTileToMap,
+	BARBARIAN_SPAWN_LETTERS,
+	collectSpaceResource,
+	refreshVictoryCards,
+} from "./helpers.js";
 import { hexNeighbors, hexKey } from "./hex.js";
 import { nextInt, shuffle } from "./rng.js";
 import {
@@ -151,10 +157,10 @@ export function initGame(playerCount: number, options: GameOptions = {}, seed = 
 		wonderMarket: {} as Record<WonderCategory, WonderMarketSlot>,
 		wonderDecks: {} as Record<WonderCategory, string[]>,
 		resourceSupply: {
-			marble: 8,
-			mercury: 8,
-			oil: 8,
-			diamond: 8,
+			marble: 10,
+			mercury: 10,
+			oil: 10,
+			diamond: 10,
 		},
 		pending: null,
 		nextEntityId: 1,
@@ -263,6 +269,7 @@ export function initGame(playerCount: number, options: GameOptions = {}, seed = 
 				);
 			if (adjLand.length > 0) {
 				adjLand[0]!.control = { owner: seat, reinforced: false };
+				collectSpaceResource(state, adjLand[0]!, seat);
 			}
 		}
 	}

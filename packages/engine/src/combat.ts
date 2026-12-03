@@ -8,6 +8,7 @@ import {
 	addTradeTokens,
 	advanceTechDial,
 	canUpgradeAnyFocusCard,
+	collectSpaceResource,
 	countPlayerControlTokens,
 	distributeTradeTokens,
 	getFocusSlot,
@@ -65,6 +66,7 @@ export function computeAttackerBaseBonus(
 		bonus += 1;
 	}
 	if (player.leader === "montezuma") {
+		// This existing bonus counts ordinary Resource tokens, not reusable Natural Wonder tokens.
 		const distinctResources = new Set(getPlayerControlledResources(state, attackerSeat)).size;
 		bonus += Math.min(3, distinctResources);
 	}
@@ -467,6 +469,7 @@ export function resolveCombat(state: GameState): void {
 				delete targetSpace.control;
 				if (countPlayerControlTokens(state, combat.attacker) < attacker.maxControlTokens) {
 					targetSpace.control = { owner: combat.attacker, reinforced: false };
+					collectSpaceResource(state, targetSpace, combat.attacker);
 				}
 				if (army) {
 					army.pos = { ...combat.target };
@@ -484,6 +487,7 @@ export function resolveCombat(state: GameState): void {
 				}
 				if (countPlayerControlTokens(state, combat.attacker) < attacker.maxControlTokens) {
 					targetSpace.control = { owner: combat.attacker, reinforced: false };
+					collectSpaceResource(state, targetSpace, combat.attacker);
 				}
 				if (army) {
 					army.pos = { ...combat.target };
@@ -585,6 +589,7 @@ export function resolveCombat(state: GameState): void {
 						);
 					if (adjEmpty) {
 						adjEmpty.control = { owner: combat.attacker, reinforced: false };
+						collectSpaceResource(state, adjEmpty, combat.attacker);
 					}
 				}
 				if (army) {

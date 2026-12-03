@@ -7,6 +7,7 @@ import {
 	allocateEntityId,
 	BARBARIAN_SPAWN_LETTERS,
 	canUpgradeAnyFocusCard,
+	collectSpaceResource,
 	compareRankingTuples,
 	countPlayerControlTokens,
 	distributeTradeTokens,
@@ -507,6 +508,7 @@ export function handleResolveDistrict(
 					}
 					if (countPlayerControlTokens(state, playerSeat) < player.maxControlTokens) {
 						tSp.control = { owner: playerSeat, reinforced: false };
+						collectSpaceResource(state, tSp, playerSeat);
 					}
 					summary = `${player.name} activated Theater Square (placed control at ${tSp.key})`;
 				} else {
@@ -527,6 +529,7 @@ export function handleResolveDistrict(
 					);
 					if (canPlace && countPlayerControlTokens(state, playerSeat) < player.maxControlTokens) {
 						canPlace.control = { owner: playerSeat, reinforced: false };
+						collectSpaceResource(state, canPlace, playerSeat);
 						summary = `${player.name} activated Theater Square (placed control at ${canPlace.key})`;
 					}
 				}

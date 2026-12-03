@@ -7,12 +7,12 @@ import {
 	countPlayerCities,
 	countPlayerControlTokens,
 	countPlayerDistricts,
-	countPlayerNaturalWonders,
 	distanceToNearestFriendlySpace,
 	getEffectiveSlotValue,
 	getFocusSlot,
 	getPlayerCities,
 	getPlayerControlledResources,
+	getPlayerNaturalWonderResources,
 	getPlayerUnits,
 	getTerrainDifficulty,
 	getUnitsAt,
@@ -138,7 +138,7 @@ export function getLegalDistrictTargets(
 	const cities = getPlayerCities(state, seat);
 	const out: MapSpace[] = [];
 	for (const sp of Object.values(state.map)) {
-		if (sp.terrain === "water" || sp.terrain === "naturalWonder" || sp.city || sp.cityState || sp.district || sp.fort) {
+		if (sp.terrain === "water" || sp.city || sp.cityState || sp.district || sp.fort) {
 			continue;
 		}
 		if (sp.control && sp.control.owner !== seat) {
@@ -221,7 +221,15 @@ export function getLegalCityTargets(
 
 	const out: MapSpace[] = [];
 	for (const sp of Object.values(state.map)) {
-		if (sp.terrain === "water" || sp.terrain === "naturalWonder" || sp.city || sp.cityState || sp.district || sp.fort) {
+		if (
+			sp.terrain === "water" ||
+			sp.terrain === "naturalWonder" ||
+			sp.resource ||
+			sp.city ||
+			sp.cityState ||
+			sp.district ||
+			sp.fort
+		) {
 			continue;
 		}
 		if (sp.control && sp.control.owner !== seat) {
@@ -254,19 +262,23 @@ export function computeWonderProduction(
 	cardId: string,
 	spendResources: ResourceType[],
 	spendTokens: number
-): { production: number; cost: number; affordable: boolean } {
+): { production: number; cost: number; printedCost: number; discount: number; affordable: boolean } {
 	const player = state.players[seat]!;
 	const marketSlot = state.wonderMarket[wonderCategory];
+	const discount = marketSlot.discount + player.wonderDiscountBonus;
 	if (!marketSlot.wonderId) {
-		return { production: 0, cost: Infinity, affordable: false };
+		return { production: 0, cost: Infinity, printedCost: Infinity, discount, affordable: false };
 	}
 	const wonder = WONDER_BY_ID[marketSlot.wonderId]!;
 	const card = getFocusCard(cardId);
+	const cost = Math.max(0, wonder.cost - discount);
+	let production = slotValue + spendTokens;
 
-	let production = slotValue + spendTokens + marketSlot.discount + player.wonderDiscountBonus;
-
-	// Natural Wonders controlled: +2 each
-	production += countPlayerNaturalWonders(state, seat) * 2;
+	// A Natural Wonder is reusable, but only its printed type is eligible.
+	// With one Wonder build per turn, each matching token contributes once automatically.
+	production +=
+		getPlayerNaturalWonderResources(state, seat).filter((r) => wonder.resources.includes(r)).length *
+		(player.leader === "wilhelmina" ? 3 : 2);
 
 	// Eligible resources (+2 each, +3 for Wilhelmina)
 	const controlledRes = getPlayerControlledResources(state, seat);
@@ -274,10 +286,13 @@ export function computeWonderProduction(
 	for (const r of controlledRes) {
 		availableCounts[r] += 1;
 	}
+	let validPayment = Number.isInteger(spendTokens) && spendTokens >= 0;
 	for (const r of spendResources) {
 		if (availableCounts[r] > 0 && wonder.resources.includes(r)) {
 			availableCounts[r] -= 1;
 			production += player.leader === "wilhelmina" ? 3 : 2;
+		} else {
+			validPayment = false;
 		}
 	}
 
@@ -320,9 +335,47 @@ export function computeWonderProduction(
 
 	return {
 		production,
-		cost: wonder.cost,
-		affordable: production >= wonder.cost,
+		cost,
+		printedCost: wonder.cost,
+		discount,
+		affordable: validPayment && production >= cost,
 	};
+}
+
+/**
+ * Pick a sufficient payment lexicographically: fewest ordinary tokens, then fewest
+ * Trade Tokens, then least excess production. All eligible ordinary tokens have
+ * the same value, so stable resource-type ordering also deterministically breaks ties.
+ */
+export function chooseWonderPayment(
+	state: GameState,
+	seat: number,
+	category: WonderCategory,
+	slotValue: number,
+	cardId: string,
+	maxTokens: number
+): { spendResources: ResourceType[]; spendTokens: number } | null {
+	const wonderId = state.wonderMarket[category].wonderId;
+	if (!wonderId) {
+		return null;
+	}
+	const wonder = WONDER_BY_ID[wonderId]!;
+	const matching = getPlayerControlledResources(state, seat)
+		.filter((r) => wonder.resources.includes(r))
+		.sort((a, b) => ALL_RESOURCES.indexOf(a) - ALL_RESOURCES.indexOf(b));
+	const tokenLimit = Math.min(
+		Math.max(0, Math.floor(maxTokens)),
+		getFocusSlot(state.players[seat]!, "industry").tradeTokens
+	);
+	for (let count = 0; count <= matching.length; count += 1) {
+		const spendResources = matching.slice(0, count);
+		const check = computeWonderProduction(state, seat, category, slotValue, cardId, spendResources, 0);
+		const spendTokens = Math.max(0, Math.ceil(check.cost - check.production));
+		if (spendTokens <= tokenLimit) {
+			return { spendResources, spendTokens };
+		}
+	}
+	return null;
 }
 
 export function getLegalDeployCities(state: GameState, seat: number): MapSpace[] {
@@ -593,7 +646,7 @@ export function getLegalMoves(state: GameState, seat: number): Move[] {
 	if (sciCard.tier === 2) {
 		moves.push({ type: "playScience", bonusTokenCard: "industry" });
 	} else if (sciCard.tier === 3) {
-		const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0);
+		const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0 && !player.resources.includes(r));
 		moves.push({ type: "playScience", ...(availRes ? { bonusResource: availRes } : {}) });
 	} else {
 		moves.push({ type: "playScience" });
@@ -644,37 +697,20 @@ export function getLegalMoves(state: GameState, seat: number): Move[] {
 	if (cityTargets.length > 0) {
 		moves.push({ type: "playIndustry", buildCityAt: cityTargets[0]!.coord });
 	}
-	const controlledRes = getPlayerControlledResources(state, seat);
-	const playerCities = getPlayerCities(state, seat);
+	const playerCities = getPlayerCities(state, seat).filter((sp) => sp.city!.wonders.length === 0);
 	if (playerCities.length > 0) {
 		for (const cat of ALL_WONDER_CATEGORIES) {
 			const wId = state.wonderMarket[cat].wonderId;
 			if (!wId) {
 				continue;
 			}
-			const wonder = WONDER_BY_ID[wId]!;
-			const matchingRes = controlledRes.filter((r) => wonder.resources.includes(r));
-			const check = computeWonderProduction(
-				state,
-				seat,
-				cat,
-				indSlotValue,
-				indSlot.cardId,
-				matchingRes,
-				indSlot.tradeTokens
-			);
-			if (check.affordable) {
-				const neededTokens = Math.max(
-					0,
-					wonder.cost -
-						computeWonderProduction(state, seat, cat, indSlotValue, indSlot.cardId, matchingRes, 0).production
-				);
+			const payment = chooseWonderPayment(state, seat, cat, indSlotValue, indSlot.cardId, indSlot.tradeTokens);
+			if (payment) {
 				moves.push({
 					type: "playIndustry",
 					buildWonderCategory: cat,
 					wonderCityAt: playerCities[0]!.coord,
-					spendResources: matchingRes,
-					spendTokens: Math.min(indSlot.tradeTokens, neededTokens),
+					...payment,
 				});
 			}
 		}

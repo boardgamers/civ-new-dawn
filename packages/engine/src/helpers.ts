@@ -294,15 +294,24 @@ export function countPlayerNaturalWonders(state: GameState, seat: number): numbe
 	return count;
 }
 
+/** Ordinary, consumable resource tokens in the player's inventory (not Natural Wonders). */
 export function getPlayerControlledResources(state: GameState, seat: number): ResourceType[] {
-	const player = state.players[seat]!;
-	const res: ResourceType[] = [...player.resources];
-	for (const sp of Object.values(state.map)) {
-		if (sp.resource && isFriendlySpace(sp, seat)) {
-			res.push(sp.resource);
-		}
+	return [...state.players[seat]!.resources];
+}
+
+/** Each controlled Natural Wonder contributes its printed resource type, not a wildcard. */
+export function getPlayerNaturalWonderResources(state: GameState, seat: number): ResourceType[] {
+	return Object.values(state.map)
+		.filter((sp) => sp.terrain === "naturalWonder" && isFriendlySpace(sp, seat))
+		.flatMap((sp) => (sp.naturalWonderResource ? [sp.naturalWonderResource] : []));
+}
+
+/** Claim a map token immediately after ownership is placed. Never replenish it on loss of control. */
+export function collectSpaceResource(state: GameState, space: MapSpace, seat: number): void {
+	if (space.resource && isFriendlySpace(space, seat)) {
+		state.players[seat]!.resources.push(space.resource);
+		delete space.resource;
 	}
-	return res;
 }
 
 /** A City is Mature if it is the player's Capital, has a World Wonder, or is adjacent to a friendly District. */
@@ -420,10 +429,16 @@ export function applyTileToMap(
 			key: item.key,
 			tileId,
 			terrain: spec.terrain,
-			...(spec.resource ? { resource: spec.resource } : {}),
 			...(spec.naturalWonder ? { naturalWonder: spec.naturalWonder } : {}),
+			...(spec.naturalWonderResource ? { naturalWonderResource: spec.naturalWonderResource } : {}),
 			...(spec.barbarianSpawnLetter ? { barbarianSpawnLetter: spec.barbarianSpawnLetter } : {}),
 		};
+
+		// Setup and exploration draw from the same finite physical-token supply.
+		if (spec.resource && state.resourceSupply[spec.resource] > 0) {
+			space.resource = spec.resource;
+			state.resourceSupply[spec.resource] -= 1;
+		}
 
 		if (spec.fortSlot && options?.spawnFort !== false) {
 			space.fort = { owner: null };
@@ -509,10 +524,8 @@ export function playerSatisfiesAgenda(state: GameState, seat: number, agendaId: 
 			return countPlayerDistricts(state, seat) >= 3;
 		case "industrious":
 			return player.wonders.length >= 3;
-		case "hoarder": {
-			const totalTokens = player.focusRow.reduce((sum, s) => sum + s.tradeTokens, 0);
-			return totalTokens >= 8;
-		}
+		case "hoarder":
+			return player.resources.length + countPlayerNaturalWonders(state, seat) >= 5;
 		case "diplomatic":
 			return player.diplomacy.length >= 3;
 		case "defensive": {
@@ -531,6 +544,7 @@ export function playerSatisfiesAgenda(state: GameState, seat: number, agendaId: 
 		case "expansionist":
 			return countPlayerFriendlySpaces(state, seat) >= 12;
 		case "investor":
+			// Unlike Hoarder, this agenda counts ordinary Resource tokens only.
 			return getPlayerControlledResources(state, seat).length >= 4;
 		case "governor":
 			return player.government !== null && countPlayerDistricts(state, seat) >= 2;

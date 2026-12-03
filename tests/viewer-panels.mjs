@@ -191,7 +191,7 @@ try {
 	await journal.getByRole("button", { name: "Minimize drawer" }).click();
 
 	// Wonder affordability is informational even while the mandatory upgrade
-	// locks building. Discounts are credited once, against unchanged printed cost.
+	// locks building. Discounts lower Cost, never increase Production.
 	await page.locator('[data-drawer-btn="wonders"]').click();
 	const wonders = page.locator('[data-drawer="wonders"]');
 	assert.equal(await wonders.locator("[data-wonder-affordability]").count(), 4);
@@ -204,7 +204,7 @@ try {
 	}
 	assert.match(
 		await scientificMeter.getAttribute("title"),
-		/current Industry slot\/card.*eligible Resources\/Natural Wonders.*available Industry Trade Tokens/
+		/current Industry slot\/card.*eligible owned Resource tokens.*matching reusable Natural Wonder resources.*available Industry Trade Tokens/
 	);
 	assert.match(await scientificMeter.getAttribute("title"), /Not a stored Production balance/);
 	const beforeDiscountFixture = structuredClone(state);
@@ -212,11 +212,11 @@ try {
 	discountedFixture.wonderMarket.scientific.discount += 20;
 	await pushState(discountedFixture);
 	await page.waitForFunction(
-		(expected) =>
-			Number(document.querySelector('[data-wonder-affordability="scientific"]').dataset.production) === expected,
-		originalProduction + 20
+		() => Number(document.querySelector('[data-wonder-affordability="scientific"]').dataset.cost) === 0
 	);
-	assert.equal(Number(await scientificMeter.getAttribute("data-cost")), originalCost);
+	assert.equal(Number(await scientificMeter.getAttribute("data-production")), originalProduction);
+	assert.equal(Number(await scientificMeter.getAttribute("data-cost")), 0);
+	assert.equal(Number(await scientificMeter.getAttribute("data-printed-cost")), originalCost);
 	assert.match(await scientificMeter.innerText(), /Affordable/);
 	assert.equal(
 		await wonders.locator("[data-drawer-build-wonder]").count(),

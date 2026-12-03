@@ -90,6 +90,7 @@
 	);
 	const viewerControlsHex = $derived(viewerSeat !== undefined && isFriendlySpace(sp, viewerSeat));
 
+	const resourceType = $derived(sp.resource ?? sp.naturalWonderResource);
 	const matchingWonders = $derived.by(
 		(): {
 			category: WonderCategory;
@@ -97,7 +98,7 @@
 			discount: number;
 			afford: WonderAffordability | null;
 		}[] => {
-			if (!sp.resource) {
+			if (!resourceType) {
 				return [];
 			}
 			const list: {
@@ -112,11 +113,11 @@
 					continue;
 				}
 				const wDef = WONDER_BY_ID[slot.wonderId];
-				if (!wDef || !wDef.resources.includes(sp.resource)) {
+				if (!wDef || !wDef.resources.includes(resourceType)) {
 					continue;
 				}
 				const afford =
-					canAct && viewerSeat !== undefined ? canAffordMarketWonder(gameState, viewerSeat, cat) : null;
+					viewerSeat !== undefined ? canAffordMarketWonder(gameState, viewerSeat, cat) : null;
 				list.push({ category: cat, wonder: wDef, discount: slot.discount, afford });
 			}
 			return list;
@@ -216,38 +217,42 @@
 					<div class="cnd-insp-row cnd-insp-gold">
 						<Mountain size={13} />
 						<strong>{sp.naturalWonder}</strong>
-						<span class="cnd-insp-dim">(+2 Wonder Prod)</span>
+						<span class="cnd-insp-dim">(reusable {sp.naturalWonderResource ? RESOURCE_META[sp.naturalWonderResource].label : "resource"})</span>
 					</div>
 					{#if pinned}
 						<div class="cnd-insp-sub">
-							Reusable once per turn while controlled (+2 Production toward any World Wonder).
+							Its printed resource type is reusable while controlled, never consumed. Only matching World Wonders benefit (+2 Production; +3 for Wilhelmina).
 						</div>
 						{#if !viewerControlsHex}
-							<div class="cnd-insp-tip">Place a Control Token here to claim.</div>
+							<div class="cnd-insp-tip">Place a Control Token or District here to claim.</div>
 						{/if}
 					{/if}
 				</div>
 			{/if}
 
-			{#if sp.resource}
-				{@const rMeta = RESOURCE_META[sp.resource]}
-				<div class="cnd-insp-block" data-resource-detail={sp.resource}>
+			{#if resourceType}
+				{@const rMeta = RESOURCE_META[resourceType]}
+				<div class="cnd-insp-block" data-resource-detail={resourceType}>
 					<div class="cnd-insp-row">
-						<ResourceIcon resource={sp.resource} size={13} />
+						<ResourceIcon resource={resourceType} size={13} />
 						<strong>{rMeta.label}</strong>
-						<span class="cnd-insp-dim">(+2 Production · matching Wonders)</span>
+						<span class="cnd-insp-dim">({sp.resource ? "collect, then spend" : "reusable"} · matching Wonders)</span>
 					</div>
 					{#if pinned}
 						<div class="cnd-insp-sub">
-							Grants <strong>+2 Production</strong> toward matching World Wonders while controlled.
+							{#if sp.resource}
+								Collect this token into your owned Resources by claiming the hex. Spend it for <strong>+2 Production</strong> (+3 for Wilhelmina) toward a matching World Wonder, then return it to supply. It is not a recurring map bonus.
+							{:else}
+								Reusable <strong>{rMeta.label}</strong> while controlled: +2 Production (+3 for Wilhelmina) toward matching Wonders; never consumed or returned to supply.
+							{/if}
 						</div>
 
-						<div class="cnd-insp-wonders" data-matching-wonders={sp.resource}>
+						<div class="cnd-insp-wonders" data-matching-wonders={resourceType}>
 							<div class="cnd-insp-sec-lbl">Face-up matching Wonders</div>
 							{#if matchingWonders.length > 0}
 								{#each matchingWonders as item (item.wonder.id)}
 									{@const cMeta = WONDER_CATEGORY_META[item.category]}
-									{@const isReady = Boolean(item.afford?.affordable)}
+									{@const isReady = canAct && Boolean(item.afford?.affordable)}
 									<button
 										type="button"
 										class="cnd-insp-wonder-btn"
@@ -264,9 +269,9 @@
 											<span class="cnd-iw-name cnd-serif">{item.wonder.name}</span>
 											<div class="cnd-iw-meta">
 												<span class="cnd-iw-cat">{cMeta.label}</span>
-												<span class="cnd-iw-cost cnd-num">
+												<span class="cnd-iw-cost cnd-num" title={`Printed cost ${item.wonder.cost} − discount ${item.afford?.discount ?? item.discount}`}>
 													<Hammer size={10} />
-													{item.wonder.cost}{#if item.discount > 0}<em class="cnd-iw-disc">-{item.discount}</em>{/if}
+													Cost {item.afford?.cost ?? Math.max(0, item.wonder.cost - item.discount)}
 												</span>
 												{#if isReady}
 													<span class="cnd-iw-ready">Build</span>
@@ -861,12 +866,6 @@
 		gap: 2px;
 		color: var(--cnd-gold-bright);
 		font-weight: 600;
-	}
-
-	.cnd-iw-disc {
-		font-style: normal;
-		color: var(--cnd-success);
-		margin-left: 2px;
 	}
 
 	.cnd-iw-ready {

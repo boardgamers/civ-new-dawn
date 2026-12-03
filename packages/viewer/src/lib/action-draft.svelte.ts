@@ -2,6 +2,7 @@ import {
 	ALL_RESOURCES,
 	ALL_WONDER_CATEGORIES,
 	CITY_STATE_BY_ID,
+	chooseWonderPayment,
 	computeWonderProduction,
 	countPlayerCities,
 	countPlayerControlTokens,
@@ -419,6 +420,9 @@ export interface WonderAffordability {
 	affordable: boolean;
 	production: number;
 	cost: number;
+	printedCost: number;
+	discount: number;
+	spendResources: ResourceType[];
 	neededTokens: number;
 	hasWonderlessCity: boolean;
 	matchingResources: ResourceType[];
@@ -438,6 +442,9 @@ export function canAffordMarketWonder(state: GameState, seat: number, category: 
 			affordable: false,
 			production: 0,
 			cost: 0,
+			printedCost: 0,
+			discount: 0,
+			spendResources: [],
 			neededTokens: 0,
 			hasWonderlessCity: false,
 			matchingResources: [],
@@ -451,7 +458,7 @@ export function canAffordMarketWonder(state: GameState, seat: number, category: 
 	const controlled = getPlayerControlledResources(state, seat);
 	const matchingResources = controlled.filter((r) => wDef.resources.includes(r));
 
-	const baseProd = computeWonderProduction(state, seat, category, slotValue, slot.cardId, matchingResources, 0);
+	const payment = chooseWonderPayment(state, seat, category, slotValue, slot.cardId, slot.tradeTokens);
 	const maxProd = computeWonderProduction(
 		state,
 		seat,
@@ -461,14 +468,15 @@ export function canAffordMarketWonder(state: GameState, seat: number, category: 
 		matchingResources,
 		slot.tradeTokens
 	);
-	const neededTokens = maxProd.affordable
-		? Math.max(0, Math.min(slot.tradeTokens, wDef.cost - baseProd.production))
-		: 0;
+	const neededTokens = payment?.spendTokens ?? 0;
 
 	return {
 		affordable: maxProd.affordable && hasWonderlessCity,
 		production: maxProd.production,
-		cost: wDef.cost,
+		cost: maxProd.cost,
+		printedCost: maxProd.printedCost,
+		discount: maxProd.discount,
+		spendResources: payment?.spendResources ?? [],
 		neededTokens,
 		hasWonderlessCity,
 		matchingResources,
@@ -863,7 +871,8 @@ export class ActionDraft {
 				}
 			}
 		} else if (focus === "science") {
-			const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0);
+			const owned = player.resources;
+			const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0 && !owned.includes(r));
 			this.scienceBonusResource = availRes ?? "";
 		}
 	}
@@ -1388,8 +1397,12 @@ export class ActionDraft {
 				const legal = getLegalCityTargets(state, seat, slotValue, card.tier >= 2);
 				if (legal.some((sp) => sp.key === space.key)) {
 					this.cityTarget = space.coord;
-					if (card.tier < 4) {
+					if (card.tier < 4 && this.wonderCategory !== null) {
+						// A city-only action must not inherit the automatically selected Wonder payment.
 						this.wonderCategory = null;
+						this.wonderResources = [];
+						this.wonderCityAt = null;
+						this.spendTokens = 0;
 					}
 					return true;
 				}
@@ -1567,8 +1580,8 @@ export class ActionDraft {
 
 	/**
 	 * Direct Wonder Build shortcut (from World Wonders drawer or Hex Resource inspector):
-	 * opens Industry in Wonder mode with the chosen Wonder, matching Resources, Wonder-less City,
-	 * and minimum needed Trade Tokens pre-selected.
+	 * opens Industry in Wonder mode with a Wonder-less City and an affordable payment.
+	 * Preserve ordinary Resources first, then minimize Trade Tokens and overpayment.
 	 */
 	activateBuildWonder(state: GameState, seat: number, category: WonderCategory): void {
 		const player = state.players[seat];
@@ -1580,10 +1593,6 @@ export class ActionDraft {
 		this.industryMode = "wonder";
 		this.cityTarget = null;
 		this.selectWonderCategory(state, seat, category);
-		const afford = canAffordMarketWonder(state, seat, category);
-		if (afford.neededTokens > 0) {
-			this.spendTokens = Math.min(getFocusSlot(player, "industry").tradeTokens, afford.neededTokens);
-		}
 	}
 
 	/** Direct Tech Dial shortcut: opens Science Focus Card in ActionTray ready for 1-click Confirm. */
@@ -1596,6 +1605,7 @@ export class ActionDraft {
 		if (this.wonderCategory === cat) {
 			this.wonderCategory = null;
 			this.wonderResources = [];
+			this.spendTokens = 0;
 			return;
 		}
 		this.wonderCategory = cat;
@@ -1604,15 +1614,18 @@ export class ActionDraft {
 		if (card.tier < 4) {
 			this.cityTarget = null;
 		}
-		// Auto-select matching controlled resources for convenience!
-		const wId = state.wonderMarket[cat].wonderId;
-		if (wId) {
-			const wonder = WONDER_BY_ID[wId]!;
-			const controlled = getPlayerControlledResources(state, seat);
-			this.wonderResources = controlled.filter((r) => wonder.resources.includes(r));
-		} else {
-			this.wonderResources = [];
-		}
+		// Default to a non-wasteful affordable payment; the player can edit it below.
+		const slot = getFocusSlot(player, "industry");
+		const payment = chooseWonderPayment(
+			state,
+			seat,
+			cat,
+			getEffectiveSlotValue(state, seat, "industry"),
+			slot.cardId,
+			slot.tradeTokens
+		);
+		this.wonderResources = payment?.spendResources ?? [];
+		this.spendTokens = payment?.spendTokens ?? 0;
 		if (!this.wonderCityAt) {
 			const cities = getPlayerCities(state, seat);
 			const best = cities.find((c) => (c.city?.wonders.length ?? 0) === 0) ?? cities[0];
@@ -1621,6 +1634,10 @@ export class ActionDraft {
 	}
 
 	toggleWonderResource(state: GameState, seat: number, res: ResourceType): void {
+		const wId = this.wonderCategory ? state.wonderMarket[this.wonderCategory].wonderId : null;
+		if (!wId || !WONDER_BY_ID[wId]?.resources.includes(res)) {
+			return;
+		}
 		const controlled = getPlayerControlledResources(state, seat);
 		const ownedCount = controlled.filter((r) => r === res).length;
 		const selectedCount = this.wonderResources.filter((r) => r === res).length;
@@ -1661,7 +1678,13 @@ export class ActionDraft {
 					this.wonderResources,
 					this.spendTokens
 				);
-				return prod.affordable && this.wonderCityAt !== null;
+				return (
+					prod.affordable &&
+					this.wonderCityAt !== null &&
+					getPlayerCities(state, seat).some(
+						(city) => city.key === hexKey(this.wonderCityAt!) && city.city?.wonders.length === 0
+					)
+				);
 			}
 			case "military":
 				return this.armyActions.length > 0;
@@ -1803,6 +1826,9 @@ export function explainHexBlocker(
 			if (space.terrain === "naturalWonder") {
 				return "Cannot build a City on a Natural Wonder";
 			}
+			if (space.resource) {
+				return "Collect the Resource before building a City here";
+			}
 			if (space.city) {
 				return "Already occupied by a City";
 			}
@@ -1935,9 +1961,6 @@ export function explainHexBlocker(
 			}
 			if (space.terrain === "water") {
 				return "Water is impassable here";
-			}
-			if (space.terrain === "naturalWonder") {
-				return "Cannot build a District on a Natural Wonder";
 			}
 			if (space.city) {
 				return "Occupied by a City";

@@ -116,7 +116,7 @@ export const STANDARD_FOCUS_CARDS: readonly FocusCardDef[] = [
 		focusType: "industry",
 		tier: 1,
 		description:
-			"Build 1 City (terrain <= slot, dist >= 2 from Cities, City-States & Forts; path around high terrain/Barbarians) OR build 1 World Wonder (Production = slot + 2*resources + 2*naturalWonders + tokens + discount).",
+			"Build 1 City (terrain <= slot, dist >= 2 from Cities, City-States & Forts; path around high terrain/Barbarians) OR build 1 World Wonder (Production = slot + 2*eligible resources spent + 2*matching Natural Wonders + tokens; cost reduced by discounts).",
 	},
 	{
 		id: "industry_2",
@@ -196,7 +196,8 @@ export const STANDARD_FOCUS_CARDS: readonly FocusCardDef[] = [
 		name: "Replaceable Parts",
 		focusType: "science",
 		tier: 3,
-		description: "Advance your Tech Dial by (slot + 1), then gain 1 Resource token of your choice from the supply.",
+		description:
+			"Advance your Tech Dial by (slot + 1), then gain 1 Resource token of a type you do not already own from the supply.",
 	},
 	{
 		id: "science_4",

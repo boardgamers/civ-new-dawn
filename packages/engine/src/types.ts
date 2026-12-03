@@ -253,8 +253,11 @@ export type TileSide = "A" | "B";
 export interface TileSpaceTemplate {
 	offset: HexCoord;
 	terrain: Terrain;
+	/** Printed icon populated from the finite ordinary-resource supply. */
 	resource?: ResourceType;
 	naturalWonder?: string;
+	/** Reusable resource printed on this Natural Wonder's token; never ordinary inventory. */
+	naturalWonderResource?: ResourceType;
 	cityStateSlot?: boolean;
 	fortSlot?: boolean;
 	capitalSlot?: boolean;
@@ -317,8 +320,11 @@ export interface MapSpace {
 	key: HexKey;
 	tileId: string;
 	terrain: Terrain;
+	/** Ordinary resource token currently on the map; removed when collected. */
 	resource?: ResourceType;
 	naturalWonder?: string;
+	/** Reusable resource printed on this Natural Wonder's token; never ordinary inventory. */
+	naturalWonderResource?: ResourceType;
 	barbarianSpawnLetter?: string;
 	control?: SpaceControl;
 	city?: SpaceCity;
@@ -417,6 +423,7 @@ export interface PlayerState {
 	techLevel: 1 | 2 | 3 | 4;
 	/** Highest tech thresholds already passed on the current 0..24 loop. */
 	techLoopCount: number;
+	/** Collected consumable resource tokens; Natural Wonders remain separate. */
 	resources: ResourceType[];
 	wonders: string[];
 	diplomacy: DiplomacyCard[];

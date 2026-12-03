@@ -7,6 +7,7 @@ export * from "./content/wonders.js";
 export * from "./content/city-states.js";
 export * from "./content/victory.js";
 export * from "./content/tiles.js";
+export * from "./content/natural-wonders.js";
 export * from "./helpers.js";
 export * from "./setup.js";
 export * from "./events.js";

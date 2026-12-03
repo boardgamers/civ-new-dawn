@@ -2,10 +2,20 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { InvalidMoveError, inspectEngine } from "@boardgamers/protocol/engine";
 import { countPlayerCities, countPlayerControlTokens, getPlayerUnits, MAX_TRADE_TOKENS_PER_CARD } from "./helpers.js";
-import { ALL_FOCUS_TYPES, ALL_WONDER_CATEGORIES, type GameState } from "./types.js";
+import { ALL_FOCUS_TYPES, ALL_RESOURCES, ALL_WONDER_CATEGORIES, type GameState } from "./types.js";
 import * as wrapper from "./wrapper.js";
 
 function assertInvariants(state: GameState): void {
+	for (const resource of ALL_RESOURCES) {
+		const inSupply = state.resourceSupply[resource];
+		const onMap = Object.values(state.map).filter((sp) => sp.resource === resource).length;
+		const inInventories = state.players.reduce((sum, p) => sum + p.resources.filter((r) => r === resource).length, 0);
+		assert.ok(Number.isInteger(inSupply) && inSupply >= 0, `Invalid ${resource} supply: ${inSupply}`);
+		assert.equal(inSupply + onMap + inInventories, 10, `${resource} tokens must be conserved`);
+	}
+	for (const sp of Object.values(state.map)) {
+		assert.ok(!sp.resource || (!sp.control && !sp.district && !sp.city), `Uncollected owned resource at ${sp.key}`);
+	}
 	for (const p of state.players) {
 		assert.equal(p.focusRow.length, 6, "Focus Row must always have 6 cards");
 		const focusTypes = new Set(p.focusRow.map((s) => s.focusType));

@@ -67,7 +67,7 @@ export const TUTORIAL_CHAPTERS: readonly TutorialChapterMeta[] = [
 		section: "basics",
 		title: "Cities, Resources & World Wonders",
 		description:
-			"Found Cities with legal spacing, claim Resources and Natural Wonders (+2 Production), and construct World Wonders.",
+			"Found Cities with legal spacing, spend collected Resources, use matching Natural Wonders, and construct World Wonders.",
 		version: 1,
 	},
 	{
@@ -314,19 +314,23 @@ function citiesAndWondersInitialState(): GameState {
 		}
 	}
 
-	// Ensure face-up Cultural Wonder is an Ancient Wonder using Marble (Pyramids / Stonehenge / Oracle)
+	// Stock matching consumable tokens for the face-up Cultural Wonder.
 	const culturalWonderId = state.wonderMarket.cultural.wonderId;
 	const culturalDef = culturalWonderId ? WONDER_BY_ID[culturalWonderId] : null;
 	const neededRes = culturalDef?.resources[0] ?? "marble";
 
-	// Place a matching Resource on an adjacent friendly hex + give Seat 0 a Natural Wonder & 2 Trade Tokens on Industry
-	const adjFriendly = Object.values(state.map).find(
-		(sp) => sp.control?.owner === 0 && !sp.city && !sp.fort && !sp.cityState
-	);
-	if (adjFriendly) {
-		adjFriendly.resource = neededRes;
+	// These tokens have already been collected, not left as free map bonuses.
+	// Move any token at the prepared City sites into the player's inventory too.
+	for (const sp of dist2Spaces.slice(0, 2)) {
+		if (sp.resource) {
+			state.players[0]!.resources.push(sp.resource);
+			delete sp.resource;
+		}
 	}
-	state.players[0]!.resources = [neededRes, neededRes];
+	for (let i = 0; i < 3; i += 1) {
+		state.resourceSupply[neededRes] -= 1;
+		state.players[0]!.resources.push(neededRes);
+	}
 	getFocusSlot(state.players[0]!, "industry").tradeTokens = 2;
 
 	// Guarantee at least 1 legal city target exists
@@ -339,6 +343,8 @@ function citiesAndWondersInitialState(): GameState {
 				delete adj.cityState;
 				if (adj.terrain === "naturalWonder") {
 					adj.terrain = "grassland";
+					delete adj.naturalWonder;
+					delete adj.naturalWonderResource;
 				}
 			}
 		}
@@ -357,7 +363,7 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "intro",
 			title: "{icon:city} Cities, {icon:resource} Resources & {icon:wonder} World Wonders",
-			text: "Industry lets you found a new {icon:city} City or construct a {icon:wonder} World Wonder. New {icon:city} Cities must sit within 2 spaces of friendly territory, on terrain with {icon:difficulty} ≤ your Industry slot, and at distance ≥ 2 from all {icon:city} Cities, City-States, and {icon:fort} Forts (pathing around high terrain and Barbarians).",
+			text: "Industry lets you found a new {icon:city} City or construct a {icon:wonder} World Wonder. New {icon:city} Cities must sit within 2 spaces of friendly territory, on terrain with {icon:difficulty} ≤ your Industry slot, and at distance ≥ 2 from all {icon:city} Cities, City-States, {icon:fort} Forts, and {icon:naturalWonder} Natural Wonders. Collect any Resource on the site first; uncollected tokens block Cities.",
 			hint: "Click Continue to found your second {icon:city} City.",
 			target: "map",
 		},
@@ -378,13 +384,13 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "wonders-intro",
 			title: "Fuel {icon:wonder} World Wonders with {icon:resource} Resources (+2)",
-			text: "Each {icon:wonder} World Wonder has a fixed Production cost. Your Industry slot provides Production; eligible {icon:resource} Resources and spent {icon:trade} Trade Tokens add to it. Reach the cost to build. You can already afford a Cultural {icon:wonder} Wonder.",
+			text: "Each {icon:wonder} World Wonder has a fixed printed Production cost. Meet it with your Industry slot, +2 per matching {icon:resource} Resource spent and +1 per Industry {icon:trade} Trade Token spent. You can already afford a Cultural Wonder.",
 			target: "wonders",
 		},
 		{
 			id: "build-wonder",
 			title: "Construct a {icon:wonder} World Wonder",
-			text: "Open Industry again, switch to Build {icon:wonder} Wonder, select an affordable green-bordered {icon:wonder} World Wonder (matching {icon:resource} Resources auto-select for +2 Production each), spend {icon:trade} Trade Tokens with + if needed, and press Confirm.",
+			text: "Open Industry → Build {icon:wonder} Wonder → choose the Cultural Wonder. Review the suggested {icon:resource} Resources and {icon:trade} Trade Tokens to spend, then Confirm. Spent Resources return to supply; matching {icon:naturalWonder} Natural Wonders are reusable.",
 			hint: "Click Industry → Build {icon:wonder} Wonder → click the highlighted Cultural Wonder → click Confirm.",
 			target: "focus-card-industry",
 			complete: (s) => s.players[0]!.wonders.length >= 1,
@@ -396,7 +402,7 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 	],
 	completion: {
 		title: "{icon:city} Cities & {icon:wonder} Wonders built",
-		text: "Your {icon:wonder} Wonder now rests inside your {icon:city} City (making any new {icon:city} City Mature) and grants its permanent empire bonus. Controlling {icon:resource} Resources and {icon:naturalWonder} Natural Wonders accelerates {icon:wonder} Wonder construction dramatically.",
+		text: "Your {icon:wonder} Wonder now rests inside your {icon:city} City (making any new {icon:city} City Mature) and grants its permanent empire bonus. Collect {icon:resource} Resources into your stock, then spend them on matching Wonders. Controlled {icon:naturalWonder} Natural Wonders provide a reusable printed resource type, not a bonus to every Wonder. Production is calculated only while building, never stored.",
 		target: "wonders",
 	},
 };

@@ -1091,7 +1091,14 @@ async function run() {
 		await page.click('[data-focus-card="industry"]');
 		await page.waitForSelector('[data-action-tray="industry"]', { timeout: 3000 });
 		await page.locator('[data-action-tray="industry"] button', { hasText: "Build Wonder" }).click();
-		await page.locator('[data-action-tray="industry"] .cnd-wonder-mini.affordable').first().click();
+		await page.locator('[data-action-tray="industry"] [data-wonder-choice="cultural"].affordable').click();
+		const tutorialPayment = page.locator("[data-wonder-payment]");
+		assert.match(await tutorialPayment.innerText(), /Consume:.*Trade Token/);
+		assert.ok(
+			Number(await tutorialPayment.getAttribute("data-production")) >=
+				Number(await tutorialPayment.getAttribute("data-cost"))
+		);
+		assert.match(await tutorialPayment.innerText(), /Printed cost.*discount/);
 		await page.click("[data-confirm-action]");
 		await assertChapterCompleted("cities-and-wonders");
 

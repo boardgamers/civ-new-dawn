@@ -13,6 +13,7 @@ import {
 	allocateEntityId,
 	applyTileToMap,
 	canUpgradeAnyFocusCard,
+	collectSpaceResource,
 	countPlayerControlTokens,
 	distributeTradeTokens,
 	getEffectiveSlotValue,
@@ -222,6 +223,7 @@ function handlePlayCulture(state: GameState, seat: number, move: Extract<Move, {
 			throw new InvalidMoveError(`Illegal Culture control placement at ${tk}`);
 		}
 		state.map[tk]!.control = { owner: seat, reinforced: false };
+		collectSpaceResource(state, state.map[tk]!, seat);
 		placedKeys.add(tk);
 	}
 
@@ -254,6 +256,7 @@ function handlePlayCulture(state: GameState, seat: number, move: Extract<Move, {
 		const wasReinforced = fromSp.control.reinforced;
 		delete fromSp.control;
 		toSp.control = { owner: seat, reinforced: wasReinforced };
+		collectSpaceResource(state, toSp, seat);
 	}
 
 	// Tier IV (Mass Media): optional unreinforce or replace rival control token
@@ -271,6 +274,7 @@ function handlePlayCulture(state: GameState, seat: number, move: Extract<Move, {
 			rSp.control!.reinforced = false;
 		} else {
 			rSp.control = { owner: seat, reinforced: false };
+			collectSpaceResource(state, rSp, seat);
 		}
 	}
 
@@ -490,7 +494,15 @@ function handlePlayEconomy(state: GameState, seat: number, move: Extract<Move, {
 	}
 
 	// Tier III+ (Steam Power): optional Resource swap
-	if (move.swapResourceGive && move.swapResourceTake) {
+	if (move.swapResourceGive !== undefined || move.swapResourceTake !== undefined) {
+		if (
+			!move.swapResourceGive ||
+			!move.swapResourceTake ||
+			!ALL_RESOURCES.includes(move.swapResourceGive) ||
+			!ALL_RESOURCES.includes(move.swapResourceTake)
+		) {
+			throw new InvalidMoveError("Resource swap requires two valid resource types");
+		}
 		if (card.tier < 3) {
 			throw new InvalidMoveError("Resource swap requires Economy Tier III+ (Steam Power)");
 		}
@@ -608,6 +620,7 @@ function handlePlayGrowth(state: GameState, seat: number, move: Extract<Move, { 
 			delete sp.control;
 		}
 		sp.district = { owner: seat, type: d.type };
+		collectSpaceResource(state, sp, seat);
 		player.availableDistricts = player.availableDistricts.filter((t) => t !== d.type);
 	}
 
@@ -699,6 +712,7 @@ function handlePlayIndustry(state: GameState, seat: number, move: Extract<Move, 
 				);
 			if (adj) {
 				adj.control = { owner: seat, reinforced: false };
+				collectSpaceResource(state, adj, seat);
 			}
 		}
 	}
@@ -712,14 +726,17 @@ function handlePlayIndustry(state: GameState, seat: number, move: Extract<Move, 
 		}
 		const wonder = WONDER_BY_ID[marketSlot.wonderId]!;
 		const spendResources = move.spendResources ?? [];
+		if (!Array.isArray(spendResources)) {
+			throw new InvalidMoveError("Wonder resource payment must be an array of resource tokens");
+		}
 
-		// Validate resources are owned/controlled
+		// Validate ordinary inventory multiplicity and eligibility before consuming anything.
 		const controlled = getPlayerControlledResources(state, seat);
 		const pool = [...controlled];
 		for (const r of spendResources) {
 			const idx = pool.indexOf(r);
-			if (idx < 0) {
-				throw new InvalidMoveError(`You do not control resource ${r} for Wonder production`);
+			if (idx < 0 || !wonder.resources.includes(r)) {
+				throw new InvalidMoveError(`You do not own an eligible ${r} token for Wonder production`);
 			}
 			pool.splice(idx, 1);
 		}
@@ -729,16 +746,20 @@ function handlePlayIndustry(state: GameState, seat: number, move: Extract<Move, 
 			throw new InvalidMoveError(`Insufficient Production for ${wonder.name} (${prod.production} < ${prod.cost})`);
 		}
 
-		// Attach Wonder to a friendly city
-		let citySp = move.wonderCityAt ? state.map[hexKey(move.wonderCityAt)] : undefined;
-		if (citySp && citySp.city?.owner !== seat) {
-			throw new InvalidMoveError("Wonder must be placed in one of your Cities");
+		// Explicit housing must exist and be a free friendly City. An omitted target
+		// chooses a free City, never silently falls back from an invalid explicit target.
+		const citySp =
+			move.wonderCityAt !== undefined
+				? state.map[hexKey(move.wonderCityAt)]
+				: Object.values(state.map).find((sp) => sp.city?.owner === seat && sp.city.wonders.length === 0);
+		if (!citySp?.city || citySp.city.owner !== seat || citySp.city.wonders.length > 0) {
+			throw new InvalidMoveError("Wonder must be placed in a friendly City without a Wonder");
 		}
-		if (!citySp) {
-			citySp = Object.values(state.map).find((sp) => sp.city?.owner === seat);
-		}
-		if (!citySp || !citySp.city) {
-			throw new InvalidMoveError("No friendly City available to house World Wonder");
+
+		// Return payment before immediate rewards can draw from the supply.
+		player.resources = pool;
+		for (const resource of spendResources) {
+			state.resourceSupply[resource] += 1;
 		}
 
 		citySp.city.wonders.push(wonder.id);
@@ -777,6 +798,7 @@ function handlePlayIndustry(state: GameState, seat: number, move: Extract<Move, 
 						break;
 					}
 					targets[0]!.control = { owner: seat, reinforced: false };
+					collectSpaceResource(state, targets[0]!, seat);
 					placed += 1;
 				}
 				break;
@@ -1053,15 +1075,19 @@ function handlePlayScience(state: GameState, seat: number, move: Extract<Move, {
 		}
 	}
 
-	// Tier III (Replaceable Parts): gain 1 Resource token from supply
+	// Tier III (Replaceable Parts): gain 1 Resource token of a type not already owned
 	if (card.tier === 3 && move.bonusResource) {
 		if (!ALL_RESOURCES.includes(move.bonusResource)) {
 			throw new InvalidMoveError(`Invalid resource ${move.bonusResource}`);
 		}
-		if (state.resourceSupply[move.bonusResource] > 0) {
-			state.resourceSupply[move.bonusResource] -= 1;
-			player.resources.push(move.bonusResource);
+		if (player.resources.includes(move.bonusResource)) {
+			throw new InvalidMoveError(`You already own a ${move.bonusResource} resource token`);
 		}
+		if (state.resourceSupply[move.bonusResource] <= 0) {
+			throw new InvalidMoveError(`No ${move.bonusResource} resource tokens left in supply`);
+		}
+		state.resourceSupply[move.bonusResource] -= 1;
+		player.resources.push(move.bonusResource);
 	}
 
 	// Tier IV (Nuclear Fission): optional Nuclear Strike on non-Capital space within 3 spaces of friendly space
@@ -1272,6 +1298,7 @@ function handleBonusSlotOne(
 			const target = getLegalCultureTargets(state, seat, 1, 1)[0];
 			if (target && countPlayerControlTokens(state, seat) < player.maxControlTokens) {
 				target.control = { owner: seat, reinforced: false };
+				collectSpaceResource(state, target, seat);
 			}
 			summary = `${player.name} used Capitalism bonus on Slot-1 Culture`;
 		} else if (move.choice === "growth") {

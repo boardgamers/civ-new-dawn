@@ -9,6 +9,7 @@
 		countPlayerNaturalWonders,
 		EVENT_DIAL_SECTIONS,
 		getPlayerControlledResources,
+		getPlayerNaturalWonderResources,
 		getPlayerVictoryCardCount,
 		GOVERNMENTS,
 		isMatureCity,
@@ -528,23 +529,23 @@
 										<div class="cnd-w-meta">
 											<span
 												class="cnd-badge-gold cnd-num"
-												title={`Production Cost ${wDef.cost}: pay with Industry slot value + Trade Tokens + matching Resources (+2 each) + Natural Wonders (+2 each).`}
+												title={`Fixed printed cost ${afford.printedCost}. Discount ${afford.discount} lowers the cost to ${afford.cost}; it does not add Production.`}
 											>
 												<Hammer size={10} />
-												{wDef.cost}
+												Printed {afford.printedCost}
 											</span>
-											{#if slot.discount > 0}
+											{#if afford.discount > 0}
 												<span
 													class="cnd-done-pill cnd-num"
-													title={`Event Dial discount: -${slot.discount} Production cost on this Wonder.`}
+													title={`Discount ${afford.discount}: market ${slot.discount} + player ${viewedPlayer.wonderDiscountBonus}. Printed ${afford.printedCost} − discount ${afford.discount} = cost ${afford.cost}.`}
 												>
-													-{slot.discount}
+													Discount −{afford.discount}
 												</span>
 											{/if}
 											{#each wDef.resources as res (res)}
 												<span
 													class="cnd-res-chip"
-													title={`${RESOURCE_META[res].label}: each controlled ${RESOURCE_META[res].label} grants +2 Production toward ${wDef.name}.`}
+													title={`${RESOURCE_META[res].label}: spend an owned token for +2 Production (+3 for Wilhelmina) toward ${wDef.name}; a controlled Natural Wonder of this type is reusable, not consumed.`}
 												>
 													<ResourceIcon resource={res} size={11} />
 													<span>{RESOURCE_META[res].label}</span>
@@ -559,7 +560,9 @@
 									data-wonder-affordability={cat}
 									data-production={afford.production}
 									data-cost={afford.cost}
-									title={`Potential total for ${viewedPlayer.name} using the current Industry slot/card, eligible Resources/Natural Wonders, and all available Industry Trade Tokens. Includes market/player discounts as production-equivalent bonuses, compared with the printed cost; discounts are counted once. Not a stored Production balance. Building still requires a normal turn and a free city (a city without a Wonder).`}
+									data-printed-cost={afford.printedCost}
+									data-discount={afford.discount}
+									title={`Potential total for ${viewedPlayer.name} using the current Industry slot/card, all eligible owned Resource tokens, matching reusable Natural Wonder resources, and all available Industry Trade Tokens. This is all available Production, not a selected payment. Printed cost ${afford.printedCost} − market/player discount ${afford.discount} = cost ${afford.cost}. Discounts reduce cost, never add Production. Not a stored Production balance. Building still requires a normal turn and a free city (a city without a Wonder).`}
 								>
 									<div class="cnd-w-affordability-label">
 										<span>Potential Production <strong class="cnd-num">{afford.production}</strong> / Cost <strong class="cnd-num">{afford.cost}</strong></span>
@@ -572,12 +575,12 @@
 										aria-valuemin={0}
 										aria-valuemax={afford.cost}
 										aria-valuenow={Math.min(afford.production, afford.cost)}
-										aria-valuetext={`${afford.production} potential Production against printed cost ${afford.cost}. ${affordabilityLabel}.`}
+										aria-valuetext={`${afford.production} potential Production against discounted cost ${afford.cost} (printed ${afford.printedCost}, discount ${afford.discount}). ${affordabilityLabel}.`}
 									>
 										<div
 											class="cnd-prog-fill"
 											class:met={afford.affordable}
-											style:width={`${Math.min(100, (afford.production / afford.cost) * 100)}%`}
+											style:width={`${afford.cost === 0 ? 100 : Math.min(100, (afford.production / afford.cost) * 100)}%`}
 										></div>
 									</div>
 								</div>
@@ -586,7 +589,7 @@
 										type="button"
 										class="cnd-btn cnd-btn-sm cnd-btn-primary cnd-w-build-btn"
 										data-drawer-build-wonder={cat}
-										title={`Open Industry in ActionTray pre-selected to build ${wDef.name} (Production ${afford.production}/${afford.cost})`}
+										title={`Open Industry with an affordable payment for ${wDef.name}, preserving Resource tokens first. Available Production ${afford.production} / Cost ${afford.cost}`}
 										onclick={() => onBuildWonder(cat)}
 									>
 										<Hammer size={12} />
@@ -609,6 +612,7 @@
 						{@const pCol = getPlayerColor(p, preferences)}
 						{@const pRes = getPlayerControlledResources(gameState, p.seat)}
 						{@const pNw = countPlayerNaturalWonders(gameState, p.seat)}
+						{@const pNatural = getPlayerNaturalWonderResources(gameState, p.seat)}
 						{@const pGov = p.government ? GOVERNMENTS[p.government] : null}
 						{@const cityCount = countPlayerCities(gameState, p.seat)}
 						{@const matureCount = countPlayerMatureCities(p.seat)}
@@ -725,7 +729,7 @@
 									{#each pRes as r, idx (`${r}-${idx}`)}
 										<span
 											class="cnd-res-chip"
-											title={`${RESOURCE_META[r].label}: +2 Production toward matching World Wonders.`}
+											title={`Owned ${RESOURCE_META[r].label} token: spend for +${p.leader === "wilhelmina" ? 3 : 2} Production toward a matching World Wonder; returned to supply.`}
 										>
 											<ResourceIcon resource={r} size={11} />
 											{RESOURCE_META[r].label}
@@ -734,9 +738,9 @@
 									{#if pNw > 0}
 										<span
 											class="cnd-badge-gold"
-											title={`${pNw} controlled Natural Wonder${pNw > 1 ? "s" : ""}: reusable +2 Production each toward any World Wonder.`}
+											title={`${pNw} controlled Natural Wonder${pNw > 1 ? "s" : ""}: reusable matching types (${pNatural.map((r) => RESOURCE_META[r].label).join(", ") || "none"}), never consumed. +${p.leader === "wilhelmina" ? 3 : 2} Production each only toward Wonders accepting that type.`}
 										>
-											<Mountain size={11} /> {pNw} Natural
+											<Mountain size={11} /> Reusable: {pNatural.map((r) => RESOURCE_META[r].label).join(", ") || `${pNw} Natural`}
 										</span>
 									{/if}
 								</div>

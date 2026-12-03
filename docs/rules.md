@@ -67,17 +67,21 @@ Deploy (from a **Mature City**) or move **1 Caravan** (2 Caravans at Tier II+) u
 
 ### Growth
 
-- **Build a District:** place 1 of your 5 unique Districts (_Campus, Commercial Hub, Industrial Zone, Encampment, Theater Square_) adjacent to a friendly City (within 2 spaces at Tier III+; 2 Districts at Tier IV) on `Difficulty ≤ Slot`.
+- **Build a District:** place 1 of your 5 unique Districts (_Campus, Commercial Hub, Industrial Zone, Encampment, Theater Square_) adjacent to a friendly City (within 2 spaces at Tier III+; 2 Districts at Tier IV) on `Difficulty ≤ Slot`. Districts may claim Natural Wonders and collect ordinary Resource tokens on their space.
 - **Reinforce Control Tokens:** flip your unreinforced Control Tokens to **Reinforced** (`+1` Defense, survives Barbarian raids by unreinforcing instead of vanishing). Tier I builds 1 District _or_ reinforces 1 token (+1 per Trade Token spent); Tier II+ does both.
 
 ### Industry
 
 Choose **Build City** or **Build World Wonder** (Tier IV _Robotics_ allows both):
 
-- **Build City:** place a new City on `Difficulty ≤ Slot` within 2 spaces of friendly territory (or on your Caravan/Army at Tier II+), at **distance ≥ 2 from all Cities, City-States, Forts, and Natural Wonders**, pathing around high terrain and Barbarians.
+- **Build City:** place a new City on `Difficulty ≤ Slot` within 2 spaces of friendly territory (or on your Caravan/Army at Tier II+), at **distance ≥ 2 from all Cities, City-States, Forts, and Natural Wonders**, pathing around high terrain and Barbarians. An uncollected Resource token blocks City construction: claim and collect it first.
   - A City becomes **Mature** (able to deploy Armies & Caravans) if it is your **Capital**, houses a **World Wonder**, or is adjacent to a friendly **District**.
 - **Build World Wonder:** build one of the 4 face-up Wonders if your total Production meets its cost:
-  `Production = Industry Slot + Tier Bonus + Trade Tokens + 2 per matching controlled Resource + 2 per controlled Natural Wonder + Market/Leader Discounts`.
+  `Production = Industry Slot + Tier/Card/Leader Bonuses + Trade Tokens spent + 2 per eligible Resource token spent + 2 per matching controlled Natural Wonder resource`.
+  - **Printed cost is fixed.** Market and player discounts reduce the cost: `Cost = max(0, Printed Cost − Discounts)`; they are not Production.
+  - **Ordinary Resources are consumable.** Claim a Resource hex with a Control Token or District to collect its token into your owned stock and remove it from the map. Only types printed on the chosen Wonder are eligible. Selected tokens are spent for **+2 Production each** (**+3 for Wilhelmina**) and returned to supply. Do not spend tokens that are not needed.
+  - **Natural Wonders are reusable and typed.** A controlled Natural Wonder provides its printed Resource type, not a wildcard for every Wonder. It contributes only when that type matches the chosen Wonder, and is never consumed or returned to supply (+3 instead of +2 for Wilhelmina).
+  - Each **Trade Token spent from Industry** adds **+1 Production**. Unspent Resources and Trade Tokens remain owned. Production is calculated for this Wonder build only; there is no stored Production balance.
 
 ### Military
 
@@ -96,7 +100,7 @@ Advance your **Tech Dial (0–24)** by your effective Science Slot (`+1` at Tier
 
 - **Upgrade Milestones:** crossing **3 & 6** unlocks **Tier II**, **10 & 14** unlocks **Tier III**, and **19 & 24** unlocks **Tier IV** Focus Cards (including your Leader's Unique Focus Card!). After 24, the dial loops back to 15.
 - **Tier II (_Mathematics_):** +1 Trade Token on any Focus Card.
-- **Tier III (_Replaceable Parts_):** take 1 Resource token from the supply.
+- **Tier III (_Replaceable Parts_):** take 1 Resource token of a type you do not already own as an ordinary Resource token from the supply.
 - **Tier IV (_Nuclear Fission_):** optionally launch a Nuclear Strike on a non-Capital hex within 3 spaces of friendly territory.
 
 ---

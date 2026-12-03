@@ -10,6 +10,7 @@
 		getEffectiveSlotValue,
 		getFocusCard,
 		getPlayerControlledResources,
+		getPlayerNaturalWonderResources,
 		getPlayerUnits,
 		getPlayerVictoryCardCount,
 		GOVERNMENTS,
@@ -215,6 +216,7 @@
 	{@const pGov = p.government ? GOVERNMENTS[p.government] : null}
 	{@const pRes = getPlayerControlledResources(gameState, p.seat)}
 	{@const pNw = countPlayerNaturalWonders(gameState, p.seat)}
+	{@const pNatural = getPlayerNaturalWonderResources(gameState, p.seat)}
 	{@const vcCount = getPlayerVictoryCardCount(gameState, p.seat)}
 	{@const cityCount = countPlayerCities(gameState, p.seat)}
 	{@const matureCount = countPlayerMatureCities(p.seat)}
@@ -453,19 +455,19 @@
 			{#if pRes.length > 0 || pNw > 0}
 				<div class="cnd-pd-section">
 					<div class="cnd-pd-sec-head">
-						<span>Resources &amp; Natural Wonders</span>
+						<span>Owned Resources &amp; reusable Natural Wonders</span>
 					</div>
 					<div class="cnd-pd-tags">
 						{#each pRes as r, idx (`${r}-${idx}`)}
-							<span class="cnd-pd-chip" title={`${RESOURCE_META[r].label}: +2 Wonder Production`}>
+							<span class="cnd-pd-chip" title={`Owned ${RESOURCE_META[r].label}: spend for +${p.leader === "wilhelmina" ? 3 : 2} Production toward a matching World Wonder; returned to supply.`}>
 								<ResourceIcon resource={r} size={11} />
 								{RESOURCE_META[r].label}
 							</span>
 						{/each}
 						{#if pNw > 0}
-							<span class="cnd-pd-chip cnd-pd-chip-gold" title={`${pNw} Natural Wonder(s): +2 Wonder Production each`}>
+							<span class="cnd-pd-chip cnd-pd-chip-gold" title={`${pNw} Natural Wonder(s): reusable ${pNatural.map((r) => RESOURCE_META[r].label).join(", ")}. +${p.leader === "wilhelmina" ? 3 : 2} Production each toward matching Wonders only; never consumed.`}>
 								<Mountain size={11} />
-								{pNw} Natural Wonder{pNw > 1 ? "s" : ""}
+								Reusable: {pNatural.map((r) => RESOURCE_META[r].label).join(", ") || `${pNw} Natural Wonders`}
 							</span>
 						{/if}
 					</div>

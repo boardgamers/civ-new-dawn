@@ -80,7 +80,7 @@ export const STANDARD_VICTORY_CARDS: readonly VictoryCardDef[] = [
 		id: "vc_hoarder_diplomatic",
 		kind: "standard",
 		agendas: [
-			{ id: "hoarder", name: "Hoarder", description: "Have at least 8 Trade Tokens across your Focus Cards." },
+			{ id: "hoarder", name: "Hoarder", description: "Have at least 5 Resource tokens and/or Natural Wonder tokens." },
 			{ id: "diplomatic", name: "Diplomatic", description: "Hold at least 3 Diplomacy Cards." },
 		],
 	},
@@ -104,7 +104,7 @@ export const STANDARD_VICTORY_CARDS: readonly VictoryCardDef[] = [
 		id: "vc_investor_governor",
 		kind: "standard",
 		agendas: [
-			{ id: "investor", name: "Investor", description: "Control or own at least 4 Resource tokens." },
+			{ id: "investor", name: "Investor", description: "Own at least 4 ordinary Resource tokens." },
 			{ id: "governor", name: "Governor", description: "Adopt a Government and control at least 2 Districts." },
 		],
 	},

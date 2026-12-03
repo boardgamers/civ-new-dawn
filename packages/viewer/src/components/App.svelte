@@ -282,6 +282,7 @@
 				...(spec.fortSlot ? { fortSlot: true } : {}),
 				...(spec.cityStateSlot ? { cityStateSlot: true } : {}),
 				...(spec.naturalWonder ? { naturalWonder: spec.naturalWonder } : {}),
+				...(spec.naturalWonderResource ? { naturalWonderResource: spec.naturalWonderResource } : {}),
 			};
 		});
 	});

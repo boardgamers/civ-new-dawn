@@ -1,6 +1,6 @@
 {
 	"name": "civ-new-dawn-engine",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Unofficial Sid Meier's Civilization: A New Dawn — Terra Incognita rules engine for boardgamers.space",
 	"license": "AGPL-3.0",
 	"files": [

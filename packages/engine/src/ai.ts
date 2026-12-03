@@ -1,7 +1,6 @@
 import { getFocusCard } from "./content/cards.js";
 import { LEADER_BY_ID } from "./content/leaders.js";
 import { VICTORY_CARD_BY_ID } from "./content/victory.js";
-import { WONDER_BY_ID } from "./content/wonders.js";
 import {
 	countPlayerCities,
 	countPlayerControlTokens,
@@ -10,14 +9,13 @@ import {
 	getEffectiveSlotValue,
 	getFocusSlot,
 	getPlayerCities,
-	getPlayerControlledResources,
 	getPlayerUnits,
 	hasBarbarianAt,
 	isHostileSpace,
 } from "./helpers.js";
 import { hexDistance, isMapEdge } from "./hex.js";
 import {
-	computeWonderProduction,
+	chooseWonderPayment,
 	getExpectedActor,
 	getLegalArmyPaths,
 	getLegalCaravanPaths,
@@ -284,8 +282,7 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 		const indSlot = getFocusSlot(player, "industry");
 		const indCard = getFocusCard(indSlot.cardId);
 		const indSlotValue = getEffectiveSlotValue(state, seat, "industry");
-		const playerCities = getPlayerCities(state, seat);
-		const controlledRes = getPlayerControlledResources(state, seat);
+		const playerCities = getPlayerCities(state, seat).filter((sp) => sp.city!.wonders.length === 0);
 
 		// Check affordable Wonders
 		if (playerCities.length > 0) {
@@ -294,28 +291,8 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 				if (!wId) {
 					continue;
 				}
-				const wonder = WONDER_BY_ID[wId]!;
-				const matchingRes = controlledRes.filter((r) => wonder.resources.includes(r));
-				const check = computeWonderProduction(
-					state,
-					seat,
-					cat,
-					indSlotValue,
-					indSlot.cardId,
-					matchingRes,
-					indSlot.tradeTokens
-				);
-				if (check.affordable) {
-					const baseProd = computeWonderProduction(
-						state,
-						seat,
-						cat,
-						indSlotValue,
-						indSlot.cardId,
-						matchingRes,
-						0
-					).production;
-					const tokensNeeded = Math.max(0, wonder.cost - baseProd);
+				const payment = chooseWonderPayment(state, seat, cat, indSlotValue, indSlot.cardId, indSlot.tradeTokens);
+				if (payment) {
 					let score = 68 + indSlotValue * 3;
 					if (
 						activeAgendas.has("industrious") ||
@@ -331,8 +308,7 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 							type: "playIndustry",
 							buildWonderCategory: cat as WonderCategory,
 							wonderCityAt: playerCities[0]!.coord,
-							spendResources: matchingRes,
-							spendTokens: Math.min(indSlot.tradeTokens, tokensNeeded),
+							...payment,
 						},
 						score,
 					});
@@ -343,7 +319,7 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 		// Check founding a City
 		const cityTargets = getLegalCityTargets(state, seat, indSlotValue, indCard.tier >= 2);
 		if (cityTargets.length > 0) {
-			const bestCity = [...cityTargets].sort((a, b) => (b.resource ? 1 : 0) - (a.resource ? 1 : 0))[0]!;
+			const bestCity = cityTargets[0]!;
 			const cityCount = countPlayerCities(state, seat);
 			let score = (cityCount < 3 ? 58 : 34) + indSlotValue * 4;
 			if (activeAgendas.has("populous") && cityCount < 4) {
@@ -424,6 +400,9 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 			if (chosen.some((sp) => sp.terrain === "naturalWonder")) {
 				score += 24;
 			}
+			if (activeAgendas.has("hoarder") && chosen.some((sp) => sp.resource || sp.terrain === "naturalWonder")) {
+				score += 18;
+			}
 			if (activeAgendas.has("expansionist") || activeAgendas.has("preservationist") || activeAgendas.has("explorer")) {
 				score += 18;
 			}
@@ -464,7 +443,7 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 				if (sp.cityState && sp.cityState.conqueredBy !== seat) {
 					s += activeAgendas.has("patron") || activeAgendas.has("diplomatic") ? 72 : 52;
 				} else if (sp.city && sp.city.owner !== seat) {
-					s += activeAgendas.has("diplomatic") || activeAgendas.has("hoarder") ? 65 : 46;
+					s += activeAgendas.has("diplomatic") ? 65 : 46;
 				} else {
 					if (tradeTargets.length > 0) {
 						const curD = Math.min(...tradeTargets.map((t) => hexDistance(start, t.coord)));
@@ -509,7 +488,7 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 		if (activeAgendas.has("technophile") || activeAgendas.has("scholarly")) {
 			score += 25;
 		}
-		const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0);
+		const availRes = ALL_RESOURCES.find((r) => state.resourceSupply[r] > 0 && !player.resources.includes(r));
 		const move: Move = {
 			type: "playScience",
 			...(sciCard.tier === 2 ? { bonusTokenCard: "military" } : {}),
