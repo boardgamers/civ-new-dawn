@@ -32,8 +32,6 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 	const store = new ViewerStore();
 	store.setPlayer(0);
 	store.setTheme(true);
-	// Default to 2D cartographic strategy view inside tutorials for instant crisp hex targeting (player can switch to 3D anytime)
-	store.setMapView("2d");
 
 	const controller = await createTutorial({
 		...lesson,

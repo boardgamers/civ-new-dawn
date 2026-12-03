@@ -872,7 +872,7 @@ async function run() {
 		assert.deepEqual(finalMoveErrors, [], `Unexpected move/clone error(s): ${finalMoveErrors.join("; ")}`);
 		assert.equal(await page.locator(".cnd-toast").count(), 0, "Unexpected error toast visible in viewer");
 
-		// 7. Interactive BGS Tutorial Suite Verification (all 6 chapters launch cleanly + Chapter 1 played end-to-end!)
+		// 7. All chapters default to 3D; play chapters 1 and 6 in 3D, with explicit 2D targeting coverage for the rest.
 		await page.setViewportSize({ width: 1400, height: 900 });
 		const allChapters = [
 			"focus-row-and-slots",
@@ -892,7 +892,7 @@ async function run() {
 			}
 		});
 
-		async function launchChapter(chapterId) {
+		async function launchChapter(chapterId, { use2dTargets = false } = {}) {
 			await page.evaluate(async (ch) => {
 				localStorage.clear();
 				window.__tutorialProgress = [];
@@ -908,6 +908,52 @@ async function run() {
 			await page.waitForSelector(".cnd-focus-card", { timeout: 5000 });
 			const titleText = await page.locator(".bgs-tutorial-heading strong").innerText();
 			assert.ok(titleText.includes("1/"), `Expected chapter ${chapterId} to start at step 1, got: "${titleText}"`);
+			await page.waitForSelector('[data-map-3d-canvas="true"]', { timeout: 5000 });
+			assert.equal(
+				await page.locator('[data-map-view="3d"]').getAttribute("aria-pressed"),
+				"true",
+				`${chapterId} should default to 3D`
+			);
+			assert.equal(await page.locator(".cnd-map-svg").count(), 0);
+			if (use2dTargets) {
+				// These chapters intentionally exercise the optional strategy view's SVG target labels.
+				await page.click('[data-map-view="2d"]');
+				await page.waitForSelector(".cnd-map-svg");
+			}
+		}
+
+		async function click3dTutorialTarget() {
+			// Use the public hover state to find a raycastable legal target, without exposing renderer internals.
+			const point = await page.evaluate(async () => {
+				const stage = document.querySelector('[data-map-view-active="3d"]');
+				const canvas = stage.querySelector("canvas");
+				const rect = canvas.getBoundingClientRect();
+				const candidates = [];
+				for (let y = rect.top + 16; y < rect.bottom - 16; y += 20) {
+					for (let x = rect.left + 16; x < rect.right - 16; x += 20) {
+						candidates.push({ x, y });
+					}
+				}
+				const distance = ({ x, y }) =>
+					(x - (rect.left + rect.width * 0.6)) ** 2 + (y - (rect.top + rect.height * 0.45)) ** 2;
+				candidates.sort((a, b) => distance(a) - distance(b));
+				for (const { x, y } of candidates) {
+					if (document.elementFromPoint(x, y) !== canvas) {
+						continue;
+					}
+					canvas.dispatchEvent(
+						new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, pointerType: "mouse" })
+					);
+					await new Promise(requestAnimationFrame);
+					if (stage.classList.contains("interactive-hover")) {
+						return { x, y };
+					}
+				}
+				return null;
+			});
+			assert.ok(point, "Expected an unobstructed legal tutorial target on the 3D board");
+			await page.mouse.click(point.x, point.y);
+			assert.equal(await page.locator("[data-confirm-action]").isEnabled(), true);
 		}
 
 		async function assertChapterCompleted(chapterId) {
@@ -972,7 +1018,7 @@ async function run() {
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="culture"]');
 		await page.waitForSelector('[data-action-tray="culture"]', { timeout: 3000 });
-		await page.locator(".cnd-hex-cell.interactive").first().click({ force: true });
+		await click3dTutorialTarget();
 		await page.click("[data-confirm-action]");
 		await page.waitForTimeout(180);
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
@@ -985,7 +1031,7 @@ async function run() {
 		await assertChapterCompleted("focus-row-and-slots");
 
 		// Chapter 2: cities-and-wonders (end-to-end)
-		await launchChapter(allChapters[1]);
+		await launchChapter(allChapters[1], { use2dTargets: true });
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="industry"]');
@@ -1003,7 +1049,7 @@ async function run() {
 		await assertChapterCompleted("cities-and-wonders");
 
 		// Chapter 3: caravans-and-diplomacy (end-to-end)
-		await launchChapter(allChapters[2]);
+		await launchChapter(allChapters[2], { use2dTargets: true });
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="economy"]');
@@ -1020,7 +1066,7 @@ async function run() {
 		await assertChapterCompleted("caravans-and-diplomacy");
 
 		// Chapter 4: armies-forts-and-combat (end-to-end)
-		await launchChapter(allChapters[3]);
+		await launchChapter(allChapters[3], { use2dTargets: true });
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="military"]');
@@ -1036,7 +1082,7 @@ async function run() {
 		await assertChapterCompleted("armies-forts-and-combat");
 
 		// Chapter 5: exploration-and-districts (end-to-end)
-		await launchChapter(allChapters[4]);
+		await launchChapter(allChapters[4], { use2dTargets: true });
 		await page.click('.bgs-tutorial-guide button[aria-label="Continue"]');
 		await page.waitForTimeout(120);
 		await page.click('[data-focus-card="economy"]');
