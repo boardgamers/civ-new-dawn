@@ -3,6 +3,7 @@ import type { GameState, Move } from "civ-new-dawn-engine";
 import { mount, unmount } from "svelte";
 import App from "./components/App.svelte";
 import { ViewerStore } from "./lib/viewer-state.svelte.js";
+import { isPlatformHosted } from "./lib/platform-theme.js";
 import "./styles/theme.css";
 import { mountTutorial } from "./tutorial.js";
 
@@ -19,9 +20,15 @@ function sanitizeUplinkPayload<T>(payload: T): T {
 
 function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 	const store = new ViewerStore();
+	store.platformHosted = isPlatformHosted(window);
 	store.configure({
 		sendMove: (move) => context.move(sanitizeUplinkPayload(move)),
 		setReplayInfo: (info) => context.setReplayInfo(sanitizeUplinkPayload(info)),
+		playerProfiles: {
+			openPlayer: context.openPlayer,
+			hoverPlayer: context.hoverPlayer,
+			leavePlayer: context.leavePlayer,
+		},
 	});
 
 	const app = mount(App, {
@@ -47,8 +54,8 @@ function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 		onPreferences(preferences) {
 			store.setPreferences(preferences);
 		},
-		onAvatars() {
-			// Avatars acknowledged for protocol completeness
+		onAvatars(avatars) {
+			store.setAvatars(avatars);
 		},
 		onTheme(theme) {
 			store.setTheme(theme.dark);

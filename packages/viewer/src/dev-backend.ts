@@ -3,7 +3,6 @@ import {
 	applyMove,
 	getExpectedActor,
 	initGame,
-	LEADER_BY_ID,
 	moveAICore,
 	wrapper,
 	type GameState,
@@ -73,12 +72,7 @@ export class DevBackend {
 	}
 
 	private createInitialState(cfg: DevSandboxConfig): GameState {
-		const gs = initGame(cfg.players, { leaderDraft: cfg.leaderDraft }, cfg.seed);
-		for (const p of gs.players) {
-			const leader = LEADER_BY_ID[p.leader];
-			p.name = leader.civilization;
-		}
-		return gs;
+		return initGame(cfg.players, { leaderDraft: cfg.leaderDraft }, cfg.seed);
 	}
 
 	getState(): GameState {

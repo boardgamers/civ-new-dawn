@@ -13,6 +13,7 @@
 		type Terrain,
 	} from "civ-new-dawn-engine";
 	import { Columns3, Compass, Droplet, Flame, Gem, LocateFixed, Minus, Plus } from "lucide-svelte";
+	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
 	import {
 		DISTRICT_META,
 		FOCUS_META,
@@ -41,6 +42,7 @@
 		preferences: ViewerPreferences | null;
 		highlights: Map<HexKey, HexHighlight>;
 		previewPath?: HexCoord[];
+		piecePreviews?: ActionPiecePreview[];
 		explorePreview?: ExplorePreviewHex[];
 		selectedUnitId?: string | null;
 		inspectedKey?: HexKey | null;
@@ -56,6 +58,7 @@
 		preferences,
 		highlights,
 		previewPath = [],
+		piecePreviews = [],
 		explorePreview = [],
 		selectedUnitId = null,
 		inspectedKey = null,
@@ -454,6 +457,8 @@
 <div
 	bind:this={containerEl}
 	class="cnd-map-stage"
+	data-map-view-active="2d"
+	data-action-preview-count={piecePreviews.length}
 	class:dragging
 	role="application"
 	aria-label="Terra Incognita interactive hex map"
@@ -998,8 +1003,57 @@
 					/>
 				{/each}
 			{/if}
+
+			<!-- Intention-only pieces: keep the actual board intact and allow clicks through. -->
+			{#each piecePreviews as piece, pieceIndex (piece.id)}
+				{@const pt = hexToPixel(piece.coord)}
+				{@const col = seatColor(piece.owner)}
+				{@const sp = gameState.map[piece.key]}
+				{@const unit = piece.kind === "army" || piece.kind === "caravan"}
+				{@const unitIndex = unit ? piecePreviews.slice(0, pieceIndex).filter((other) => other.key === piece.key && (other.kind === "army" || other.kind === "caravan")).length : 0}
+				{@const occupied = sp?.city || sp?.cityState || sp?.district || sp?.fort || sp?.control || unitsByKey.has(piece.key)}
+				{@const offset = unit && (occupied || unitIndex > 0) ? (unitIndex % 2 === 0 ? 15 : -15) : 0}
+				<g
+					data-action-preview={piece.kind}
+					data-preview-key={piece.key}
+					transform={`translate(${pt.x + offset},${pt.y + (offset ? 12 : 0)})`}
+					opacity="0.55"
+					pointer-events="none"
+				>
+					<title>{piece.label} · unconfirmed</title>
+					{#if piece.kind === "control" || piece.kind === "reinforce"}
+						{#if piece.kind === "control"}
+							<circle r="11.5" fill={col} stroke="#f5edd8" stroke-width="1.8" stroke-dasharray="3 2" />
+							<circle r="4.5" fill="#fff" />
+						{/if}
+						{#if piece.kind === "reinforce" || piece.reinforced}
+							<circle r="16.5" fill="none" stroke="#f5d68a" stroke-width="2.6" stroke-dasharray="6 2.2" />
+							<path d="M 0 -7 L 6 -4 V 2 Q 6 6 0 9 Q -6 6 -6 2 V -4 Z" fill="#fff4d9" stroke={col} stroke-width="1" />
+						{/if}
+					{:else if piece.kind === "city"}
+						<circle r="14.5" fill={col} stroke="#f4ead4" stroke-width="2" stroke-dasharray="3 2" />
+						<rect x="-6" y="-3" width="12" height="8" rx="1" fill="#fff" />
+						<polygon points="-7.5,-3 0,-9 7.5,-3" fill="#ffe596" />
+					{:else if piece.kind === "district"}
+						{@const meta = DISTRICT_META[piece.districtType]}
+						<polygon points={hexPolygonPoints(0, 0, 17)} fill={col} stroke={meta.color} stroke-width="2.6" stroke-dasharray="3 2" />
+						<polygon points={hexPolygonPoints(0, 0, 12.8)} fill="rgba(8,14,24,0.45)" stroke="#fff" stroke-width="0.8" />
+						<text y="3.2" text-anchor="middle" fill="#fff" font-size="7.8" font-weight="800">{meta.short}</text>
+					{:else if piece.kind === "army"}
+						<path d="M 0 -12 L 10.5 -7.5 V 2 Q 10.5 9 0 13 Q -10.5 9 -10.5 2 V -7.5 Z" fill={col} stroke="#ff9e85" stroke-width="2" stroke-dasharray="3 2" />
+						<text y="3" text-anchor="middle" fill="#fff" font-size="9" font-weight="900">⚔</text>
+					{:else}
+						<polygon points="0,-12 12,0 0,12 -12,0" fill={col} stroke="#ffd97a" stroke-width="2" stroke-dasharray="3 2" />
+						<text y="3.2" text-anchor="middle" fill="#fff7d6" font-size="8.5" font-weight="900">C</text>
+					{/if}
+				</g>
+			{/each}
 		</g>
 	</svg>
+
+	{#if piecePreviews.length > 0}
+		<div class="cnd-piece-preview-note" role="status">Translucent pieces · unconfirmed</div>
+	{/if}
 
 	<!-- Map Zoom & Fit Controls (top-right) -->
 	<div class="cnd-map-controls">
@@ -1026,6 +1080,34 @@
 </div>
 
 <style>
+	.cnd-piece-preview-note {
+		position: absolute;
+		top: 12px;
+		left: 50%;
+		transform: translateX(-50%);
+		white-space: nowrap;
+		padding: 6px 10px;
+		border-radius: 6px;
+		background: var(--cnd-bg-panel);
+		color: var(--cnd-text);
+		font-size: 11px;
+		pointer-events: none;
+	}
+
+	@media (max-width: 640px) {
+		.cnd-piece-preview-note {
+			/* Keep the status accessible without covering a compact map's flags or controls. */
+			top: 0;
+			left: 0;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			transform: none;
+		}
+	}
+
 	.cnd-map-stage {
 		position: relative;
 		flex: 1;

@@ -39,6 +39,7 @@
 		preferences: ViewerPreferences | null;
 		activeDrawer: DrawerKind;
 		darkTheme: boolean;
+		showThemeToggle?: boolean;
 		mapView: "3d" | "2d";
 		replayActive: boolean;
 		canAct?: boolean;
@@ -57,6 +58,7 @@
 		preferences,
 		activeDrawer,
 		darkTheme,
+		showThemeToggle = true,
 		mapView,
 		replayActive,
 		canAct = false,
@@ -349,21 +351,23 @@
 			</button>
 		</div>
 
-		<!-- Theme Toggle -->
-		<button
-			type="button"
-			class="cnd-btn cnd-btn-icon cnd-theme-btn"
-			data-theme-toggle
-			title={darkTheme ? "Day expedition · light theme" : "Night expedition · dark theme"}
-			aria-label="Toggle theme"
-			onclick={onToggleTheme}
-		>
-			{#if darkTheme}
-				<Sun size={15} />
-			{:else}
-				<Moon size={15} />
-			{/if}
-		</button>
+		<!-- The BGS host owns its theme; keep a manual control only in standalone playtests. -->
+		{#if showThemeToggle}
+			<button
+				type="button"
+				class="cnd-btn cnd-btn-icon cnd-theme-btn"
+				data-theme-toggle
+				title={darkTheme ? "Day expedition · light theme" : "Night expedition · dark theme"}
+				aria-label="Toggle theme"
+				onclick={onToggleTheme}
+			>
+				{#if darkTheme}
+					<Sun size={15} />
+				{:else}
+					<Moon size={15} />
+				{/if}
+			</button>
+		{/if}
 	</div>
 
 	{#if techPopoverOpen}

@@ -934,10 +934,18 @@ async function run() {
 						candidates.push({ x, y });
 					}
 				}
-				const distance = ({ x, y }) =>
-					(x - (rect.left + rect.width * 0.6)) ** 2 + (y - (rect.top + rect.height * 0.45)) ** 2;
+				// Culture targets are beside our capital, not necessarily near the map center.
+				// Searching there first avoids hundreds of software-rendered frames on large boards.
+				const capital = stage.querySelector(".cnd-flag-capital.active")?.getBoundingClientRect();
+				const centerX = capital ? capital.left + capital.width / 2 : rect.left + rect.width * 0.6;
+				const centerY = capital ? capital.bottom + 40 : rect.top + rect.height * 0.45;
+				const distance = ({ x, y }) => (x - centerX) ** 2 + (y - centerY) ** 2;
 				candidates.sort((a, b) => distance(a) - distance(b));
+				const deadline = performance.now() + 30000;
 				for (const { x, y } of candidates) {
+					if (performance.now() > deadline) {
+						break;
+					}
 					if (document.elementFromPoint(x, y) !== canvas) {
 						continue;
 					}

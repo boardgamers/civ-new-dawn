@@ -43,6 +43,8 @@
 		SLOT_TERRAIN_LABELS,
 		TIER_ROMAN,
 	} from "../lib/ui-helpers.js";
+	import type { PlayerProfiles } from "../lib/viewer-state.svelte.js";
+	import PlayerIdentity from "./PlayerIdentity.svelte";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
@@ -52,6 +54,9 @@
 		state: GameState;
 		viewerSeat: number | undefined;
 		preferences: ViewerPreferences | null;
+		avatars?: readonly string[];
+		profiles?: PlayerProfiles | null;
+		showPlayerAccounts?: boolean;
 		hoveredPlayerId: number | null;
 		selectedPlayerId: number | null;
 		onHoverPlayer: (seat: number | null) => void;
@@ -63,6 +68,9 @@
 		state: gameState,
 		viewerSeat,
 		preferences,
+		avatars = [],
+		profiles = null,
+		showPlayerAccounts = true,
 		hoveredPlayerId,
 		selectedPlayerId,
 		onHoverPlayer,
@@ -142,7 +150,7 @@
 				class:selected={isSelected}
 				data-roster-player={p.seat}
 				style={`--p-col:${pCol};`}
-				title={`${p.name} (${lDef.name}): Hover to highlight territory · Click to focus Capital & inspect Focus Row`}
+				title={`${lDef.civilization} (${lDef.name})${showPlayerAccounts ? ` · ${p.name}` : ""}: Hover to highlight territory · Click to focus Capital & inspect Focus Row`}
 				onmouseenter={() => onHoverPlayer(p.seat)}
 				onmouseleave={() => {
 					if (hoveredPlayerId === p.seat) {
@@ -161,7 +169,7 @@
 
 				<div class="cnd-roster-info">
 					<div class="cnd-roster-name-line">
-						<span class="cnd-roster-civ cnd-serif">{p.name}</span>
+						<span class="cnd-roster-civ cnd-serif">{lDef.civilization}</span>
 						{#if isYou}
 							<span class="cnd-you-tag" title="Your civilization">You</span>
 						{/if}
@@ -169,7 +177,11 @@
 							<span class="cnd-active-dot" title="Active turn"></span>
 						{/if}
 					</div>
-					<span class="cnd-roster-leader">{lDef.name}</span>
+					{#if showPlayerAccounts}
+						<PlayerIdentity seat={p.seat} name={p.name} avatar={avatars[p.seat]} {preferences} {profiles} />
+					{:else}
+						<span class="cnd-roster-leader">{lDef.name}</span>
+					{/if}
 					<div class="cnd-roster-stats">
 						<span class="cnd-rstat cnd-rstat-gold cnd-num" title={`Victory Cards: ${vcCount} / 4 to win`}>
 							<GameIcon kind="victory" size={15} />
@@ -219,14 +231,14 @@
 		class="cnd-player-detail cnd-atlas-frame cnd-scroll"
 		data-player-detail={p.seat}
 		style={`--p-col:${pCol};`}
-		aria-label={`${p.name} civilization details`}
+		aria-label={`${lDef.civilization} civilization details`}
 	>
 		<!-- Header -->
 		<div class="cnd-pd-head">
 			<CivEmblem leader={p.leader} color={pCol} size={32} active={isActive} />
 			<div class="cnd-pd-title">
 				<div class="cnd-pd-name-row">
-					<h3 class="cnd-serif">{p.name}</h3>
+					<h3 class="cnd-serif">{lDef.civilization}</h3>
 					{#if isYou}
 						<span class="cnd-you-tag">You</span>
 					{/if}
@@ -234,9 +246,17 @@
 						<span class="cnd-pd-active-pill">Active</span>
 					{/if}
 				</div>
+				{#if showPlayerAccounts}
+					<PlayerIdentity seat={p.seat} name={p.name} avatar={avatars[p.seat]} {preferences} {profiles} />
+				{/if}
 				<span class="cnd-pd-leader">{lDef.name}</span>
 			</div>
 			<div class="cnd-pd-actions">
+				{#if showPlayerAccounts && profiles}
+					<button type="button" class="cnd-btn cnd-btn-sm cnd-btn-icon" title={`Open ${p.name}'s BGS profile`} aria-label={`Open ${p.name}'s BGS profile`} onclick={() => profiles?.openPlayer(p.seat)}>
+						<Users size={13} />
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="cnd-btn cnd-btn-sm cnd-btn-icon"

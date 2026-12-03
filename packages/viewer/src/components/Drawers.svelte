@@ -32,6 +32,7 @@
 		Hammer,
 		Handshake,
 		Layers,
+		Minus,
 		Mountain,
 		Palette,
 		Shield,
@@ -49,6 +50,8 @@
 		TIER_ROMAN,
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
+	import type { PlayerProfiles } from "../lib/viewer-state.svelte.js";
+	import PlayerIdentity from "./PlayerIdentity.svelte";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
@@ -59,8 +62,15 @@
 		state: GameState;
 		viewedPlayer: PlayerState;
 		preferences: ViewerPreferences | null;
+		avatars?: readonly string[];
+		profiles?: PlayerProfiles | null;
+		showPlayerAccounts?: boolean;
 		activeDrawer: DrawerKind;
+		minimized?: boolean;
+		layer?: number;
 		canAct?: boolean;
+		onActivate: () => void;
+		onMinimize: () => void;
 		onClose: () => void;
 		onBuildWonder?: (category: WonderCategory) => void;
 	}
@@ -69,8 +79,15 @@
 		state: gameState,
 		viewedPlayer,
 		preferences,
+		avatars = [],
+		profiles = null,
+		showPlayerAccounts = true,
 		activeDrawer,
+		minimized = false,
+		layer = 45,
 		canAct = false,
+		onActivate,
+		onMinimize,
 		onClose,
 		onBuildWonder,
 	}: Props = $props();
@@ -183,7 +200,17 @@
 </script>
 
 {#if activeDrawer}
-	<aside class="cnd-drawer" data-drawer={activeDrawer} aria-label={activeDrawer}>
+	<aside
+		class="cnd-drawer"
+		class:minimized
+		style:z-index={layer}
+		inert={minimized}
+		data-drawer={activeDrawer}
+		data-minimized={minimized}
+		aria-label={activeDrawer}
+		onpointerdown={onActivate}
+		onfocusin={onActivate}
+	>
 		<div class="cnd-drawer-head">
 			{#if activeDrawer === "eventDial"}
 				<Compass size={16} class="cnd-ico-gold" />
@@ -204,6 +231,16 @@
 			<button
 				type="button"
 				class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto"
+				data-drawer-minimize
+				aria-label="Minimize drawer"
+				title="Minimize window to inspect the map"
+				onclick={onMinimize}
+			>
+				<Minus size={14} />
+			</button>
+			<button
+				type="button"
+				class="cnd-btn cnd-btn-sm cnd-btn-icon"
 				aria-label="Close drawer"
 				onclick={onClose}
 			>
@@ -480,7 +517,10 @@
 							</div>
 
 							{#if wDef}
-								{@const afford = canAct ? canAffordMarketWonder(gameState, viewedPlayer.seat, cat) : null}
+								{@const afford = canAffordMarketWonder(gameState, viewedPlayer.seat, cat)}
+								{@const affordabilityLabel = afford.production < afford.cost
+									? `Need ${afford.cost - afford.production}`
+									: afford.hasWonderlessCity ? "Affordable" : "Needs a free city"}
 								<div class="cnd-w-main">
 									<WonderArt wonderId={wDef.id} category={cat} size="md" />
 									<div class="cnd-w-info">
@@ -514,7 +554,34 @@
 										<p class="cnd-w-desc">{wDef.description}</p>
 									</div>
 								</div>
-								{#if afford?.affordable && onBuildWonder}
+								<div
+									class="cnd-w-affordability"
+									data-wonder-affordability={cat}
+									data-production={afford.production}
+									data-cost={afford.cost}
+									title={`Potential total for ${viewedPlayer.name} using the current Industry slot/card, eligible Resources/Natural Wonders, and all available Industry Trade Tokens. Includes market/player discounts as production-equivalent bonuses, compared with the printed cost; discounts are counted once. Not a stored Production balance. Building still requires a normal turn and a free city (a city without a Wonder).`}
+								>
+									<div class="cnd-w-affordability-label">
+										<span>Potential Production <strong class="cnd-num">{afford.production}</strong> / Cost <strong class="cnd-num">{afford.cost}</strong></span>
+										<strong class:affordable={afford.affordable}>{affordabilityLabel}</strong>
+									</div>
+									<div
+										class="cnd-prog-bar"
+										role="meter"
+										aria-label={`${wDef.name} potential Production`}
+										aria-valuemin={0}
+										aria-valuemax={afford.cost}
+										aria-valuenow={Math.min(afford.production, afford.cost)}
+										aria-valuetext={`${afford.production} potential Production against printed cost ${afford.cost}. ${affordabilityLabel}.`}
+									>
+										<div
+											class="cnd-prog-fill"
+											class:met={afford.affordable}
+											style:width={`${Math.min(100, (afford.production / afford.cost) * 100)}%`}
+										></div>
+									</div>
+								</div>
+								{#if canAct && afford.affordable && onBuildWonder}
 									<button
 										type="button"
 										class="cnd-btn cnd-btn-sm cnd-btn-primary cnd-w-build-btn"
@@ -565,8 +632,12 @@
 										active={p.seat === gameState.activePlayer && !gameState.ended}
 									/>
 									<div class="cnd-p-names">
-										<strong class="cnd-serif">{p.name}</strong>
-										<span class="cnd-p-leader">{lDef.name}</span>
+										<strong class="cnd-serif" title={lDef.name}>{lDef.civilization}</strong>
+										{#if showPlayerAccounts}
+											<PlayerIdentity seat={p.seat} name={p.name} avatar={avatars[p.seat]} {preferences} {profiles} />
+										{:else}
+											<span class="cnd-p-leader">{lDef.name}</span>
+										{/if}
 									</div>
 								</div>
 								<span
@@ -777,6 +848,12 @@
 		animation: drawer-arrive 200ms ease-out;
 	}
 
+	/* Visibility (rather than unmounting) keeps scroll and local selections intact. */
+	.cnd-drawer.minimized {
+		visibility: hidden;
+		pointer-events: none;
+	}
+
 	.cnd-drawer-head {
 		display: flex;
 		align-items: center;
@@ -808,7 +885,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 20px 18px 28px;
+		padding: 20px 18px calc(28px + var(--cnd-panel-shelf-height, 0px));
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
@@ -1180,6 +1257,33 @@
 		font-size: 13px;
 	}
 
+	.cnd-w-affordability {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding-top: 12px;
+		border-top: 1px solid var(--cnd-border-subtle);
+	}
+
+	.cnd-w-affordability-label {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 5px 10px;
+		font-size: 12px;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-w-affordability-label strong {
+		font-weight: 600;
+		color: var(--cnd-text);
+	}
+
+	.cnd-w-affordability-label strong.affordable {
+		color: var(--cnd-success);
+	}
+
 	.cnd-w-build-btn {
 		width: 100%;
 		justify-content: space-between;
@@ -1407,7 +1511,7 @@
 			padding: 16px;
 		}
 		.cnd-drawer-body {
-			padding: 16px 14px 24px;
+			padding: 16px 14px calc(24px + var(--cnd-panel-shelf-height, 0px));
 		}
 		.cnd-card-box {
 			padding: 14px;

@@ -634,12 +634,12 @@
 	.cnd-tray {
 		position: absolute;
 		left: 50%;
-		bottom: 12px;
+		bottom: calc(12px + var(--cnd-panel-shelf-height, 0px));
 		transform: translateX(-50%);
 		width: max-content;
 		min-width: min(580px, calc(100% - 24px));
 		max-width: calc(100% - 24px);
-		max-height: calc(100% - 24px);
+		max-height: calc(100% - 24px - var(--cnd-panel-shelf-height, 0px));
 		display: flex;
 		flex-direction: column;
 		border-radius: 8px;
@@ -978,7 +978,8 @@
 
 	@media (max-width: 760px) {
 		.cnd-tray {
-			bottom: 8px;
+			bottom: calc(8px + var(--cnd-panel-shelf-height, 0px));
+			max-height: calc(100% - 16px - var(--cnd-panel-shelf-height, 0px));
 			width: calc(100% - 16px);
 			min-width: 0;
 			max-width: calc(100% - 16px);

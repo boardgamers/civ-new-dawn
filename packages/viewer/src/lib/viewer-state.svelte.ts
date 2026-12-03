@@ -1,6 +1,10 @@
 import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
+import type { ViewerCommands } from "@boardgamers/protocol/viewer";
+
 import type { GameState, Move } from "civ-new-dawn-engine";
 import { wrapper } from "civ-new-dawn-engine";
+
+export type PlayerProfiles = Pick<ViewerCommands<Move>, "openPlayer" | "hoverPlayer" | "leavePlayer">;
 
 /**
  * Unwraps any Svelte 5 `$state` reactive proxies and returns a plain structured-cloneable copy.
@@ -20,6 +24,10 @@ export class ViewerStore {
 	darkTheme = $state<boolean>(true);
 	mapView = $state<"3d" | "2d">("3d");
 	preferences = $state.raw<ViewerPreferences | null>(null);
+	avatars = $state.raw<readonly string[]>([]);
+	isTutorial = false;
+	platformHosted = false;
+	playerProfiles: PlayerProfiles | null = null;
 	lastError = $state<string | null>(null);
 	movePending = $state<boolean>(false);
 	tutorialBlocked = $state<boolean>(false);
@@ -56,9 +64,11 @@ export class ViewerStore {
 	configure(handlers: {
 		sendMove: (move: Move) => boolean;
 		setReplayInfo?: (info: { start: number; current: number; end: number }) => boolean;
+		playerProfiles?: PlayerProfiles;
 	}): void {
 		this.sendMoveFn = handlers.sendMove;
 		this.setReplayInfoFn = handlers.setReplayInfo ?? null;
+		this.playerProfiles = handlers.playerProfiles ?? null;
 	}
 
 	setState(state: GameState): void {
@@ -80,6 +90,10 @@ export class ViewerStore {
 
 	setPlayer(index: number | undefined): void {
 		this.playerIndex = index;
+	}
+
+	setAvatars(avatars: readonly string[]): void {
+		this.avatars = [...avatars];
 	}
 
 	setTheme(dark: boolean): void {
@@ -166,6 +180,7 @@ export class ViewerStore {
 	}
 
 	destroy(): void {
+		this.playerProfiles?.leavePlayer();
 		if (this.errorTimer !== null) {
 			clearTimeout(this.errorTimer);
 			this.errorTimer = null;

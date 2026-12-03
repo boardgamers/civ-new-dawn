@@ -17,7 +17,8 @@
 		type TileSide,
 		type WonderCategory,
 	} from "civ-new-dawn-engine";
-	import { AlertTriangle, Compass, Sparkles, X } from "lucide-svelte";
+	import { AlertTriangle, Compass, Maximize2, Sparkles, X } from "lucide-svelte";
+	import { tick } from "svelte";
 	import {
 		ActionDraft,
 		computeHexContextualActions,
@@ -50,6 +51,19 @@
 
 	const draft = new ActionDraft();
 	let activeDrawer = $state<DrawerKind>(null);
+	// Keep opened drawers mounted when minimized, preserving filters and scroll positions.
+	let openedDrawers = $state<Exclude<DrawerKind, null>[]>([]);
+	let foregroundPanel = $state<"prompt" | "drawer">("prompt");
+	let promptMinimized = $state(false);
+	let panelShelfHeight = $state(0);
+	const minimizedDrawers = $derived(openedDrawers.filter((drawer) => drawer !== activeDrawer));
+	const drawerLabels: Record<Exclude<DrawerKind, null>, string> = {
+		eventDial: "Event Dial",
+		victory: "Victory Cards",
+		wonders: "World Wonders",
+		players: "Civilizations",
+		journal: "Action Journal",
+	};
 	let pinnedHexKey = $state<HexKey | null>(null);
 	let hoveredHexKey = $state<HexKey | null>(null);
 	let hoveredPlayerId = $state<number | null>(null);
@@ -63,6 +77,46 @@
 	const gameState = $derived(store.displayState);
 	const viewerSeat = $derived(store.playerIndex);
 	const expectedSeat = $derived(gameState ? getExpectedActor(gameState) : undefined);
+	const promptLabel = $derived.by(() => {
+		switch (gameState?.pending?.kind) {
+			case "combat":
+				return "Battle";
+			case "techUpgrade":
+				return "Technology Upgrade";
+			case "exploreTile":
+				return "Explore Tile";
+			case "districtActivation":
+				return "District Activation";
+			case "governmentAdoption":
+				return "Government Adoption";
+			case "bonusSlotOne":
+				return "Capitalism Bonus";
+			case "leaderDraft":
+				return "Leader Draft";
+			default:
+				return gameState?.ended ? "Final Standings" : null;
+		}
+	});
+	const hasMinimizedPanels = $derived((promptMinimized && promptLabel !== null) || minimizedDrawers.length > 0);
+	const canResolvePrompt = $derived(
+		!!gameState?.pending && !promptMinimized && !store.replayActive &&
+		!store.movePending && !store.tutorialBlocked && !gameState.ended &&
+		viewerSeat !== undefined && expectedSeat === viewerSeat
+	);
+
+	// Only a genuinely new/changed choice comes forward automatically. Viewer-only
+	// changes (theme, map view, drawer state) must not restore a minimized prompt.
+	let lastPromptIdentity = "";
+	$effect(() => {
+		const identity = JSON.stringify([gameState?.pending ?? null, gameState?.ended ?? false]);
+		if (identity !== lastPromptIdentity) {
+			lastPromptIdentity = identity;
+			promptMinimized = false;
+			if (gameState?.pending || gameState?.ended) {
+				foregroundPanel = "prompt";
+			}
+		}
+	});
 
 	// The player whose Focus Row / Tech Dial / Victory Progress we display
 	const viewedPlayer = $derived.by(() => {
@@ -246,12 +300,15 @@
 			return;
 		}
 
+		// Minimized mandatory choices are inspection-only: a map click must not
+		// silently resolve a district target while its controls are out of sight.
+		if (gameState.pending && !canResolvePrompt) {
+			pinnedHexKey = space.key;
+			return;
+		}
+
 		// Handle map-click resolution for Theater Square / Encampment District Activation
-		if (
-			gameState.pending?.kind === "districtActivation" &&
-			viewerSeat !== undefined &&
-			expectedSeat === viewerSeat
-		) {
+		if (gameState.pending?.kind === "districtActivation" && canResolvePrompt) {
 			const item = gameState.pending.queue[0];
 			if (item && item.districtType === "theaterSquare") {
 				const sp = gameState.map[item.districtKey];
@@ -339,7 +396,7 @@
 			draft.activateBuildWonder(gameState, viewedPlayer.seat, category);
 			return;
 		}
-		activeDrawer = "wonders";
+		openDrawer("wonders");
 	}
 
 	function handleActivateScience(): void {
@@ -413,8 +470,62 @@
 		}
 	}
 
+	function openDrawer(drawer: Exclude<DrawerKind, null>): void {
+		if (!openedDrawers.includes(drawer)) {
+			openedDrawers = [...openedDrawers, drawer];
+		}
+		activeDrawer = drawer;
+		foregroundPanel = "drawer";
+	}
+
+	function closeDrawer(drawer: Exclude<DrawerKind, null>): void {
+		openedDrawers = openedDrawers.filter((item) => item !== drawer);
+		if (activeDrawer === drawer) {
+			activeDrawer = null;
+		}
+	}
+
 	function toggleDrawer(drawer: Exclude<DrawerKind, null>): void {
-		activeDrawer = activeDrawer === drawer ? null : drawer;
+		// A toolbar click raises a covered/minimized panel instead of closing it.
+		const coveredByPrompt = promptLabel !== null && !promptMinimized && foregroundPanel === "prompt";
+		if (activeDrawer === drawer && !coveredByPrompt) {
+			closeDrawer(drawer);
+		} else {
+			openDrawer(drawer);
+		}
+	}
+
+	async function minimizeDrawer(drawer: Exclude<DrawerKind, null>): Promise<void> {
+		if (activeDrawer === drawer) {
+			activeDrawer = null;
+		}
+		await tick();
+		document.querySelector<HTMLButtonElement>(`[data-restore-drawer="${drawer}"]`)?.focus();
+	}
+
+	async function restoreDrawer(drawer: Exclude<DrawerKind, null>): Promise<void> {
+		openDrawer(drawer);
+		await tick();
+		document.querySelector<HTMLButtonElement>(`[data-drawer="${drawer}"] [data-drawer-minimize]`)?.focus();
+	}
+
+	async function minimizePrompt(): Promise<void> {
+		promptMinimized = true;
+		await tick();
+		document.querySelector<HTMLButtonElement>("[data-restore-prompt]")?.focus();
+	}
+
+	async function restorePrompt(): Promise<void> {
+		promptMinimized = false;
+		foregroundPanel = "prompt";
+		await tick();
+		document.querySelector<HTMLButtonElement>("[data-prompt-minimize]")?.focus();
+	}
+
+	function submitPrompt(move: Move): void {
+		if (canResolvePrompt) {
+			submitMove(move);
+		}
 	}
 
 	function submitMove(move: Move): void {
@@ -433,6 +544,7 @@
 			preferences={store.preferences}
 			{activeDrawer}
 			darkTheme={store.darkTheme}
+			showThemeToggle={!store.platformHosted}
 			mapView={store.mapView}
 			replayActive={store.replayActive}
 			canAct={canPlayFocusCard}
@@ -444,13 +556,19 @@
 			onActivateScience={handleActivateScience}
 		/>
 
-		<main class="cnd-main" data-tutorial="map" class:has-drawer={activeDrawer !== null}>
+		<main
+			class="cnd-main"
+			data-tutorial="map"
+			class:has-drawer={activeDrawer !== null}
+			style={`--cnd-panel-shelf-height: ${hasMinimizedPanels ? panelShelfHeight + 10 : 0}px;`}
+		>
 			{#if store.mapView === "3d"}
 				<HexMap3D
 					state={gameState}
 					preferences={store.preferences}
 					{highlights}
 					{previewPath}
+					piecePreviews={canPlayFocusCard && viewedPlayer ? draft.computePiecePreviews(gameState, viewedPlayer.seat) : []}
 					{explorePreview}
 					{selectedUnitId}
 					inspectedKey={pinnedHexKey}
@@ -468,6 +586,7 @@
 					preferences={store.preferences}
 					{highlights}
 					{previewPath}
+					piecePreviews={canPlayFocusCard && viewedPlayer ? draft.computePiecePreviews(gameState, viewedPlayer.seat) : []}
 					{explorePreview}
 					{selectedUnitId}
 					inspectedKey={pinnedHexKey}
@@ -485,6 +604,9 @@
 				state={gameState}
 				{viewerSeat}
 				preferences={store.preferences}
+				avatars={store.avatars}
+				profiles={store.playerProfiles}
+				showPlayerAccounts={!store.isTutorial}
 				{hoveredPlayerId}
 				{selectedPlayerId}
 				onHoverPlayer={(seat) => (hoveredPlayerId = seat)}
@@ -545,29 +667,71 @@
 				/>
 			{/if}
 
-			<Drawers
-				state={gameState}
-				{viewedPlayer}
-				preferences={store.preferences}
-				{activeDrawer}
-				canAct={canPlayFocusCard}
-				onClose={() => (activeDrawer = null)}
-				onBuildWonder={handleDrawerBuildWonder}
-			/>
+			{#each openedDrawers as drawer (drawer)}
+				<Drawers
+					state={gameState}
+					{viewedPlayer}
+					preferences={store.preferences}
+					avatars={store.avatars}
+					profiles={store.playerProfiles}
+					showPlayerAccounts={!store.isTutorial}
+					activeDrawer={drawer}
+					minimized={activeDrawer !== drawer}
+					layer={foregroundPanel === "drawer" ? 65 : 45}
+					canAct={canPlayFocusCard}
+					onActivate={() => (foregroundPanel = "drawer")}
+					onMinimize={() => minimizeDrawer(drawer)}
+					onClose={() => closeDrawer(drawer)}
+					onBuildWonder={handleDrawerBuildWonder}
+				/>
+			{/each}
 
 			<!-- Prompts & Modals (floating bar for Explore/District, modal overlay for Combat/Tech/Gov/Draft/GameOver) -->
 			<PromptModal
 				state={gameState}
 				{viewerSeat}
 				preferences={store.preferences}
+				minimized={promptMinimized}
+				onMinimize={minimizePrompt}
+				onActivate={() => (foregroundPanel = "prompt")}
 				{exploreIndex}
 				{exploreSide}
 				onExploreChange={(nextIdx, nextSide) => {
 					exploreIndex = nextIdx;
 					exploreSide = nextSide;
 				}}
-				onSubmit={submitMove}
+				onSubmit={submitPrompt}
 			/>
+
+			{#if hasMinimizedPanels}
+				<nav class="cnd-minimized-panels" aria-label="Minimized windows" bind:clientHeight={panelShelfHeight}>
+					{#if promptMinimized && promptLabel}
+						<button
+							type="button"
+							class="cnd-btn cnd-minimized-chip cnd-pending-chip"
+							data-restore-prompt
+							aria-label={`Restore ${promptLabel}`}
+							title={gameState.pending ? "Choice still pending. Restore to continue; normal actions remain locked." : "Restore final standings"}
+							onclick={restorePrompt}
+						>
+							<Maximize2 size={14} />
+							<span>{gameState.pending ? "Pending choice" : "Minimized"} · {promptLabel}</span>
+						</button>
+					{/if}
+					{#each minimizedDrawers as drawer (drawer)}
+						<button
+							type="button"
+							class="cnd-btn cnd-minimized-chip"
+							data-restore-drawer={drawer}
+							aria-label={`Restore ${drawerLabels[drawer]}`}
+							title={`Restore ${drawerLabels[drawer]} (minimized)`}
+							onclick={() => restoreDrawer(drawer)}
+						>
+							<Maximize2 size={14} /> {drawerLabels[drawer]}
+						</button>
+					{/each}
+				</nav>
+			{/if}
 		</main>
 
 		<!-- Error Toast -->
@@ -611,6 +775,38 @@
 		overflow: hidden;
 	}
 
+
+	/* The shelf stays above every panel, but only its compact buttons intercept
+	   pointer events so the uncovered board remains pannable. */
+	.cnd-minimized-panels {
+		position: absolute;
+		bottom: 10px;
+		right: 10px;
+		left: 10px;
+		display: flex;
+		justify-content: flex-end;
+		align-items: flex-end;
+		flex-wrap: wrap;
+		gap: 6px;
+		pointer-events: none;
+		z-index: 70;
+	}
+
+	.cnd-minimized-chip {
+		pointer-events: auto;
+		min-height: 36px;
+		max-width: 100%;
+		background: var(--cnd-bg-panel-solid);
+		box-shadow: var(--cnd-shadow-md);
+		font-size: 12px;
+		white-space: normal;
+		text-align: left;
+	}
+
+	.cnd-pending-chip {
+		border-color: var(--cnd-gold);
+		color: var(--cnd-gold-bright);
+	}
 
 	/* Floating onboarding & live-hover cue banner — ZERO map layout shift */
 	.cnd-turn-cue {

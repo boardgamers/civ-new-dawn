@@ -44,6 +44,7 @@ import {
 	type ResourceType,
 	type WonderCategory,
 } from "civ-new-dawn-engine";
+import { computeActionPiecePreviews, type ActionPiecePreview } from "./action-piece-preview.js";
 import { TIER_ROMAN, type HexHighlight } from "./ui-helpers.js";
 
 export interface ScienceHoverPreview {
@@ -1180,6 +1181,10 @@ export class ActionDraft {
 		return map;
 	}
 
+	computePiecePreviews(state: GameState, seat: number): ActionPiecePreview[] {
+		return computeActionPiecePreviews(state, seat, this);
+	}
+
 	computePreviewPath(state: GameState, seat: number): HexCoord[] {
 		const focus = this.selectedFocus;
 		if (focus === "economy") {
@@ -1277,7 +1282,7 @@ export class ActionDraft {
 					!hasBarbarianAt(state, space.coord) &&
 					getTerrainDifficulty(player, space.terrain) <= slotValue
 				) {
-					this.cultureMoveTo = space.coord;
+					this.cultureMoveTo = this.cultureMoveTo && hexKey(this.cultureMoveTo) === space.key ? null : space.coord;
 					return true;
 				}
 				return false;
@@ -1296,6 +1301,20 @@ export class ActionDraft {
 			}
 		} else if (focus === "economy") {
 			const maxCaravans = card.tier >= 2 ? 2 : 1;
+			const queuedIndex = this.caravanActions.findIndex((action) => {
+				const end = action.path.at(-1) ?? action.deployAt;
+				return end && hexKey(end) === space.key;
+			});
+			if (queuedIndex >= 0 && (!this.activeCaravanSource || this.caravanActions.length >= maxCaravans)) {
+				const removed = this.caravanActions[queuedIndex]!;
+				this.caravanActions = this.caravanActions.filter((_, index) => index !== queuedIndex);
+				this.activeCaravanSource = removed.unitId
+					? { kind: "unit", id: removed.unitId }
+					: removed.deployAt
+						? { kind: "deploy", coord: removed.deployAt }
+						: null;
+				return true;
+			}
 			if (this.caravanActions.length >= maxCaravans || !this.activeCaravanSource) {
 				return false;
 			}
@@ -1381,6 +1400,20 @@ export class ActionDraft {
 			}
 		} else if (focus === "military") {
 			const maxArmies = card.tier >= 2 ? 2 : 1;
+			const queuedIndex = this.armyActions.findIndex((action) => {
+				const end = action.path.at(-1) ?? action.deployAt;
+				return end && hexKey(end) === space.key;
+			});
+			if (queuedIndex >= 0 && (!this.activeArmySource || this.armyActions.length >= maxArmies)) {
+				const removed = this.armyActions[queuedIndex]!;
+				this.armyActions = this.armyActions.filter((_, index) => index !== queuedIndex);
+				this.activeArmySource = removed.unitId
+					? { kind: "unit", id: removed.unitId }
+					: removed.deployAt
+						? { kind: "deploy", coord: removed.deployAt }
+						: null;
+				return true;
+			}
 			if (this.armyActions.length >= maxArmies || !this.activeArmySource) {
 				return false;
 			}

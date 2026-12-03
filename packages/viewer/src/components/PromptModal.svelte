@@ -30,11 +30,11 @@
 		Compass,
 		Crown,
 		Dices,
+		Minus,
 		RotateCcw,
 		Sparkles,
 		Star,
 		Swords,
-		X,
 	} from "lucide-svelte";
 	import { FOCUS_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import DistrictIcon from "./DistrictIcon.svelte";
@@ -46,6 +46,9 @@
 		preferences: ViewerPreferences | null;
 		exploreIndex: number;
 		exploreSide: TileSide;
+		minimized?: boolean;
+		onActivate: () => void;
+		onMinimize: () => void;
 		onExploreChange: (nextIndex: number, nextSide: TileSide) => void;
 		onSubmit: (move: Move) => void;
 	}
@@ -56,11 +59,13 @@
 		preferences,
 		exploreIndex,
 		exploreSide,
+		minimized = false,
+		onActivate,
+		onMinimize,
 		onExploreChange,
 		onSubmit,
 	}: Props = $props();
 
-	let dismissedGameOver = $state(false);
 	let bonusTokA = $state<FocusType>("military");
 	let bonusTokB = $state<FocusType>("industry");
 	let commercialFocus = $state<FocusType>("economy");
@@ -157,6 +162,33 @@
 	});
 </script>
 
+{#snippet minimizeControl()}
+	<button
+		type="button"
+		class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto"
+		data-prompt-minimize
+		aria-label="Minimize prompt"
+		title="Minimize to inspect the map — your choice stays pending"
+		onclick={onMinimize}
+	>
+		<Minus size={16} />
+	</button>
+{/snippet}
+
+<!-- Keep the prompt DOM mounted: minimizing must not discard a choice, form
+     selection, exploration preview, or scroll position. Only presentation changes. -->
+{#if pending || gameState.ended}
+<div
+	class="cnd-prompt-layer"
+	class:minimized
+	inert={minimized}
+	data-prompt-panel
+	data-minimized={minimized}
+	role="region"
+	aria-label={gameState.ended ? "Final standings" : "Pending game choice"}
+	onpointerdown={onActivate}
+	onfocusin={onActivate}
+>
 <!-- 1. COMBAT MODAL -->
 {#if pending?.kind === "combat"}
 	{@const c = pending.combat}
@@ -172,6 +204,7 @@
 				<Swords size={18} class="cnd-ico-danger" />
 				<h2 class="cnd-serif">Battle at ({c.target.q}, {c.target.r})</h2>
 				<span class="cnd-target-badge">{c.targetKind}</span>
+				{@render minimizeControl()}
 			</div>
 
 			<div class="cnd-combat-grid">
@@ -273,6 +306,7 @@
 			<div class="cnd-modal-head">
 				<GameIcon kind="tech" size={18} />
 				<h2 class="cnd-serif">Technology Upgrade: Tier {TIER_ROMAN[pending.unlockedTier]}</h2>
+				{@render minimizeControl()}
 			</div>
 			<p class="cnd-modal-sub">
 				{#if isMyPrompt}
@@ -337,6 +371,7 @@
 		<div class="cnd-dock-head">
 			<Compass size={16} class="cnd-ico-gold" />
 			<strong class="cnd-serif">Explore Uncharted Tile ({pending.drawnTileId})</strong>
+			{@render minimizeControl()}
 			<span class="cnd-dock-sub">
 				{#if isMyPrompt}
 					Previewing placement {safeExploreIdx + 1}/{activeExploreList.length} on map
@@ -421,6 +456,7 @@
 		<div class="cnd-dock-head">
 			<DistrictIcon district={ctx.item.districtType} size={15} />
 			<strong class="cnd-serif">Activate {ctx.def.name} ({ctx.item.districtKey})</strong>
+			{@render minimizeControl()}
 			<span class="cnd-dock-sub">{ctx.player.name}: {ctx.def.description}</span>
 		</div>
 
@@ -524,6 +560,7 @@
 			<div class="cnd-modal-head">
 				<GameIcon kind="government" size={18} />
 				<h2 class="cnd-serif">Government Adoption</h2>
+				{@render minimizeControl()}
 			</div>
 			<p class="cnd-modal-sub">
 				{#if isMyPrompt}
@@ -574,6 +611,7 @@
 			<div class="cnd-modal-head">
 				<Sparkles size={18} class="cnd-ico-gold" />
 				<h2 class="cnd-serif">Capitalism: Bonus Slot-1 Action</h2>
+				{@render minimizeControl()}
 			</div>
 			<p class="cnd-modal-sub">
 				{#if isMyPrompt}
@@ -634,6 +672,7 @@
 			<div class="cnd-modal-head">
 				<Crown size={18} class="cnd-ico-gold" />
 				<h2 class="cnd-serif">Draft Your Civilization Leader</h2>
+				{@render minimizeControl()}
 			</div>
 			<p class="cnd-modal-sub">
 				{#if isMyPrompt}
@@ -674,20 +713,13 @@
 	</div>
 
 <!-- 8. GAME OVER MODAL -->
-{:else if gameState.ended && !dismissedGameOver}
+{:else if gameState.ended}
 	<div class="cnd-modal-backdrop" data-prompt-modal="gameOver">
 		<div class="cnd-modal">
 			<div class="cnd-modal-head">
 				<GameIcon kind="victory" size={18} />
 				<h2 class="cnd-serif">A New Dawn: Victory!</h2>
-				<button
-					type="button"
-					class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto"
-					aria-label="Close"
-					onclick={() => (dismissedGameOver = true)}
-				>
-					<X size={14} />
-				</button>
+				{@render minimizeControl()}
 			</div>
 			<p class="cnd-modal-sub">
 				Winner:
@@ -724,22 +756,36 @@
 			</table>
 
 			<div class="cnd-modal-foot">
-				<button type="button" class="cnd-btn cnd-btn-primary" onclick={() => (dismissedGameOver = true)}>
+				<button type="button" class="cnd-btn cnd-btn-primary" onclick={onMinimize}>
 					Inspect Final Map
 				</button>
 			</div>
 		</div>
 	</div>
 {/if}
+</div>
+{/if}
 
 <style>
+	.cnd-prompt-layer {
+		position: absolute;
+		inset: 0;
+		z-index: 60;
+		pointer-events: none;
+	}
+
+	.cnd-prompt-layer.minimized {
+		visibility: hidden;
+	}
+
 	.cnd-modal-backdrop {
 		position: absolute;
 		inset: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 24px;
+		padding: 24px 24px calc(24px + var(--cnd-panel-shelf-height, 0px));
+		pointer-events: auto;
 		background: var(--cnd-bg-backdrop);
 		backdrop-filter: blur(7px);
 		z-index: 60;
@@ -1041,13 +1087,14 @@
 	/* Floating Non-blocking Prompts (Explore & District Activation) — zero map shift */
 	.cnd-dock-prompt {
 		position: absolute;
+		pointer-events: auto;
 		left: 50%;
-		bottom: 12px;
+		bottom: calc(12px + var(--cnd-panel-shelf-height, 0px));
 		transform: translateX(-50%);
 		width: max-content;
 		min-width: min(540px, calc(100% - 24px));
 		max-width: calc(100% - 24px);
-		max-height: calc(100% - 24px);
+		max-height: calc(100% - 24px - var(--cnd-panel-shelf-height, 0px));
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -1347,7 +1394,7 @@
 
 	@media (max-width: 600px) {
 		.cnd-modal-backdrop {
-			padding: 12px;
+			padding: 12px 12px calc(12px + var(--cnd-panel-shelf-height, 0px));
 		}
 		.cnd-modal {
 			padding: 20px 16px;

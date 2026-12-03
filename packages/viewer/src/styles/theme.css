@@ -92,8 +92,8 @@
 .cnd-tutorial-session:has(.cnd-root[data-theme="light"]) {
 	/* Day expedition: limestone, sage linen, and patinated bronze. */
 	--cnd-bg-canvas: #e6e9de;
-	--cnd-bg-ocean-inner: #cedbd0;
-	--cnd-bg-ocean-outer: #afc5ba;
+	--cnd-bg-ocean-inner: #8fa99b;
+	--cnd-bg-ocean-outer: #708e84;
 	--cnd-bg-panel: rgba(244, 243, 232, 0.97);
 	--cnd-bg-panel-solid: #f2f1e6;
 	--cnd-bg-elevated: #faf8ee;

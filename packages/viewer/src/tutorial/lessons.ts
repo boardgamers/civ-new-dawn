@@ -378,7 +378,7 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 		{
 			id: "wonders-intro",
 			title: "Fuel {icon:wonder} World Wonders with {icon:resource} Resources (+2)",
-			text: "Each {icon:wonder} World Wonder costs Production equal to your Industry slot + {icon:trade} Trade Tokens + 2 per matching controlled {icon:resource} Resource + 2 per controlled {icon:naturalWonder} Natural Wonder. You control matching {icon:resource} Resources and 2 {icon:trade} Trade Tokens on Industry, enough to build a Cultural {icon:wonder} Wonder right now!",
+			text: "Each {icon:wonder} World Wonder has a fixed Production cost. Your Industry slot provides Production; eligible {icon:resource} Resources and spent {icon:trade} Trade Tokens add to it. Reach the cost to build. You can already afford a Cultural {icon:wonder} Wonder.",
 			target: "wonders",
 		},
 		{

@@ -5,6 +5,7 @@ import { mount, tick, unmount } from "svelte";
 import App from "./components/App.svelte";
 import { hydrateInlineGameIcons } from "./lib/game-icons.js";
 import { ViewerStore } from "./lib/viewer-state.svelte.js";
+import { isPlatformHosted, listenForTutorialTheme } from "./lib/platform-theme.js";
 import "./styles/theme.css";
 import { lessons } from "./tutorial/lessons.js";
 import "./tutorial/tutorial.css";
@@ -30,6 +31,8 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 	}
 
 	const store = new ViewerStore();
+	store.isTutorial = true;
+	store.platformHosted = isPlatformHosted(window);
 	store.setPlayer(0);
 	store.setTheme(true);
 
@@ -54,6 +57,7 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 		store.clearError();
 	});
 
+	const cleanupTheme = listenForTutorialTheme(target, (dark) => store.setTheme(dark));
 	const app = mount(App, { target: game, props: { store } });
 	await tick();
 
@@ -91,6 +95,7 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 	syncLayout();
 
 	return () => {
+		cleanupTheme();
 		resize.disconnect();
 		unsubscribeIcons();
 		cleanupGuide();

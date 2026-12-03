@@ -13,6 +13,8 @@
 	import { Compass, Flag, LocateFixed, Minus, Plus, RotateCw, SlidersHorizontal } from "lucide-svelte";
 	import { onDestroy, onMount } from "svelte";
 	import * as THREE from "three";
+	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
+	import { buildActionPiecePreviews3D } from "../lib/map3d-action-preview.js";
 	import {
 		axialToWorld3D,
 		buildBoard3D,
@@ -37,6 +39,7 @@
 		preferences: ViewerPreferences | null;
 		highlights: Map<HexKey, HexHighlight>;
 		previewPath?: HexCoord[];
+		piecePreviews?: ActionPiecePreview[];
 		explorePreview?: ExplorePreviewHex[];
 		selectedUnitId?: string | null;
 		inspectedKey?: HexKey | null;
@@ -54,6 +57,7 @@
 		preferences,
 		highlights,
 		previewPath = [],
+		piecePreviews = [],
 		explorePreview = [],
 		selectedUnitId = null,
 		inspectedKey = null,
@@ -85,10 +89,12 @@
 	let groundGroup: THREE.Group | null = null;
 	let boardGroup: THREE.Group | null = null;
 	let overlayGroup: THREE.Group | null = null;
+	let piecePreviewGroup: THREE.Group | null = null;
 
 	const groundTracker = new ResourceTracker();
 	const boardTracker = new ResourceTracker();
 	const overlayTracker = new ResourceTracker();
+	const piecePreviewTracker = new ResourceTracker();
 
 	let pickMeshes: THREE.Mesh[] = [];
 	let pulsingMeshes: THREE.Mesh[] = [];
@@ -145,7 +151,7 @@
 					worldY: topY + (sp.city.isCapital ? 1.12 : 0.72),
 					worldZ: z,
 					leader: owner.leader,
-					name: owner.name || LEADER_BY_ID[owner.leader].civilization,
+					name: LEADER_BY_ID[owner.leader].civilization,
 					color: getPlayerColor(owner, preferences),
 					isActive: owner.seat === gameState.activePlayer && !gameState.ended,
 				});
@@ -807,6 +813,20 @@
 		);
 	});
 
+	// Draft pieces are separate from both the cached board and pointer-hover overlays.
+	$effect(() => {
+		if (!ready || !scene) {
+			return;
+		}
+		if (piecePreviewGroup) {
+			scene.remove(piecePreviewGroup);
+		}
+		piecePreviewTracker.disposeAll();
+		piecePreviewGroup = buildActionPiecePreviews3D(gameState, preferences, piecePreviews, piecePreviewTracker);
+		scene.add(piecePreviewGroup);
+		renderNow();
+	});
+
 	// Smooth camera focus flight when clicking a player in PlayerRoster
 	let lastFocusSeq = -1;
 	$effect(() => {
@@ -841,10 +861,14 @@
 			if (overlayGroup) {
 				scene.remove(overlayGroup);
 			}
+			if (piecePreviewGroup) {
+				scene.remove(piecePreviewGroup);
+			}
 		}
 		groundTracker.disposeAll();
 		boardTracker.disposeAll();
 		overlayTracker.disposeAll();
+		piecePreviewTracker.disposeAll();
 		pickMeshes = [];
 		pulsingMeshes = [];
 
@@ -871,6 +895,7 @@
 	class:dragging={draggingMode !== "none"}
 	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey) && !highlights.get(hoveredKey)?.kind.startsWith("preview")}
 	data-map-view-active="3d"
+	data-action-preview-count={piecePreviews.length}
 	data-board-rebuild-count={boardRebuildCount}
 	data-preview-highlight-count={[...highlights.values()].filter((h) => h.kind.startsWith("preview")).length}
 	role="application"
@@ -932,6 +957,15 @@
 		{/each}
 	</div>
 
+	{#if piecePreviews.length > 0}
+		<div class="cnd-piece-preview-note" role="status">
+			Translucent pieces · unconfirmed
+			{#each piecePreviews as piece (piece.id)}
+				<span class="cnd-preview-description" data-action-preview={piece.kind} data-preview-key={piece.key}>{piece.label}.</span>
+			{/each}
+		</div>
+	{/if}
+
 	<!-- Compact 3D Camera Controls (top-right, matching HexMap.svelte) -->
 	<div class="cnd-map-controls">
 		<button type="button" class="cnd-btn cnd-btn-icon" title="Zoom In" aria-label="Zoom in" onclick={() => zoomBy(0.82)}>
@@ -981,6 +1015,42 @@
 </div>
 
 <style>
+	.cnd-piece-preview-note {
+		position: absolute;
+		top: 12px;
+		left: 50%;
+		transform: translateX(-50%);
+		white-space: nowrap;
+		padding: 6px 10px;
+		border-radius: 6px;
+		background: var(--cnd-bg-panel);
+		color: var(--cnd-text);
+		font-size: 11px;
+		pointer-events: none;
+	}
+
+	.cnd-preview-description {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	@media (max-width: 640px) {
+		.cnd-piece-preview-note {
+			/* Keep the status accessible without covering a compact map's flags or controls. */
+			top: 0;
+			left: 0;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			transform: none;
+		}
+	}
+
 	.cnd-map-stage {
 		position: relative;
 		flex: 1;

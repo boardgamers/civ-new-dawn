@@ -172,7 +172,8 @@ function createFeltTexture(darkTheme: boolean, tracker: ResourceTracker): THREE.
 	canvas.height = size;
 	const ctx = canvas.getContext("2d");
 	if (ctx) {
-		ctx.fillStyle = darkTheme ? "#102e32" : "#b3c3b9";
+		// Mid-tone sage keeps the light table distinct from ivory cards under the scene lighting.
+		ctx.fillStyle = darkTheme ? "#102e32" : "#6b8a80";
 		ctx.fillRect(0, 0, size, size);
 		for (let y = 0; y < size; y += 1) {
 			for (let x = 0; x < size; x += 1) {
@@ -217,7 +218,7 @@ function createTerrainGrain(tracker: ResourceTracker): THREE.CanvasTexture {
 }
 
 /** Bevelled, solid die-cut pieces. Cap and edge groups can use different ceramic glazes. */
-function createBeveledHex(radius: number, height: number): THREE.ExtrudeGeometry {
+export function createBeveledHex(radius: number, height: number): THREE.ExtrudeGeometry {
 	const shape = new THREE.Shape();
 	const bevel = Math.min(0.035, height / 4);
 	for (let i = 0; i < 6; i += 1) {
@@ -877,41 +878,19 @@ export function buildBoard3D(
 			});
 		}
 
-		// Control Token (player-colored beveled hex border + disc; elevated crenellated shield ring when Reinforced)
+		// Control Token (the draft preview uses the same miniature geometry)
 		if (sp.control) {
-			const pMat = getPlayerMat(sp.control.owner);
-			const ring = new THREE.Mesh(controlHexRingGeo, pMat);
-			ring.position.set(x, topY + 0.018, z);
-			group.add(ring);
-
-			const disc = new THREE.Mesh(
-				tracker.geo(new THREE.CylinderGeometry(0.28, 0.32, sp.control.reinforced ? 0.14 : 0.08, 12)),
-				pMat
+			const control = createControlPiece3D(
+				sp.control.reinforced,
+				getPlayerMat(sp.control.owner),
+				marbleMat,
+				goldMat,
+				tracker,
+				false,
+				controlHexRingGeo
 			);
-			disc.position.set(x, topY + (sp.control.reinforced ? 0.07 : 0.04), z);
-			disc.castShadow = true;
-			group.add(disc);
-
-			const seal = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12)), marbleMat);
-			seal.position.set(x, topY + (sp.control.reinforced ? 0.15 : 0.085), z);
-			group.add(seal);
-
-			if (sp.control.reinforced) {
-				// Elevated crenellated golden shield ring
-				const shieldTorus = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.42, 0.045, 8, 18)), goldMat);
-				shieldTorus.rotation.x = Math.PI / 2;
-				shieldTorus.position.set(x, topY + 0.14, z);
-				group.add(shieldTorus);
-
-				for (let b = 0; b < 6; b += 1) {
-					const a = (b * Math.PI) / 3;
-					const merlon = new THREE.Mesh(tracker.geo(createBeveledBlock(0.12, 0.14, 0.07)), goldMat);
-					merlon.position.set(x + Math.cos(a) * 0.42, topY + 0.19, z + Math.sin(a) * 0.42);
-					merlon.rotation.y = -a + Math.PI / 2;
-					merlon.castShadow = true;
-					group.add(merlon);
-				}
-			}
+			control.position.set(x, topY, z);
+			group.add(control);
 		}
 
 		// Fort (stone octagonal bastion tower)
@@ -1087,59 +1066,7 @@ export function buildBoard3D(
 					uGroup.add(selRing);
 				}
 
-				if (unit.kind === "army") {
-					// Tactical Army pawn: pedestal + shield + raised battle banner
-					const base = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 10)), goldMat);
-					base.position.y = 0.05;
-					uGroup.add(base);
-
-					const shield = new THREE.Mesh(tracker.geo(createBeveledBlock(0.24, 0.34, 0.1)), pMat);
-					shield.position.y = 0.26;
-					shield.castShadow = true;
-					uGroup.add(shield);
-
-					const pole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6)), goldMat);
-					pole.position.set(0.11, 0.36, 0);
-					uGroup.add(pole);
-
-					const banner = new THREE.Mesh(tracker.geo(createBeveledBlock(0.24, 0.16, 0.03)), pMat);
-					banner.position.set(0.22, 0.56, 0);
-					banner.castShadow = true;
-					uGroup.add(banner);
-				} else {
-					// Caravan Wagon pawn: chassis + wheels + curved canopy
-					const chassis = new THREE.Mesh(tracker.geo(createBeveledBlock(0.38, 0.1, 0.22)), woodMat);
-					chassis.position.y = 0.11;
-					chassis.castShadow = true;
-					uGroup.add(chassis);
-
-					const canopy = new THREE.Mesh(
-						tracker.geo(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 10, 1, false, 0, Math.PI)),
-						pMat
-					);
-					canopy.rotation.z = Math.PI / 2;
-					canopy.rotation.x = -Math.PI / 2;
-					canopy.position.y = 0.16;
-					canopy.castShadow = true;
-					uGroup.add(canopy);
-
-					const trim = new THREE.Mesh(tracker.geo(createBeveledBlock(0.36, 0.04, 0.25)), goldMat);
-					trim.position.y = 0.16;
-					uGroup.add(trim);
-
-					const wheelGeo = tracker.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10));
-					wheelGeo.rotateX(Math.PI / 2);
-					for (const [wx, wz] of [
-						[-0.12, 0.12],
-						[0.12, 0.12],
-						[-0.12, -0.12],
-						[0.12, -0.12],
-					] as const) {
-						const w = new THREE.Mesh(wheelGeo, woodMat);
-						w.position.set(wx, 0.07, wz);
-						uGroup.add(w);
-					}
-				}
+				uGroup.add(createUnitPiece3D(unit.kind, pMat, goldMat, woodMat, tracker));
 
 				uGroup.position.set(x + ox, topY, z + oz);
 				group.add(uGroup);
@@ -1314,7 +1241,120 @@ function addResourcePiece3D(
 	parent.add(instance);
 }
 
-function addDistrictPiece3D(
+/** Shared token miniature for the real board and its disposable draft layer. */
+export function createControlPiece3D(
+	reinforced: boolean,
+	pMat: THREE.Material,
+	marbleMat: THREE.Material,
+	goldMat: THREE.Material,
+	tracker: ResourceTracker,
+	reinforcementOnly = false,
+	ringGeometry?: THREE.BufferGeometry
+): THREE.Group {
+	const g = new THREE.Group();
+	if (!reinforcementOnly) {
+		const ring = new THREE.Mesh(ringGeometry ?? tracker.geo(createHexRingGeometry(0.68, 0.84)), pMat);
+		ring.position.set(0, 0.018, 0);
+		g.add(ring);
+
+		const disc = new THREE.Mesh(
+			tracker.geo(new THREE.CylinderGeometry(0.28, 0.32, reinforced ? 0.14 : 0.08, 12)),
+			pMat
+		);
+		disc.position.set(0, reinforced ? 0.07 : 0.04, 0);
+		disc.castShadow = true;
+		g.add(disc);
+
+		const seal = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12)), marbleMat);
+		seal.position.set(0, reinforced ? 0.15 : 0.085, 0);
+		g.add(seal);
+	}
+
+	if (reinforced) {
+		// Elevated crenellated golden shield ring
+		const shieldTorus = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.42, 0.045, 8, 18)), goldMat);
+		shieldTorus.rotation.x = Math.PI / 2;
+		shieldTorus.position.set(0, 0.14, 0);
+		g.add(shieldTorus);
+
+		for (let b = 0; b < 6; b += 1) {
+			const a = (b * Math.PI) / 3;
+			const merlon = new THREE.Mesh(tracker.geo(createBeveledBlock(0.12, 0.14, 0.07)), goldMat);
+			merlon.position.set(Math.cos(a) * 0.42, 0.19, Math.sin(a) * 0.42);
+			merlon.rotation.y = -a + Math.PI / 2;
+			merlon.castShadow = true;
+			g.add(merlon);
+		}
+	}
+	return g;
+}
+
+/** Shared destination pawn; no selection rings or board ownership changes. */
+export function createUnitPiece3D(
+	kind: "army" | "caravan",
+	pMat: THREE.Material,
+	goldMat: THREE.Material,
+	woodMat: THREE.Material,
+	tracker: ResourceTracker
+): THREE.Group {
+	const uGroup = new THREE.Group();
+	if (kind === "army") {
+		// Tactical Army pawn: pedestal + shield + raised battle banner
+		const base = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 10)), goldMat);
+		base.position.y = 0.05;
+		uGroup.add(base);
+
+		const shield = new THREE.Mesh(tracker.geo(createBeveledBlock(0.24, 0.34, 0.1)), pMat);
+		shield.position.y = 0.26;
+		shield.castShadow = true;
+		uGroup.add(shield);
+
+		const pole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6)), goldMat);
+		pole.position.set(0.11, 0.36, 0);
+		uGroup.add(pole);
+
+		const banner = new THREE.Mesh(tracker.geo(createBeveledBlock(0.24, 0.16, 0.03)), pMat);
+		banner.position.set(0.22, 0.56, 0);
+		banner.castShadow = true;
+		uGroup.add(banner);
+	} else {
+		// Caravan Wagon pawn: chassis + wheels + curved canopy
+		const chassis = new THREE.Mesh(tracker.geo(createBeveledBlock(0.38, 0.1, 0.22)), woodMat);
+		chassis.position.y = 0.11;
+		chassis.castShadow = true;
+		uGroup.add(chassis);
+
+		const canopy = new THREE.Mesh(
+			tracker.geo(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 10, 1, false, 0, Math.PI)),
+			pMat
+		);
+		canopy.rotation.z = Math.PI / 2;
+		canopy.rotation.x = -Math.PI / 2;
+		canopy.position.y = 0.16;
+		canopy.castShadow = true;
+		uGroup.add(canopy);
+
+		const trim = new THREE.Mesh(tracker.geo(createBeveledBlock(0.36, 0.04, 0.25)), goldMat);
+		trim.position.y = 0.16;
+		uGroup.add(trim);
+
+		const wheelGeo = tracker.geo(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10));
+		wheelGeo.rotateX(Math.PI / 2);
+		for (const [wx, wz] of [
+			[-0.12, 0.12],
+			[0.12, 0.12],
+			[-0.12, -0.12],
+			[0.12, -0.12],
+		] as const) {
+			const w = new THREE.Mesh(wheelGeo, woodMat);
+			w.position.set(wx, 0.07, wz);
+			uGroup.add(w);
+		}
+	}
+	return uGroup;
+}
+
+export function addDistrictPiece3D(
 	parent: THREE.Group,
 	districtType: DistrictType,
 	pMat: THREE.Material,
