@@ -975,11 +975,15 @@ async function run() {
 			const sessionRect = document.querySelector(".cnd-tutorial-session")?.getBoundingClientRect();
 			const mapRect = document.querySelector(".cnd-main")?.getBoundingClientRect();
 			const focusRect = document.querySelector(".cnd-focus-dock")?.getBoundingClientRect();
+			const guide = document.querySelector(".cnd-tutorial-guide-host");
 			return {
 				vh: window.innerHeight,
 				appH: appRect?.height ?? 0,
 				sessionH: sessionRect?.height ?? 0,
 				mapH: mapRect?.height ?? 0,
+				mapTop: (mapRect?.top ?? 0) - (appRect?.top ?? 0),
+				guideWidth: guide.getBoundingClientRect().width,
+				guidePosition: getComputedStyle(guide).position,
 				focusBottom: focusRect?.bottom ?? 0,
 			};
 		});
@@ -999,6 +1003,41 @@ async function run() {
 			Math.abs(tutorialLayout.focusBottom - tutorialLayout.vh) <= 2,
 			`Expected Focus Row docked flush to bottom of viewport, got ${JSON.stringify(tutorialLayout)}`
 		);
+		assert.equal(tutorialLayout.guidePosition, "absolute", "Lesson instructions should float over the board");
+		assert.ok(tutorialLayout.guideWidth <= 340, "Lesson instructions must not become another full-width bar");
+		assert.ok(tutorialLayout.mapTop <= 57, "Only the compact game header should consume height above the board");
+
+		async function assertGuideCollapsesWithoutMapShift() {
+			const canvas = page.locator('[data-map-3d-canvas="true"]');
+			const before = await canvas.boundingBox();
+			const guideBefore = await page.locator(".cnd-tutorial-guide-host").boundingBox();
+			await page.locator(".bgs-tutorial-heading button").click();
+			assert.equal(await page.locator(".bgs-tutorial-body").isVisible(), false);
+			assert.deepEqual(await canvas.boundingBox(), before, "Collapsing the lesson must not resize or shift the map");
+			assert.ok((await page.locator(".cnd-tutorial-guide-host").boundingBox()).height < guideBefore.height);
+			await page.locator(".bgs-tutorial-heading button").click();
+			assert.equal(await page.locator(".bgs-tutorial-body").isVisible(), true);
+			assert.deepEqual(await canvas.boundingBox(), before, "Expanding the lesson must not resize or shift the map");
+		}
+
+		await assertGuideCollapsesWithoutMapShift();
+		await page.screenshot({ path: "/tmp/cnd-tutorial-floating-desktop.png" });
+		await page.setViewportSize({ width: 390, height: 710 });
+		await page.waitForTimeout(350);
+		await assertGuideCollapsesWithoutMapShift();
+		const mobileGuide = await page.locator(".cnd-tutorial-guide-host").boundingBox();
+		const mobileFocus = await page.locator(".cnd-focus-dock").boundingBox();
+		assert.ok(mobileGuide.y + mobileGuide.height < mobileFocus.y, "Floating lesson must not cover the focus cards");
+		assert.ok(mobileGuide.x + mobileGuide.width <= 342, "Leave the camera controls accessible on mobile");
+		assert.ok((await page.locator(".cnd-topbar").boundingBox()).height <= 84);
+		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+		// On short phones the body scrolls, while the collapse control remains accessible.
+		await page.getByRole("button", { name: "Hint", exact: true }).click();
+		await page.getByRole("button", { name: "Hint", exact: true }).click();
+		await page.screenshot({ path: "/tmp/cnd-tutorial-floating-mobile.png" });
+		await page.setViewportSize({ width: 1400, height: 900 });
+		await page.waitForTimeout(350);
+
 		const guideIconCheck = await page.evaluate(() => {
 			const guide = document.querySelector(".bgs-tutorial-guide");
 			const text = guide?.textContent ?? "";

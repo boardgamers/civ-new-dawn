@@ -68,10 +68,27 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 		}
 	};
 	const unsubscribeIcons = controller.subscribe(renderGuideIcons);
-	const resize = new ResizeObserver(() => {
-		target.style.setProperty("--tutorial-height", `${guide.getBoundingClientRect().height}px`);
-	});
-	resize.observe(guide);
+	// The lesson floats over the board; only the roster follows its expanded height.
+	const topbar = game.querySelector<HTMLElement>(".cnd-topbar");
+	const focusRow = game.querySelector<HTMLElement>(".cnd-focus-dock");
+	const syncLayout = () => {
+		for (const [property, element] of [
+			["--tutorial-panel-height", guide],
+			["--tutorial-topbar-height", topbar],
+			["--tutorial-focus-height", focusRow],
+		] as const) {
+			if (element) {
+				target.style.setProperty(property, `${Math.ceil(element.getBoundingClientRect().height)}px`);
+			}
+		}
+	};
+	const resize = new ResizeObserver(syncLayout);
+	for (const element of [guide, topbar, focusRow]) {
+		if (element) {
+			resize.observe(element);
+		}
+	}
+	syncLayout();
 
 	return () => {
 		resize.disconnect();
@@ -82,6 +99,9 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 		store.destroy();
 		void unmount(app);
 		target.classList.remove("cnd-tutorial-session");
+		for (const property of ["--tutorial-panel-height", "--tutorial-topbar-height", "--tutorial-focus-height"]) {
+			target.style.removeProperty(property);
+		}
 		target.replaceChildren();
 	};
 };

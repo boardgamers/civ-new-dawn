@@ -442,7 +442,7 @@
 		position: relative;
 		flex-shrink: 0;
 		width: 100%;
-		height: 76px;
+		height: 56px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -951,8 +951,8 @@
 	}
 	@media (max-width: 760px) {
 		.cnd-topbar {
-			height: 100px;
-			padding: 8px 12px;
+			height: 84px;
+			padding: 4px 12px;
 			gap: 4px;
 			flex-wrap: wrap;
 		}

@@ -6,6 +6,7 @@
 }
 
 .cnd-tutorial-session {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	width: 100%;
@@ -13,15 +14,37 @@
 	min-height: 0;
 	overflow: hidden;
 	background: var(--cnd-bg-canvas);
-	--tutorial-height: 100px;
+	--tutorial-topbar-height: 56px;
+	--tutorial-focus-height: 200px;
+	--tutorial-panel-height: 240px;
+	--cnd-map-inset-left: 360px;
+	--cnd-map-inset-top: 60px;
 }
 
+/* A floating lesson card, not another full-width row above the game. */
 .cnd-tutorial-guide-host {
-	flex-shrink: 0;
-	z-index: 90;
-	padding: 8px 24px;
+	position: absolute;
+	top: calc(var(--tutorial-topbar-height) + 12px);
+	left: 12px;
+	width: 336px;
+	max-width: calc(100% - 24px);
+	max-height: calc(100% - var(--tutorial-topbar-height) - var(--tutorial-focus-height) - 72px);
+	box-sizing: border-box;
+	display: flex;
+	z-index: 27;
+	padding: 12px;
+	overflow: hidden;
 	background: var(--cnd-bg-panel-solid);
-	border-bottom: 1px solid var(--cnd-border);
+	border: 1px solid var(--cnd-border-strong);
+	border-radius: 8px;
+	box-shadow: 0 8px 28px #00000030;
+}
+
+/* Keep the roster below the card in the same margin, without shrinking the map. */
+.cnd-tutorial-session .cnd-roster-dock {
+	top: calc(var(--tutorial-panel-height) + 24px);
+	left: 12px;
+	max-height: calc(100% - var(--tutorial-panel-height) - 36px);
 }
 
 .cnd-tutorial-game-host {
@@ -34,26 +57,24 @@
 }
 
 .bgs-tutorial-guide {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	column-gap: 24px;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	width: 100%;
 	color: var(--cnd-text);
 	padding: 0;
 	font-family: var(--cnd-font-sans);
 	font-size: 13px;
 }
 .bgs-tutorial-body {
-	grid-column: 1 / -1;
-	grid-row: 2;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: var(--cnd-border-strong) transparent;
 }
-.bgs-tutorial-controls {
-	grid-column: 2;
-	grid-row: 1;
-}
-.bgs-tutorial-feedback {
-	grid-column: 1 / -1;
-}
-/* Keep the actual board usable when the lesson guide occupies the top of the screen. */
+/* Leave room for the map on shorter tutorial viewports. */
 
 .cnd-tutorial-session .cnd-root .cnd-focus-scroll {
 	padding: 8px 16px 12px;
@@ -70,12 +91,25 @@
 
 .bgs-tutorial-heading {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 10px;
 	color: var(--cnd-text);
 	font-family: var(--cnd-font-display);
-	font-size: 15px;
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.bgs-tutorial-heading strong {
+	font-weight: 400;
+}
+
+.bgs-tutorial-guide .bgs-tutorial-heading button {
+	flex-shrink: 0;
+	border-color: transparent;
+	background: transparent;
+	padding-inline: 6px;
 }
 
 .bgs-tutorial-body p {
@@ -101,6 +135,7 @@
 	gap: 8px;
 	flex-wrap: wrap;
 	align-items: center;
+	margin-top: 10px;
 }
 
 .bgs-tutorial-playback,
@@ -175,10 +210,16 @@
 }
 
 .bgs-tutorial-guide small {
-	grid-column: 1 / -1;
+	display: block;
 	color: var(--cnd-text-dim);
-	margin-top: 3px;
+	margin-top: 6px;
 	font-size: 10px;
+}
+
+.bgs-tutorial-guide button[aria-label="Continue"]:not(:disabled) {
+	background: var(--cnd-accent-sea-soft);
+	border-color: var(--cnd-accent-sea);
+	color: var(--cnd-accent-sea-bright);
 }
 
 .bgs-tutorial-guide [role="alert"] {
@@ -208,26 +249,37 @@
 }
 
 @media (max-width: 760px) {
-	.bgs-tutorial-guide {
-		display: flex;
-		flex-direction: column;
+	.cnd-tutorial-session {
+		--tutorial-topbar-height: 84px;
+		--cnd-map-inset-left: 20px;
 	}
-	.bgs-tutorial-body {
-		max-height: 88px;
-		overflow-y: auto;
+	.cnd-tutorial-guide-host {
+		top: calc(var(--tutorial-topbar-height) + 52px);
+		max-width: calc(100% - 68px);
+		max-height: min(260px, calc((100% - var(--tutorial-topbar-height) - var(--tutorial-focus-height)) * 0.5));
+		padding: 10px;
+	}
+	.cnd-tutorial-session .cnd-roster-dock {
+		top: 12px;
+		max-height: calc(100% - 24px);
+	}
+	.cnd-tutorial-session .cnd-roster-mobile-pill {
+		display: inline-flex;
+	}
+	.cnd-tutorial-session .cnd-roster-list {
+		display: none;
+	}
+	.cnd-tutorial-session .cnd-roster-list.mobile-open {
+		display: flex;
+	}
+	.cnd-tutorial-session .cnd-roster-dock:has(.mobile-open) {
+		z-index: 28;
 	}
 	.cnd-tutorial-session .cnd-root .cnd-card-banner,
 	.cnd-tutorial-session .cnd-root .cnd-card-banner .cnd-focus-art {
 		height: 32px;
 	}
-	.cnd-tutorial-guide-host {
-		padding: 6px 8px;
-	}
 	.bgs-tutorial-guide {
-		padding: 8px 10px;
 		font-size: 12.5px;
-	}
-	.bgs-tutorial-guide small {
-		display: none;
 	}
 }

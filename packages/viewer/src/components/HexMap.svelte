@@ -296,9 +296,12 @@
 		if (rect.width <= 0 || rect.height <= 0) {
 			return;
 		}
-		const left = rect.width > 900 ? 250 : 20;
+		const layout = getComputedStyle(containerEl);
+		const reservedLeft = Number.parseFloat(layout.getPropertyValue("--cnd-map-inset-left"));
+		const reservedTop = Number.parseFloat(layout.getPropertyValue("--cnd-map-inset-top"));
+		const left = Number.isFinite(reservedLeft) ? reservedLeft : rect.width > 900 ? 250 : 20;
 		const right = 60;
-		const top = 36;
+		const top = Number.isFinite(reservedTop) ? reservedTop : 36;
 		const bottom = 54;
 		const availableWidth = Math.max(100, rect.width - left - right);
 		const availableHeight = Math.max(100, rect.height - top - bottom);

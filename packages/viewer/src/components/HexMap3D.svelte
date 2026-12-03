@@ -285,11 +285,14 @@
 	}
 
 	function mapInsets(): { left: number; right: number; top: number; bottom: number } {
-		// The desktop roster overlays the table. On compact layouts it moves out of the way.
+		// Tutorials reserve a wider margin for their floating lesson card.
+		const layout = containerEl ? getComputedStyle(containerEl) : null;
+		const reservedLeft = Number.parseFloat(layout?.getPropertyValue("--cnd-map-inset-left") ?? "");
+		const reservedTop = Number.parseFloat(layout?.getPropertyValue("--cnd-map-inset-top") ?? "");
 		return {
-			left: lastRenderW > 640 ? 235 : 20,
+			left: Number.isFinite(reservedLeft) ? reservedLeft : lastRenderW > 640 ? 235 : 20,
 			right: 58,
-			top: 36,
+			top: Number.isFinite(reservedTop) ? reservedTop : 36,
 			bottom: 56,
 		};
 	}
