@@ -1,0 +1,96 @@
+/* Local playtest tools are deliberately separate from the shipped viewer. */
+#dev-tools {
+	position: relative;
+	flex-shrink: 0;
+	z-index: 200;
+	font-family: "DM Sans", system-ui, sans-serif;
+	background: #09171c;
+	color: #9aafa7;
+	border-bottom: 1px solid #ffffff0b;
+}
+#dev-tools summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 28px;
+	padding: 0 24px;
+	list-style: none;
+	cursor: pointer;
+	font-size: 9px;
+	letter-spacing: 0.13em;
+	user-select: none;
+}
+#dev-tools summary::-webkit-details-marker {
+	display: none;
+}
+#dev-tools summary:focus-visible {
+	outline: 2px solid #a4d6c3;
+	outline-offset: -2px;
+}
+.dev-status-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: #89b79e;
+}
+.dev-tools-hint {
+	font-size: 10px;
+	letter-spacing: 0;
+	margin-left: auto;
+	color: #748e85;
+}
+.dev-tools-chevron {
+	font-size: 15px;
+	line-height: 1;
+}
+#dev-tools[open] .dev-tools-chevron {
+	transform: rotate(180deg);
+}
+#dev-bar {
+	position: absolute;
+	top: 28px;
+	left: 0;
+	right: 0;
+	padding: 16px 24px !important;
+	gap: 12px !important;
+	background: #12282e !important;
+	border-bottom: 1px solid #adc6b52e !important;
+	box-shadow: 0 14px 35px #00000050;
+	color: #d7e1d8 !important;
+	font-family: inherit !important;
+	font-size: 11px !important;
+}
+#dev-bar strong {
+	display: none;
+}
+#dev-bar button,
+#dev-bar input,
+#dev-bar select {
+	font-family: inherit;
+	background: #1b383e !important;
+	color: #e6e9dc !important;
+	border-color: #b6c8ba30 !important;
+	border-radius: 4px !important;
+	font-size: 11px !important;
+	padding: 5px 8px !important;
+	accent-color: #81b9a2;
+}
+#dev-bar button:hover {
+	background: #2b4d50 !important;
+}
+#dev-bar button:disabled {
+	opacity: 0.4;
+	cursor: default !important;
+}
+#dev-theme {
+	margin-left: 0 !important;
+}
+@media (max-width: 760px) {
+	#dev-tools summary {
+		padding: 0 12px;
+	}
+	#dev-bar {
+		padding: 12px !important;
+		gap: 8px !important;
+	}
+}

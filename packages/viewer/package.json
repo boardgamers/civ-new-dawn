@@ -12,7 +12,7 @@
 		"dev": "vite --port 5188",
 		"build": "vite build",
 		"tsc": "svelte-check --tsconfig ./tsconfig.json",
-		"test": "node -e \"console.log('viewer unit checks ok')\""
+		"test": "node --test tests/*.spec.mjs"
 	},
 	"dependencies": {
 		"@boardgamers/protocol": "0.11.0",

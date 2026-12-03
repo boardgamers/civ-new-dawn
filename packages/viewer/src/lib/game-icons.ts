@@ -16,23 +16,26 @@ export type GameIconKind =
 	| "naturalWonder"
 	| "combat";
 
+// Shared mineral inks: antique brass, limestone, and the six atlas colours.
+// Keep semantic theme tokens so the same engravings work on dark tables and
+// light card stock; fallback colours also make standalone SVGs self-contained.
 export const GAME_ICON_COLORS: Record<GameIconKind, string> = {
-	victory: "var(--cnd-gold-bright)",
-	tech: "var(--cnd-focus-science)",
-	city: "var(--cnd-text)",
-	district: "var(--cnd-focus-growth)",
-	fort: "color-mix(in srgb, var(--cnd-text) 78%, var(--cnd-gold))",
-	control: "var(--cnd-focus-culture)",
-	trade: "var(--cnd-focus-economy)",
-	army: "var(--cnd-focus-military)",
-	caravan: "var(--cnd-focus-economy)",
-	wonder: "var(--cnd-gold-bright)",
-	difficulty: "var(--cnd-gold-bright)",
-	government: "var(--cnd-gold-bright)",
-	event: "var(--cnd-accent-sea-bright)",
-	resource: "#d7b46a",
-	naturalWonder: "var(--cnd-accent-sea-bright)",
-	combat: "var(--cnd-focus-military)",
+	victory: "var(--cnd-gold, #b99b6c)",
+	tech: "var(--cnd-focus-science, #7295ab)",
+	city: "var(--cnd-text, #eee3cb)",
+	district: "var(--cnd-focus-growth, #78977b)",
+	fort: "var(--cnd-text-muted, #b8baa4)",
+	control: "var(--cnd-focus-culture, #a1849c)",
+	trade: "var(--cnd-focus-economy, #b59863)",
+	army: "var(--cnd-focus-military, #b57973)",
+	caravan: "var(--cnd-focus-economy, #b59863)",
+	wonder: "var(--cnd-gold, #b99b6c)",
+	difficulty: "var(--cnd-text-muted, #b8baa4)",
+	government: "var(--cnd-gold, #b99b6c)",
+	event: "var(--cnd-accent-sea-bright, #85aaa0)",
+	resource: "var(--cnd-gold, #b99b6c)",
+	naturalWonder: "var(--cnd-focus-growth, #78977b)",
+	combat: "var(--cnd-focus-military, #b57973)",
 };
 
 export const GAME_ICON_LABELS: Record<GameIconKind, string> = {
@@ -123,7 +126,7 @@ export const GAME_ICON_SHAPES: Record<GameIconKind, readonly IconShape[]> = {
 		{
 			tag: "path",
 			d: "M6.4 12.6H13.6L14.8 14.8C15 15.2 14.7 15.7 14.2 15.7H5.8C5.3 15.7 5 15.2 5.2 14.8L6.4 12.6Z",
-			fill: "rgba(255, 248, 228, 0.34)",
+			fill: "rgba(244, 234, 214, 0.3)",
 		},
 	],
 	city: [
@@ -185,7 +188,7 @@ export const GAME_ICON_SHAPES: Record<GameIconKind, readonly IconShape[]> = {
 		{ tag: "path", d: "M1.4 16.8L7.4 5.2L11.2 11.4L14.2 7.2L18.6 16.8H1.4Z", fill: "main" },
 		{ tag: "path", d: "M7.4 5.2L9.4 16.8H7.5L6.4 11.4L7.4 5.2Z", fill: "cutout", opacity: "0.34" },
 		{ tag: "path", d: "M14.2 7.2L15.7 16.8H14.1L13.5 12.2L14.2 7.2Z", fill: "cutout", opacity: "0.34" },
-		{ tag: "polygon", points: "7.4,5.2 5.9,8.2 7.4,7.5 8.8,8.3", fill: "rgba(255, 250, 236, 0.72)" },
+		{ tag: "polygon", points: "7.4,5.2 5.9,8.2 7.4,7.5 8.8,8.3", fill: "rgba(244, 234, 214, 0.72)" },
 	],
 	government: [
 		{ tag: "path", d: "M2.5 15.2L3.8 6.4L7.6 10L10 4.6L12.4 10L16.2 6.4L17.5 15.2H2.5Z", fill: "main" },
@@ -198,11 +201,11 @@ export const GAME_ICON_SHAPES: Record<GameIconKind, readonly IconShape[]> = {
 	],
 	resource: [
 		{ tag: "polygon", points: "10,2 18,10 10,18 2,10", fill: "main" },
-		{ tag: "polygon", points: "10,5.2 14.8,10 10,14.8 5.2,10", fill: "rgba(255, 250, 236, 0.34)" },
+		{ tag: "polygon", points: "10,5.2 14.8,10 10,14.8 5.2,10", fill: "rgba(244, 234, 214, 0.3)" },
 	],
 	naturalWonder: [
 		{ tag: "polygon", points: "10,1.6 12.4,7.6 18.4,10 12.4,12.4 10,18.4 7.6,12.4 1.6,10 7.6,7.6", fill: "main" },
-		{ tag: "circle", cx: "10", cy: "10", r: "2.2", fill: "#f7e39c" },
+		{ tag: "circle", cx: "10", cy: "10", r: "2.2", fill: "#eee3cb" },
 	],
 	combat: [
 		{
@@ -218,7 +221,7 @@ export const GAME_ICON_SHAPES: Record<GameIconKind, readonly IconShape[]> = {
 		{
 			tag: "path",
 			d: "M4.5 12.4L7.6 15.5M4.2 15.8L6.2 13.8M15.5 12.4L12.4 15.5M15.8 15.8L13.8 13.8",
-			stroke: "var(--cnd-gold-bright)",
+			stroke: "#b99b6c",
 			strokeWidth: "1.9",
 			strokeLinecap: "round",
 		},
@@ -237,7 +240,7 @@ export function resolveIconPaint(paint: "main" | "cutout" | string | undefined, 
 		return mainColor;
 	}
 	if (paint === "cutout") {
-		return "var(--cnd-bg-panel-solid)";
+		return "var(--cnd-icon-cutout, var(--cnd-bg-panel-solid, #193b39))";
 	}
 	return paint;
 }

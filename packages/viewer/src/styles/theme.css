@@ -1,150 +1,158 @@
-/* Civilization: A New Dawn — Terra Incognita Historical Atlas Theme System */
-/* :root:root specificity safeguard prevents white flash inside BGS iframe */
+/* Terra Incognita — the collector's table. All fonts are bundled, never fetched at runtime. */
+@font-face {
+	font-family: "Marcellus";
+	src: url("../assets/fonts/marcellus-latin.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+@font-face {
+	font-family: "DM Sans";
+	src: url("../assets/fonts/dm-sans-latin.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+/* Specificity prevents an unthemed flash inside the platform iframe. */
 :root:root {
-	/* Dark Theme: Candlelit Study — Aged Walnut, Antique Brass & Aegean Sea-Chart Verdigris */
-	--cnd-bg-canvas: #1a1612;
-	--cnd-bg-ocean-inner: #173139;
-	--cnd-bg-ocean-outer: #0e2027;
-	--cnd-bg-panel: rgba(31, 25, 19, 0.95);
-	--cnd-bg-panel-solid: #231d17;
-	--cnd-bg-elevated: rgba(42, 34, 26, 0.97);
-	--cnd-bg-card: linear-gradient(168deg, #2e251d 0%, #201a14 100%);
-	--cnd-bg-card-hover: linear-gradient(168deg, #3a2f24 0%, #271f17 100%);
-	--cnd-bg-subtle: rgba(233, 223, 200, 0.065);
-	--cnd-bg-subtle-hover: rgba(233, 223, 200, 0.125);
-	--cnd-bg-backdrop: rgba(15, 11, 8, 0.74);
+	/* Night expedition: ink, jade, bone, and brushed champagne. */
+	--cnd-bg-canvas: #0b1c22;
+	--cnd-bg-ocean-inner: #25494b;
+	--cnd-bg-ocean-outer: #102a30;
+	--cnd-bg-panel: rgba(14, 33, 39, 0.96);
+	--cnd-bg-panel-solid: #10262d;
+	--cnd-bg-elevated: #1b363c;
+	--cnd-bg-card: linear-gradient(145deg, #213b40, #162e35);
+	--cnd-bg-card-hover: linear-gradient(145deg, #2a484d, #1d383e);
+	--cnd-bg-subtle: rgba(219, 232, 223, 0.045);
+	--cnd-bg-subtle-hover: rgba(219, 232, 223, 0.1);
+	--cnd-bg-backdrop: rgba(3, 15, 20, 0.72);
 
-	--cnd-border: rgba(200, 155, 75, 0.34);
-	--cnd-border-strong: rgba(218, 175, 96, 0.68);
-	--cnd-border-subtle: rgba(233, 223, 200, 0.12);
-	--cnd-card-inset: rgba(233, 223, 200, 0.08);
-	--cnd-card-surface: linear-gradient(172deg, #2d241c 0%, #201a14 100%);
-	--cnd-card-stack-bg: #1c1712;
-	--cnd-card-stack-border: rgba(200, 155, 75, 0.38);
-	--cnd-card-corner: rgba(212, 168, 88, 0.58);
-	--cnd-card-shadow: 0 3px 10px rgba(8, 5, 2, 0.42);
-	--cnd-card-shadow-hover: 0 9px 22px rgba(8, 5, 2, 0.56);
+	--cnd-border: rgba(178, 200, 190, 0.19);
+	--cnd-border-strong: rgba(203, 186, 140, 0.6);
+	--cnd-border-subtle: rgba(200, 221, 211, 0.1);
+	--cnd-card-inset: rgba(255, 255, 240, 0.045);
+	--cnd-card-surface: linear-gradient(145deg, #213b40, #162e35);
+	--cnd-card-stack-bg: #10272d;
+	--cnd-card-stack-border: #42615f;
+	--cnd-card-corner: rgba(203, 186, 140, 0.3);
+	--cnd-card-shadow: 0 6px 20px #00000024;
+	--cnd-card-shadow-hover: 0 12px 30px #00000040;
 
-	--cnd-text: #e9dfc8;
-	--cnd-text-muted: #c2b08e;
-	--cnd-text-dim: #9c8867;
-	--cnd-text-inverse: #1c150f;
+	--cnd-text: #f0eee3;
+	--cnd-text-muted: #b0c1ba;
+	--cnd-text-dim: #8ca49d;
+	--cnd-text-inverse: #132d32;
 
-	--cnd-gold: #c89b4b;
-	--cnd-gold-bright: #e3be76;
-	--cnd-gold-soft: rgba(200, 155, 75, 0.19);
-	--cnd-gold-glow: rgba(216, 173, 92, 0.36);
+	--cnd-gold: #bcaa79;
+	--cnd-gold-bright: #dfc997;
+	--cnd-gold-soft: rgba(199, 180, 130, 0.12);
+	--cnd-gold-glow: rgba(199, 180, 130, 0.1);
 
-	/* Secondary Historical Accent: Patinated Verdigris / Aegean Sea-Chart Teal */
-	--cnd-accent-sea: #3d7d7a;
-	--cnd-accent-sea-bright: #67b3ae;
-	--cnd-accent-sea-soft: rgba(61, 125, 122, 0.24);
-	--cnd-accent-sea-glow: rgba(82, 160, 156, 0.34);
+	--cnd-accent-sea: #548f84;
+	--cnd-accent-sea-bright: #a4d6c3;
+	--cnd-accent-sea-soft: rgba(117, 179, 157, 0.12);
+	--cnd-accent-sea-glow: rgba(117, 179, 157, 0.12);
 
-	/* Earth-Pigment Discipline Palette (Dark) */
-	--cnd-focus-culture: #9b5472;
-	--cnd-focus-economy: #c9933b;
-	--cnd-focus-growth: #5c8d5a;
-	--cnd-focus-industry: #be6b3d;
-	--cnd-focus-military: #b84a42;
-	--cnd-focus-science: #4f7da0;
+	--cnd-focus-culture: #a07d9d;
+	--cnd-focus-economy: #b9934f;
+	--cnd-focus-growth: #709b78;
+	--cnd-focus-industry: #c18b64;
+	--cnd-focus-military: #bc726b;
+	--cnd-focus-science: #729db4;
 
-	/* Earth-Bound Semantic Accents */
-	--cnd-danger: #c6534a;
-	--cnd-success: #6c9d66;
-	--cnd-info: #628fb0;
+	--cnd-danger: #e29486;
+	--cnd-success: #99c5a2;
+	--cnd-info: #91bbce;
 
-	/* Historical Atlas Map Terrain Tones (Dark) */
-	--cnd-hex-stroke: rgba(218, 188, 132, 0.28);
-	--cnd-hex-tile-stroke: rgba(218, 182, 114, 0.58);
-	--cnd-terrain-grassland: #547545;
-	--cnd-terrain-hills: #927b48;
-	--cnd-terrain-forest: #32543a;
-	--cnd-terrain-desert: #b89459;
-	--cnd-terrain-mountain: #6c655c;
-	--cnd-terrain-water: #286878;
-	--cnd-terrain-naturalWonder: #366f6b;
+	--cnd-hex-stroke: rgba(231, 236, 208, 0.2);
+	--cnd-hex-tile-stroke: rgba(229, 222, 184, 0.55);
+	--cnd-terrain-grassland: #7d9d79;
+	--cnd-terrain-hills: #a6a17a;
+	--cnd-terrain-forest: #426f5c;
+	--cnd-terrain-desert: #d3b88a;
+	--cnd-terrain-mountain: #8e9b9b;
+	--cnd-terrain-water: #427f8a;
+	--cnd-terrain-naturalWonder: #62a097;
 
-	--cnd-shadow-sm: 0 2px 8px rgba(8, 5, 2, 0.42);
-	--cnd-shadow-md: 0 8px 24px rgba(8, 5, 2, 0.54);
-	--cnd-shadow-lg: 0 16px 44px rgba(8, 5, 2, 0.68);
+	--cnd-shadow-sm: 0 2px 8px #00000020;
+	--cnd-shadow-md: 0 10px 32px #00000033;
+	--cnd-shadow-lg: 0 24px 72px #00000055;
 
-	--cnd-font-display: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
-	--cnd-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	--cnd-font-display: "Marcellus", Georgia, serif;
+	--cnd-font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
 	background-color: var(--cnd-bg-canvas);
 	color: var(--cnd-text);
 	color-scheme: dark;
 }
 
-.cnd-root[data-theme="light"] {
-	/* Light Theme: Sunlit Cartographic Vellum — Warm Parchment, Engraved Bronze & Dusty Seafoam Chart */
-	--cnd-bg-canvas: #f3ead8;
-	--cnd-bg-ocean-inner: #cfddd6;
-	--cnd-bg-ocean-outer: #b8cbc3;
-	--cnd-bg-panel: rgba(246, 238, 222, 0.96);
-	--cnd-bg-panel-solid: #f3ead8;
-	--cnd-bg-elevated: rgba(251, 246, 234, 0.98);
-	--cnd-bg-card: linear-gradient(168deg, #f8f1e1 0%, #ebe0c9 100%);
-	--cnd-bg-card-hover: linear-gradient(168deg, #fcf7ec 0%, #f1e6cf 100%);
-	--cnd-bg-subtle: rgba(58, 42, 22, 0.065);
-	--cnd-bg-subtle-hover: rgba(58, 42, 22, 0.125);
-	--cnd-bg-backdrop: rgba(34, 24, 14, 0.48);
+.cnd-root[data-theme="light"],
+.cnd-tutorial-session:has(.cnd-root[data-theme="light"]) {
+	/* Day expedition: limestone, sage linen, and patinated bronze. */
+	--cnd-bg-canvas: #e6e9de;
+	--cnd-bg-ocean-inner: #cedbd0;
+	--cnd-bg-ocean-outer: #afc5ba;
+	--cnd-bg-panel: rgba(244, 243, 232, 0.97);
+	--cnd-bg-panel-solid: #f2f1e6;
+	--cnd-bg-elevated: #faf8ee;
+	--cnd-bg-card: linear-gradient(145deg, #faf8ef, #eeeee2);
+	--cnd-bg-card-hover: linear-gradient(145deg, #fffdf6, #f3f3e7);
+	--cnd-bg-subtle: rgba(26, 64, 56, 0.045);
+	--cnd-bg-subtle-hover: rgba(26, 64, 56, 0.09);
+	--cnd-bg-backdrop: rgba(9, 32, 34, 0.48);
 
-	--cnd-border: rgba(154, 110, 40, 0.36);
-	--cnd-border-strong: rgba(138, 94, 28, 0.72);
-	--cnd-border-subtle: rgba(58, 42, 22, 0.15);
-	--cnd-card-inset: rgba(255, 250, 238, 0.76);
-	--cnd-card-surface: linear-gradient(172deg, #f8f1e2 0%, #ebe0c9 100%);
-	--cnd-card-stack-bg: #dfd1b5;
-	--cnd-card-stack-border: rgba(154, 110, 40, 0.45);
-	--cnd-card-corner: rgba(154, 110, 40, 0.58);
-	--cnd-card-shadow: 0 2px 8px rgba(48, 33, 15, 0.12);
-	--cnd-card-shadow-hover: 0 7px 18px rgba(48, 33, 15, 0.2);
+	--cnd-border: rgba(45, 80, 68, 0.2);
+	--cnd-border-strong: rgba(116, 100, 58, 0.58);
+	--cnd-border-subtle: rgba(45, 80, 68, 0.12);
+	--cnd-card-inset: #ffffff99;
+	--cnd-card-surface: linear-gradient(145deg, #faf8ef, #eeeee2);
+	--cnd-card-stack-bg: #d8ddce;
+	--cnd-card-stack-border: #b1baa4;
+	--cnd-card-corner: #91835555;
+	--cnd-card-shadow: 0 6px 20px #163b2b14;
+	--cnd-card-shadow-hover: 0 12px 30px #163b2b26;
 
-	--cnd-text: #2a2118;
-	--cnd-text-muted: #584836;
-	--cnd-text-dim: #78654e;
-	--cnd-text-inverse: #faf4e6;
+	--cnd-text: #233f39;
+	--cnd-text-muted: #53675b;
+	--cnd-text-dim: #66776a;
+	--cnd-text-inverse: #fffdf3;
 
-	--cnd-gold: #9a6e28;
-	--cnd-gold-bright: #825918;
-	--cnd-gold-soft: rgba(154, 110, 40, 0.14);
-	--cnd-gold-glow: rgba(154, 110, 40, 0.28);
+	--cnd-gold: #907543;
+	--cnd-gold-bright: #785f2f;
+	--cnd-gold-soft: #90754312;
+	--cnd-gold-glow: #90754318;
 
-	/* Secondary Historical Accent: Patinated Verdigris / Aegean Sea-Chart Teal (Light) */
-	--cnd-accent-sea: #2b6663;
-	--cnd-accent-sea-bright: #1e524f;
-	--cnd-accent-sea-soft: rgba(43, 102, 99, 0.16);
-	--cnd-accent-sea-glow: rgba(43, 102, 99, 0.26);
+	--cnd-accent-sea: #3a7b6a;
+	--cnd-accent-sea-bright: #226354;
+	--cnd-accent-sea-soft: #3a7b6a14;
+	--cnd-accent-sea-glow: #3a7b6a14;
 
-	/* Earth-Pigment Discipline Palette (Light) */
-	--cnd-focus-culture: #7d3856;
-	--cnd-focus-economy: #9e6b17;
-	--cnd-focus-growth: #3c6e3b;
-	--cnd-focus-industry: #9a4b22;
-	--cnd-focus-military: #94322b;
-	--cnd-focus-science: #2f5d80;
+	--cnd-focus-culture: #86607f;
+	--cnd-focus-economy: #96743c;
+	--cnd-focus-growth: #537653;
+	--cnd-focus-industry: #a26d48;
+	--cnd-focus-military: #a15a54;
+	--cnd-focus-science: #507e98;
 
-	/* Earth-Bound Semantic Accents */
-	--cnd-danger: #9a332b;
-	--cnd-success: #366a35;
-	--cnd-info: #2f5d80;
+	--cnd-danger: #ab4d40;
+	--cnd-success: #417b53;
+	--cnd-info: #467e98;
 
-	/* Historical Atlas Map Terrain Tones (Light) */
-	--cnd-hex-stroke: rgba(74, 53, 24, 0.32);
-	--cnd-hex-tile-stroke: rgba(88, 62, 26, 0.62);
-	--cnd-terrain-grassland: #7c9b63;
-	--cnd-terrain-hills: #b59d61;
-	--cnd-terrain-forest: #4c7451;
-	--cnd-terrain-desert: #d5b67c;
-	--cnd-terrain-mountain: #8c8478;
-	--cnd-terrain-water: #4d8c9a;
-	--cnd-terrain-naturalWonder: #4f8a82;
+	--cnd-hex-stroke: rgba(244, 239, 213, 0.55);
+	--cnd-hex-tile-stroke: rgba(48, 73, 52, 0.5);
+	--cnd-terrain-grassland: #a4ba8c;
+	--cnd-terrain-hills: #bdb18a;
+	--cnd-terrain-forest: #63917b;
+	--cnd-terrain-desert: #e0c89c;
+	--cnd-terrain-mountain: #a5b1ac;
+	--cnd-terrain-water: #6ba2ac;
+	--cnd-terrain-naturalWonder: #7db8a8;
 
-	--cnd-shadow-sm: 0 2px 8px rgba(48, 33, 15, 0.12);
-	--cnd-shadow-md: 0 8px 22px rgba(48, 33, 15, 0.18);
-	--cnd-shadow-lg: 0 16px 38px rgba(48, 33, 15, 0.26);
+	--cnd-shadow-sm: 0 2px 8px #163b2b14;
+	--cnd-shadow-md: 0 10px 32px #163b2b26;
+	--cnd-shadow-lg: 0 24px 72px #163b2b33;
 
 	color-scheme: light;
 }
@@ -213,48 +221,41 @@ body {
 	opacity: 0.45;
 }
 
-/* Shared Historical Atlas Card & Panel Motif — engraved brass double-rule + corner filigree ticks */
+/* Quiet surfaces: one fine rule and a soft physical shadow, not nested frames. */
 .cnd-atlas-frame {
 	position: relative;
-	background-image:
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(var(--cnd-card-corner), var(--cnd-card-corner)),
-		linear-gradient(135deg, rgba(255, 245, 220, 0.035) 0%, transparent 45%, rgba(0, 0, 0, 0.04) 100%),
-		var(--cnd-card-surface);
-	background-position:
-		5px 5px,
-		5px 5px,
-		calc(100% - 5px) 5px,
-		calc(100% - 5px) 5px,
-		5px calc(100% - 5px),
-		5px calc(100% - 5px),
-		calc(100% - 5px) calc(100% - 5px),
-		calc(100% - 5px) calc(100% - 5px),
-		0 0,
-		0 0;
-	background-size:
-		8px 1px,
-		1px 8px,
-		8px 1px,
-		1px 8px,
-		8px 1px,
-		1px 8px,
-		8px 1px,
-		1px 8px,
-		100% 100%,
-		100% 100%;
-	background-repeat: no-repeat;
+	background: var(--cnd-card-surface);
 	box-shadow:
-		inset 0 0 0 1px var(--cnd-card-inset),
-		inset 0 0 0 3px transparent,
-		inset 0 0 0 4px color-mix(in srgb, var(--cnd-card-corner) 26%, transparent),
+		inset 0 1px 0 var(--cnd-card-inset),
 		var(--cnd-card-shadow);
+}
+
+.cnd-root :focus-visible {
+	outline: 2px solid var(--cnd-accent-sea-bright);
+	outline-offset: 4px;
+}
+
+.cnd-eyebrow {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--cnd-text-dim);
+}
+
+.cnd-root .lucide {
+	stroke-width: 1.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cnd-root *,
+	.cnd-root *::before,
+	.cnd-root *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
 }
 
 .cnd-btn {
@@ -262,8 +263,8 @@ body {
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding: 7px 13px;
-	border-radius: 7px;
+	padding: 8px 14px;
+	border-radius: 5px;
 	border: 1px solid var(--cnd-border);
 	background: var(--cnd-bg-subtle);
 	color: var(--cnd-text);
@@ -296,9 +297,9 @@ body {
 }
 
 .cnd-root[data-theme="light"] .cnd-btn-primary {
-	background: linear-gradient(180deg, #b07f2e 0%, #8e621c 100%);
-	border-color: #7d5414;
-	color: #fbf5e7;
+	background: linear-gradient(180deg, #386e5e, #285344);
+	border-color: #285344;
+	color: #fffdf3;
 }
 
 .cnd-root .cnd-btn-primary:hover:not(:disabled) {

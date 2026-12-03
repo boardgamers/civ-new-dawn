@@ -1,4 +1,5 @@
 import "./viewer.js";
+import "./styles/dev.css";
 import { DevBackend } from "./dev-backend.js";
 import { TUTORIAL_CHAPTERS } from "./tutorial/lessons.js";
 
@@ -13,6 +14,8 @@ const tutorialOptionsHtml = TUTORIAL_CHAPTERS.map(
 
 root.innerHTML = `
 	<div id="dev-shell" style="display:flex;flex-direction:column;width:100vw;height:100dvh;overflow:hidden;">
+		<details id="dev-tools">
+			<summary><span class="dev-status-dot"></span> PLAYTEST TABLE <span class="dev-tools-hint">Sandbox controls & tutorials</span><span class="dev-tools-chevron">⌄</span></summary>
 		<div id="dev-bar" style="display:flex;align-items:center;gap:8px;padding:5px 10px;background:#18130e;border-bottom:1px solid rgba(200,155,75,0.34);font-family:Inter,system-ui,sans-serif;font-size:12.5px;color:#e9dfc8;flex-wrap:wrap;z-index:200;flex-shrink:0;">
 			<strong style="color:#e3be76;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;">Sandbox</strong>
 			<label style="display:inline-flex;align-items:center;gap:4px;">
@@ -54,6 +57,7 @@ root.innerHTML = `
 			<button id="dev-tutorial-launch" type="button" style="background:#3a2c1c;color:#f3d488;border:1px solid rgba(218,175,96,0.62);border-radius:5px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;">Learn / Tutorials</button>
 			<button id="dev-theme" type="button" style="margin-left:auto;background:#2b2219;color:#e3be76;border:1px solid rgba(200,155,75,0.38);border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">Light Mode</button>
 		</div>
+		</details>
 		<div id="app" style="flex:1;min-height:0;position:relative;overflow:hidden;"></div>
 	</div>
 `;

@@ -1,4 +1,4 @@
-/* Historical Atlas styling for @boardgamers/protocol/tutorial/dom guide */
+/* The field guide: compact editorial styling for the platform tutorial UI. */
 :has(> .cnd-tutorial-session) {
 	width: 100%;
 	height: 100%;
@@ -12,16 +12,16 @@
 	height: 100%;
 	min-height: 0;
 	overflow: hidden;
-	background: #1a1612;
-	--tutorial-height: 132px;
+	background: var(--cnd-bg-canvas);
+	--tutorial-height: 100px;
 }
 
 .cnd-tutorial-guide-host {
 	flex-shrink: 0;
 	z-index: 90;
-	padding: 8px 12px;
-	background: #18130e;
-	border-bottom: 1px solid rgba(200, 155, 75, 0.36);
+	padding: 8px 24px;
+	background: var(--cnd-bg-panel-solid);
+	border-bottom: 1px solid var(--cnd-border);
 }
 
 .cnd-tutorial-game-host {
@@ -34,22 +34,38 @@
 }
 
 .bgs-tutorial-guide {
-	border: 1px solid rgba(218, 175, 96, 0.56);
-	border-radius: 10px;
-	background: linear-gradient(172deg, #2d241c 0%, #201a14 100%);
-	color: #e9dfc8;
-	padding: 10px 14px;
-	font-family:
-		Inter,
-		-apple-system,
-		BlinkMacSystemFont,
-		"Segoe UI",
-		Roboto,
-		sans-serif;
-	font-size: 13.5px;
-	box-shadow:
-		inset 0 0 0 1px rgba(233, 223, 200, 0.08),
-		0 6px 18px rgba(8, 5, 2, 0.45);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: 24px;
+	color: var(--cnd-text);
+	padding: 0;
+	font-family: var(--cnd-font-sans);
+	font-size: 13px;
+}
+.bgs-tutorial-body {
+	grid-column: 1 / -1;
+	grid-row: 2;
+}
+.bgs-tutorial-controls {
+	grid-column: 2;
+	grid-row: 1;
+}
+.bgs-tutorial-feedback {
+	grid-column: 1 / -1;
+}
+/* Keep the actual board usable when the lesson guide occupies the top of the screen. */
+
+.cnd-tutorial-session .cnd-root .cnd-focus-scroll {
+	padding: 8px 16px 12px;
+}
+.cnd-tutorial-session .cnd-root .cnd-focus-card {
+	gap: 4px;
+	padding-top: 6px;
+	padding-bottom: 6px;
+}
+.cnd-tutorial-session .cnd-root .cnd-card-banner,
+.cnd-tutorial-session .cnd-root .cnd-card-banner .cnd-focus-art {
+	height: 44px;
 }
 
 .bgs-tutorial-heading {
@@ -57,25 +73,25 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	color: #e3be76;
-	font-family: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
-	font-size: 15.5px;
+	color: var(--cnd-text);
+	font-family: var(--cnd-font-display);
+	font-size: 15px;
 }
 
 .bgs-tutorial-body p {
-	margin: 6px 0 9px;
-	line-height: 1.45;
-	max-width: 1040px;
-	color: #e9dfc8;
+	margin: 6px 0 2px;
+	line-height: 1.5;
+	max-width: 1160px;
+	color: var(--cnd-text-muted);
 }
 
 .bgs-tutorial-feedback {
 	margin: 0 0 6px;
 	padding: 4px 9px;
 	border-radius: 6px;
-	background: rgba(108, 157, 102, 0.18);
-	border: 1px solid rgba(108, 157, 102, 0.54);
-	color: #c8e5c3;
+	background: var(--cnd-accent-sea-soft);
+	border: 1px solid var(--cnd-accent-sea);
+	color: var(--cnd-accent-sea-bright);
 	font-size: 12.5px;
 	font-weight: 600;
 }
@@ -108,10 +124,10 @@
 .bgs-tutorial-guide button {
 	min-height: 30px;
 	padding: 4px 11px;
-	border: 1px solid rgba(200, 155, 75, 0.45);
-	border-radius: 6px;
-	background: rgba(200, 155, 75, 0.14);
-	color: #f4dfac;
+	border: 1px solid var(--cnd-border);
+	border-radius: 4px;
+	background: var(--cnd-bg-subtle);
+	color: var(--cnd-text);
 	font: inherit;
 	font-size: 12.5px;
 	font-weight: 700;
@@ -122,8 +138,8 @@
 }
 
 .bgs-tutorial-guide button:hover:not(:disabled) {
-	background: rgba(200, 155, 75, 0.28);
-	border-color: #e3be76;
+	background: var(--cnd-bg-subtle-hover);
+	border-color: var(--cnd-accent-sea-bright);
 }
 
 .bgs-tutorial-guide button:disabled {
@@ -159,10 +175,10 @@
 }
 
 .bgs-tutorial-guide small {
-	display: block;
-	color: #9c8867;
-	margin-top: 6px;
-	font-size: 11px;
+	grid-column: 1 / -1;
+	color: var(--cnd-text-dim);
+	margin-top: 3px;
+	font-size: 10px;
 }
 
 .bgs-tutorial-guide [role="alert"] {
@@ -192,6 +208,18 @@
 }
 
 @media (max-width: 760px) {
+	.bgs-tutorial-guide {
+		display: flex;
+		flex-direction: column;
+	}
+	.bgs-tutorial-body {
+		max-height: 88px;
+		overflow-y: auto;
+	}
+	.cnd-tutorial-session .cnd-root .cnd-card-banner,
+	.cnd-tutorial-session .cnd-root .cnd-card-banner .cnd-focus-art {
+		height: 32px;
+	}
 	.cnd-tutorial-guide-host {
 		padding: 6px 8px;
 	}

@@ -12,7 +12,7 @@
 		type ResourceType,
 		type Terrain,
 	} from "civ-new-dawn-engine";
-	import { Compass, LocateFixed, Minus, Plus } from "lucide-svelte";
+	import { Columns3, Compass, Droplet, Flame, Gem, LocateFixed, Minus, Plus } from "lucide-svelte";
 	import {
 		DISTRICT_META,
 		FOCUS_META,
@@ -296,12 +296,16 @@
 		if (rect.width <= 0 || rect.height <= 0) {
 			return;
 		}
-		const scaleX = (rect.width * 0.92) / boardBounds.width;
-		const scaleY = (rect.height * 0.88) / boardBounds.height;
-		const nextZoom = Math.max(0.42, Math.min(1.65, Math.min(scaleX, scaleY)));
+		const left = rect.width > 900 ? 250 : 20;
+		const right = 60;
+		const top = 36;
+		const bottom = 54;
+		const availableWidth = Math.max(100, rect.width - left - right);
+		const availableHeight = Math.max(100, rect.height - top - bottom);
+		const nextZoom = Math.max(0.18, Math.min(1.65, availableWidth / boardBounds.width, availableHeight / boardBounds.height));
 		zoom = nextZoom;
-		panX = rect.width / 2 - boardBounds.cx * nextZoom;
-		panY = rect.height / 2 - boardBounds.cy * nextZoom;
+		panX = left + availableWidth / 2 - boardBounds.cx * nextZoom;
+		panY = top + availableHeight / 2 - boardBounds.cy * nextZoom;
 	}
 
 	$effect(() => {
@@ -480,15 +484,14 @@
 			</filter>
 		</defs>
 
-		<!-- Subtle Cartographic Compass Rings & Portolan Rhumb Lines in Sea-Chart Backdrop -->
-		<g opacity="0.16" pointer-events="none">
-			<circle cx={panX + boardBounds.cx * zoom} cy={panY + boardBounds.cy * zoom} r={240 * zoom} fill="none" stroke="var(--cnd-gold)" stroke-width="1" stroke-dasharray="4 8" />
-			<circle cx={panX + boardBounds.cx * zoom} cy={panY + boardBounds.cy * zoom} r={420 * zoom} fill="none" stroke="var(--cnd-gold)" stroke-width="1" stroke-dasharray="2 10" />
-			<line x1={panX + (boardBounds.cx - 640) * zoom} y1={panY + boardBounds.cy * zoom} x2={panX + (boardBounds.cx + 640) * zoom} y2={panY + boardBounds.cy * zoom} stroke="var(--cnd-gold)" stroke-width="0.8" />
-			<line x1={panX + boardBounds.cx * zoom} y1={panY + (boardBounds.cy - 640) * zoom} x2={panX + boardBounds.cx * zoom} y2={panY + (boardBounds.cy + 640) * zoom} stroke="var(--cnd-gold)" stroke-width="0.8" />
-			<line x1={panX + (boardBounds.cx - 460) * zoom} y1={panY + (boardBounds.cy - 460) * zoom} x2={panX + (boardBounds.cx + 460) * zoom} y2={panY + (boardBounds.cy + 460) * zoom} stroke="var(--cnd-gold)" stroke-width="0.65" />
-			<line x1={panX + (boardBounds.cx + 460) * zoom} y1={panY + (boardBounds.cy - 460) * zoom} x2={panX + (boardBounds.cx - 460) * zoom} y2={panY + (boardBounds.cy + 460) * zoom} stroke="var(--cnd-gold)" stroke-width="0.65" />
-		</g>
+		<!-- Fine ruled sea-chart, deliberately quieter than the playable board. -->
+		<defs>
+			<pattern id="cnd-chart-grid" width="64" height="64" patternUnits="userSpaceOnUse">
+				<path d="M64 0H0V64" fill="none" stroke="var(--cnd-text)" stroke-width="0.4" opacity="0.09" />
+				<path d="M30 32h4M32 30v4" fill="none" stroke="var(--cnd-gold)" stroke-width="0.5" opacity="0.2" />
+			</pattern>
+		</defs>
+		<rect width="100%" height="100%" fill="url(#cnd-chart-grid)" pointer-events="none" />
 
 		<g transform={`translate(${panX.toFixed(1)}, ${panY.toFixed(1)}) scale(${zoom.toFixed(3)})`}>
 			<!-- Base Hexes -->
@@ -522,7 +525,13 @@
 					}}
 				>
 					<polygon
-						points={hexPolygonPoints(pt.x, pt.y, HEX_SIZE - 0.6)}
+						points={hexPolygonPoints(pt.x, pt.y + 3, HEX_SIZE - 1)}
+						fill="#0c282d"
+						opacity="0.65"
+						pointer-events="none"
+					/>
+					<polygon
+						points={hexPolygonPoints(pt.x, pt.y, HEX_SIZE - 1)}
 						fill={terrainFill(sp.terrain)}
 						stroke="var(--cnd-hex-stroke)"
 						stroke-width="1.2"
@@ -538,7 +547,7 @@
 					/>
 
 					<!-- Stylized Terrain Artwork -->
-					<g pointer-events="none" opacity="0.46">
+					<g pointer-events="none" opacity={sp.terrain === "naturalWonder" ? 0.95 : 0.46}>
 						{#if sp.terrain === "grassland"}
 							<path
 								d={`M ${pt.x - 14} ${pt.y + 8} Q ${pt.x - 11} ${pt.y + 1} ${pt.x - 9} ${pt.y + 8} M ${pt.x - 4} ${pt.y - 8} Q ${pt.x - 1} ${pt.y - 15} ${pt.x + 1} ${pt.y - 8} M ${pt.x + 10} ${pt.y + 10} Q ${pt.x + 13} ${pt.y + 3} ${pt.x + 15} ${pt.y + 10}`}
@@ -607,26 +616,24 @@
 						</g>
 					{/if}
 
-					<!-- Resource Token -->
+					<!-- High-contrast resource pieces use the same symbols as the Wonder market. -->
 					{#if sp.resource}
 						{@const rMeta = RESOURCE_META[sp.resource]}
-						<g pointer-events="none" filter="url(#cnd-piece-shadow)">
-							<polygon
-								points={`${pt.x - 18},${pt.y + 6} ${pt.x - 10},${pt.y + 14} ${pt.x - 18},${pt.y + 22} ${pt.x - 26},${pt.y + 14}`}
-								fill={rMeta.color}
-								stroke="#121822"
-								stroke-width="1.4"
-							/>
-							<text
-								x={pt.x - 18}
-								y={pt.y + 16.8}
-								text-anchor="middle"
-								fill={sp.resource === "oil" ? "#f4e8ce" : "#101620"}
-								font-size="7.5"
-								font-weight="800"
-							>
-								{rMeta.short}
-							</text>
+						<g data-map-resource={sp.resource} transform={`translate(${pt.x - 18},${pt.y + 13})`} pointer-events="none" filter="url(#cnd-piece-shadow)">
+							<title>{rMeta.label} · World Wonder resource</title>
+							<circle r="13" fill="#f5edd8" stroke="#314c46" stroke-width="1.5" />
+							<circle r="10.8" fill="none" stroke={rMeta.color} stroke-width="1.2" />
+							<g transform="translate(-8,-8)" color="#233f3a">
+								{#if sp.resource === "marble"}
+									<Columns3 size={16} strokeWidth={2.2} />
+								{:else if sp.resource === "mercury"}
+									<Droplet size={16} strokeWidth={2.2} />
+								{:else if sp.resource === "oil"}
+									<Flame size={16} strokeWidth={2.2} />
+								{:else}
+									<Gem size={16} strokeWidth={2.2} />
+								{/if}
+							</g>
 						</g>
 					{/if}
 
@@ -1046,13 +1053,13 @@
 
 	.cnd-map-controls {
 		position: absolute;
-		top: 10px;
-		right: 10px;
+		top: 16px;
+		right: 16px;
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 2px;
 		padding: 4px;
-		border-radius: 9px;
+		border-radius: 5px;
 		background: var(--cnd-bg-panel);
 		border: 1px solid var(--cnd-border);
 		box-shadow: var(--cnd-shadow-sm);
@@ -1062,18 +1069,16 @@
 
 	.cnd-unexplored-pill {
 		position: absolute;
-		top: 10px;
-		right: 56px;
+		top: 16px;
+		right: 66px;
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		padding: 6px 12px;
-		border-radius: 999px;
+		padding: 9px 12px;
+		border-radius: 4px;
 		background: var(--cnd-bg-panel);
-		border: 1px solid color-mix(in srgb, var(--cnd-accent-sea) 68%, var(--cnd-border));
-		box-shadow:
-			inset 0 0 0 1px var(--cnd-card-inset),
-			var(--cnd-shadow-sm);
+		border: 1px solid var(--cnd-border);
+		box-shadow: var(--cnd-shadow-sm);
 		backdrop-filter: blur(8px);
 		font-size: 12.5px;
 		font-weight: 600;

@@ -479,6 +479,7 @@
 				/>
 			{/if}
 
+
 			<!-- 1-Click Floating Player Roster & Player Detail Card (top-left) -->
 			<PlayerRoster
 				state={gameState}
@@ -526,8 +527,8 @@
 						</span>
 					{:else}
 						<span class="cnd-cue-text">
-							<strong class="cnd-serif">Choose a Focus Card to take your turn</strong>
-							<span class="cnd-cue-sub">· Hover a card or click any hex to inspect &amp; act</span>
+							<strong class="cnd-serif">Choose a Focus Card</strong>
+							<span class="cnd-cue-sub">Hover to preview · Click to play</span>
 						</span>
 					{/if}
 				</div>
@@ -594,8 +595,8 @@
 	{:else}
 		<div class="cnd-loading">
 			<Compass size={38} class="cnd-spin-slow" />
-			<h2 class="cnd-serif">Civilization: A New Dawn: Terra Incognita</h2>
-			<p>Charting the uncharted realm...</p>
+			<h2 class="cnd-serif">A New Dawn / Terra Incognita</h2>
+			<p>Loading game…</p>
 		</div>
 	{/if}
 </div>
@@ -610,6 +611,7 @@
 		overflow: hidden;
 	}
 
+
 	/* Floating onboarding & live-hover cue banner — ZERO map layout shift */
 	.cnd-turn-cue {
 		position: absolute;
@@ -618,11 +620,11 @@
 		transform: translateX(-50%);
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		padding: 8px 16px;
-		border-radius: 999px;
-		border: 1px solid color-mix(in srgb, var(--cue-accent, var(--cnd-gold)) 62%, var(--cnd-border-strong));
-		background-color: var(--cnd-bg-elevated);
+		gap: 10px;
+		padding: 10px 18px;
+		border-radius: 5px;
+		border: 1px solid var(--cnd-border);
+		background: var(--cnd-bg-panel);
 		color: var(--cnd-text);
 		font-size: 13.5px;
 		line-height: 1.25;
@@ -654,13 +656,15 @@
 	}
 
 	.cnd-cue-text strong {
-		color: var(--cnd-gold-bright);
+		color: var(--cnd-text);
 		font-size: 14px;
+		font-weight: 400;
 	}
 
 	.cnd-cue-sub {
 		color: var(--cnd-text-muted);
-		margin-left: 3px;
+		margin-left: 8px;
+		font-size: 11px;
 	}
 
 	@media (min-width: 820px) {

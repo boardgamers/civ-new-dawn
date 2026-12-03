@@ -16,40 +16,40 @@
 		{ skyTop: string; skyMid: string; skyBot: string; glow: string; hill: string; ink: string; hi: string }
 	> = {
 		cultural: {
-			skyTop: "#281720",
-			skyMid: "#4f2a3c",
-			skyBot: "#7d455e",
-			glow: "#ecc37b",
-			hill: "#25141c",
-			ink: "#f1e2c1",
-			hi: "#f3d28e",
+			skyTop: "#8b687b",
+			skyMid: "#b89a98",
+			skyBot: "#d0bfa5",
+			glow: "#f0e2bc",
+			hill: "#405854",
+			ink: "#e6dfc8",
+			hi: "#faf3dd",
 		},
 		economic: {
-			skyTop: "#241a0f",
-			skyMid: "#4d3618",
-			skyBot: "#855e28",
-			glow: "#f2d282",
-			hill: "#261b0e",
-			ink: "#f3e5c4",
-			hi: "#f2d68d",
+			skyTop: "#9a8159",
+			skyMid: "#cab484",
+			skyBot: "#d3c7a2",
+			glow: "#f0e2bc",
+			hill: "#3f5b52",
+			ink: "#e6dfc8",
+			hi: "#faf3dd",
 		},
 		military: {
-			skyTop: "#2b1615",
-			skyMid: "#592824",
-			skyBot: "#8a4038",
-			glow: "#e9b575",
-			hill: "#261312",
-			ink: "#f2e1c1",
-			hi: "#ecc380",
+			skyTop: "#926b69",
+			skyMid: "#ba8f81",
+			skyBot: "#dac2a0",
+			glow: "#f0e2bc",
+			hill: "#405854",
+			ink: "#e6dfc8",
+			hi: "#faf3dd",
 		},
 		scientific: {
-			skyTop: "#1a252e",
-			skyMid: "#2c4558",
-			skyBot: "#476a82",
-			glow: "#e6d8b4",
-			hill: "#162028",
-			ink: "#efe6ce",
-			hi: "#dfd3b2",
+			skyTop: "#476675",
+			skyMid: "#7f9c9b",
+			skyBot: "#b7c1af",
+			glow: "#f0e2bc",
+			hill: "#334f51",
+			ink: "#e6dfc8",
+			hi: "#faf3dd",
 		},
 	};
 
@@ -674,18 +674,8 @@
 			{/if}
 		</g>
 
-		<!-- Subtle gilded vignette frame inside SVG -->
-		<rect
-			x="1.5"
-			y="1.5"
-			width="117"
-			height="69"
-			rx="5"
-			fill="none"
-			stroke={pal.hi}
-			stroke-opacity="0.35"
-			stroke-width="1"
-		/>
+		<!-- Fine print rule anchors the illustration without an ornamental frame. -->
+		<path d="M0 68H120" stroke={pal.hi} stroke-opacity="0.25" stroke-width="0.5" />
 	</svg>
 </div>
 
@@ -694,11 +684,9 @@
 		position: relative;
 		overflow: hidden;
 		flex-shrink: 0;
-		border-radius: 7px;
-		border: 1px solid color-mix(in srgb, var(--w-col, var(--cnd-gold)) 45%, var(--cnd-border));
-		box-shadow:
-			inset 0 0 0 1px rgba(255, 240, 198, 0.14),
-			0 2px 6px rgba(0, 0, 0, 0.28);
+		border-radius: 3px;
+		border: 1px solid var(--cnd-border-subtle);
+		box-shadow: 0 3px 8px #00000018;
 	}
 
 	.cnd-wa-md {

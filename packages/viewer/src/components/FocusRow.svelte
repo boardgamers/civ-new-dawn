@@ -85,6 +85,7 @@
 </script>
 
 <section class="cnd-focus-dock" data-tutorial="focus-row" aria-label="6-Slot Focus Row">
+
 	<div class="cnd-focus-scroll cnd-scroll">
 		<div class="cnd-focus-grid">
 			{#each player.focusRow as slot, idx (slot.focusType)}
@@ -290,34 +291,49 @@
 		width: 100%;
 		background: var(--cnd-bg-panel);
 		border-top: 1px solid var(--cnd-border);
-		box-shadow: 0 -6px 24px rgba(8, 5, 2, 0.42);
-		backdrop-filter: blur(12px);
+		box-shadow: 0 -10px 40px #00000014;
 		z-index: 25;
 	}
+
 
 	.cnd-focus-scroll {
 		width: 100%;
 		overflow-x: auto;
 		overflow-y: hidden;
-		padding: 8px 10px 9px;
+		padding: 12px 24px 18px;
 	}
 
 	.cnd-focus-grid {
 		display: grid;
-		grid-template-columns: repeat(6, minmax(188px, 1fr));
-		gap: 8px;
+		grid-template-columns: repeat(6, minmax(174px, 1fr));
+		gap: 12px;
 		width: 100%;
 		min-width: 0;
 	}
 
 	.cnd-focus-card {
+		/* Ivory stock stays ivory in both table themes. */
+		--cnd-text: #263c36;
+		--cnd-icon-cutout: #f3efe3;
+		--cnd-text-muted: #526056;
+		--cnd-text-dim: #70766a;
+		--cnd-gold: #9c8050;
+		--cnd-gold-bright: #806334;
+		--cnd-gold-soft: #a68b5912;
+		--cnd-border: #b7b6a4;
+		--cnd-border-strong: #a8ad97;
+		--cnd-border-subtle: #c9cbbb80;
+		--cnd-bg-subtle: #5b715c0a;
 		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
-		padding: 8px 10px 8px;
-		border-radius: 10px;
-		border: 1px solid color-mix(in srgb, var(--card-accent) 48%, var(--cnd-border));
+		gap: 7px;
+		padding: 9px 12px 10px;
+		border-radius: 5px;
+		border: 1px solid #eeeddb;
+		border-bottom: 3px solid var(--card-accent);
+		background: linear-gradient(120deg, #faf7ed, #eae8db);
+		box-shadow: 0 2px 0 #9b9f8c, 0 5px 12px #00000028;
 		text-align: left;
 		color: var(--cnd-text);
 		transition:
@@ -331,12 +347,9 @@
 
 	.cnd-focus-card.playable:hover:not(:disabled),
 	.cnd-focus-card.hovered {
-		transform: translateY(-4px);
-		border-color: color-mix(in srgb, var(--card-accent) 72%, var(--cnd-gold-bright));
-		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 34%, var(--cnd-card-inset)),
-			0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 48%, transparent),
-			var(--cnd-card-shadow-hover);
+		transform: translateY(-5px);
+		border-color: var(--card-accent);
+		box-shadow: 0 2px 0 var(--card-accent), 0 10px 24px #00000040;
 	}
 
 	.cnd-focus-card.will-shift {
@@ -344,12 +357,9 @@
 	}
 
 	.cnd-focus-card.selected {
-		transform: translateY(-4px);
-		border-color: var(--cnd-gold-bright);
-		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 58%, transparent),
-			0 0 0 1px var(--cnd-gold-bright),
-			0 8px 22px var(--cnd-gold-glow);
+		transform: translateY(-5px);
+		border-color: var(--card-accent);
+		box-shadow: 0 0 0 2px var(--card-accent), 0 10px 24px #00000040;
 	}
 
 	.cnd-focus-card:disabled {
@@ -370,15 +380,15 @@
 		align-items: center;
 		justify-content: center;
 		gap: 3px;
-		min-width: 28px;
-		height: 22px;
-		padding: 0 5px;
-		border-radius: 6px;
-		background: var(--cnd-gold-soft);
-		border: 1px solid var(--cnd-gold);
-		font-size: 13px;
-		font-weight: 800;
-		color: var(--cnd-gold-bright);
+		min-width: 24px;
+		height: 20px;
+		padding: 0;
+		border-radius: 0;
+		background: transparent;
+		border: none;
+		font-size: 16px;
+		font-weight: 500;
+		color: var(--cnd-text);
 		flex-shrink: 0;
 	}
 
@@ -416,8 +426,14 @@
 
 	.cnd-card-banner {
 		position: relative;
-		width: 100%;
+		width: calc(100% + 24px);
+		margin: 0 -12px;
+		height: 66px;
+		overflow: hidden;
 	}
+	.cnd-card-banner :global(.cnd-focus-art) { height: 66px; border: 0; border-radius: 0; }
+	.cnd-slot-terrain { font-size: 10px; font-weight: 500; }
+	.cnd-slot-terrain :global(svg) { opacity: 0.6; }
 
 	.cnd-tier-seal {
 		position: absolute;
@@ -471,18 +487,18 @@
 	}
 
 	.cnd-card-focus-label {
-		font-size: 11.5px;
-		font-weight: 800;
+		font-size: 9px;
+		font-weight: 700;
 		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.14em;
 		color: color-mix(in srgb, var(--card-accent) 78%, var(--cnd-text));
 		line-height: 1.15;
 	}
 
 	.cnd-card-name {
-		font-size: 15.5px;
-		font-weight: 700;
-		line-height: 1.2;
+		font-size: 17px;
+		font-weight: 400;
+		line-height: 1.25;
 		color: var(--cnd-text);
 		white-space: nowrap;
 		overflow: hidden;
@@ -596,9 +612,21 @@
 		}
 	}
 
+	@media (max-height: 850px) {
+
+		.cnd-focus-scroll { padding-top: 10px; padding-bottom: 14px; }
+		.cnd-focus-card { gap: 5px; padding-top: 7px; padding-bottom: 8px; }
+		.cnd-card-banner, .cnd-card-banner :global(.cnd-focus-art) { height: 56px; }
+	}
+	@media (max-height: 640px) {
+
+		.cnd-card-banner, .cnd-card-banner :global(.cnd-focus-art) { height: 36px; }
+		.cnd-card-desc { min-height: 30px; font-size: 11px; }
+	}
 	@media (max-width: 760px) {
+
 		.cnd-focus-scroll {
-			padding: 6px 8px;
+			padding: 10px 12px 14px;
 			scroll-snap-type: x proximity;
 		}
 

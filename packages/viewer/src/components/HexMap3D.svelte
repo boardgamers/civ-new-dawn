@@ -10,15 +10,7 @@
 		type LeaderId,
 		type MapSpace,
 	} from "civ-new-dawn-engine";
-	import {
-		Compass,
-		Flag,
-		LocateFixed,
-		Minus,
-		Plus,
-		RotateCw,
-		SlidersHorizontal,
-	} from "lucide-svelte";
+	import { Compass, Flag, LocateFixed, Minus, Plus, RotateCw, SlidersHorizontal } from "lucide-svelte";
 	import { onDestroy, onMount } from "svelte";
 	import * as THREE from "three";
 	import {
@@ -26,6 +18,7 @@
 		buildBoard3D,
 		buildOverlays3D,
 		buildTabletopGround,
+		type BoardBuildResult,
 		ResourceTracker,
 		TERRAIN_HEIGHT_3D,
 	} from "../lib/map3d-scene.js";
@@ -99,7 +92,10 @@
 
 	let pickMeshes: THREE.Mesh[] = [];
 	let pulsingMeshes: THREE.Mesh[] = [];
-	let boardBounds = { cx: 0, cz: 0, radius: 7 };
+	let boardBounds: BoardBuildResult["bounds"] = { cx: 0, cz: 0, radius: 7, fitPoints: [] };
+	let cameraIsFitted = true;
+	let fitViewOffsetX = 0;
+	let fitViewOffsetY = 0;
 	let initializedMapSig = "";
 	let lastRenderW = 0;
 	let lastRenderH = 0;
@@ -146,7 +142,7 @@
 					kind: sp.city.isCapital ? "capital" : "city",
 					hexKey: sp.key,
 					worldX: x,
-					worldY: topY + (sp.city.isCapital ? 0.92 : 0.62),
+					worldY: topY + (sp.city.isCapital ? 1.12 : 0.72),
 					worldZ: z,
 					leader: owner.leader,
 					name: owner.name || LEADER_BY_ID[owner.leader].civilization,
@@ -233,9 +229,9 @@
 	// Polar = angle down from +Y axis: 0.32 rad ≈ 72° elevation (near top-down), 0.96 rad ≈ 35° elevation (tabletop iso)
 	const MIN_POLAR = 0.32;
 	const MAX_POLAR = 0.96;
-	const DEFAULT_POLAR = 0.72; // ~49° elevation — classic crisp tabletop angle
+	const DEFAULT_POLAR = 0.84; // ~42° elevation — a tactile tabletop silhouette without hiding terrain
 	const MIN_DIST = 5.5;
-	const MAX_DIST = 34;
+	const MAX_DIST = 64;
 
 	const curTarget = new THREE.Vector3(0, 0, 0);
 	const dstTarget = new THREE.Vector3(0, 0, 0);
@@ -288,19 +284,103 @@
 		camera.lookAt(curTarget);
 	}
 
+	function mapInsets(): { left: number; right: number; top: number; bottom: number } {
+		// The desktop roster overlays the table. On compact layouts it moves out of the way.
+		return {
+			left: lastRenderW > 640 ? 235 : 20,
+			right: 58,
+			top: 36,
+			bottom: 56,
+		};
+	}
+
+	function updateViewOffset(): void {
+		if (!camera || lastRenderW <= 0 || lastRenderH <= 0) {
+			return;
+		}
+		const { left, right, top, bottom } = mapInsets();
+		camera.setViewOffset(
+			lastRenderW,
+			lastRenderH,
+			-(left - right) / 2 + fitViewOffsetX,
+			-(top - bottom) / 2 + fitViewOffsetY,
+			lastRenderW,
+			lastRenderH
+		);
+	}
+
 	function fitToBoard(immediate = false): void {
 		const fovRad = ((camera?.fov ?? 42) * Math.PI) / 180;
 		const aspect = camera?.aspect ?? 1.5;
-		const effectiveFov = aspect < 1 ? fovRad * aspect : fovRad;
-		const fitMultiplier = aspect < 1 ? 1.02 : 0.82;
-		const needed = Math.max(
-			MIN_DIST + 1.5,
-			Math.min(MAX_DIST - 2, (boardBounds.radius * fitMultiplier) / Math.sin(effectiveFov / 2))
-		);
-
-		dstTarget.set(boardBounds.cx, 0, boardBounds.cz);
-		dstDist = needed;
-		dstAzimuth = 0;
+		const { left, right, top, bottom } = mapInsets();
+		const usableX = Math.max(0.2, 1 - (left + right) / Math.max(1, lastRenderW));
+		const usableY = Math.max(0.2, 1 - (top + bottom) / Math.max(1, lastRenderH));
+		const tanV = Math.tan(fovRad / 2) * usableY;
+		const tanH = Math.tan(fovRad / 2) * aspect * usableX;
+		const sinP = Math.sin(DEFAULT_POLAR);
+		const cosP = Math.cos(DEFAULT_POLAR);
+		const projectedExtents = (distance: number, azimuth: number) => {
+			if (boardBounds.fitPoints.length === 0) {
+				return null;
+			}
+			let minX = Infinity,
+				maxX = -Infinity,
+				minY = Infinity,
+				maxY = -Infinity;
+			const sinA = Math.sin(azimuth);
+			const cosA = Math.cos(azimuth);
+			for (const point of boardBounds.fitPoints) {
+				const dx = point.x - boardBounds.cx;
+				const dz = point.z - boardBounds.cz;
+				const x = dx * cosA - dz * sinA;
+				const y = point.y - 0.2;
+				const z = dx * sinA + dz * cosA;
+				const depth = distance - y * cosP - z * sinP;
+				if (depth <= 0.2) {
+					return null;
+				}
+				const sx = x / depth;
+				const sy = (y * sinP - z * cosP) / depth;
+				minX = Math.min(minX, sx);
+				maxX = Math.max(maxX, sx);
+				minY = Math.min(minY, sy);
+				maxY = Math.max(maxY, sy);
+			}
+			return { minX, maxX, minY, maxY };
+		};
+		let needed = MAX_DIST;
+		let bestAzimuth = 0;
+		// Modular boards vary wildly in shape. Fit their actual projected silhouette,
+		// including perspective, and choose a natural angle that uses the table well.
+		for (const azimuth of [0, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+			let low = MIN_DIST + 1;
+			let high = MAX_DIST;
+			for (let step = 0; step < 20; step += 1) {
+				const distance = (low + high) / 2;
+				const bounds = projectedExtents(distance, azimuth);
+				if (!bounds || bounds.maxX - bounds.minX > 2 * tanH || bounds.maxY - bounds.minY > 2 * tanV) {
+					low = distance;
+				} else {
+					high = distance;
+				}
+			}
+			if (high < needed) {
+				needed = high;
+				bestAzimuth = azimuth;
+			}
+		}
+		if (boardBounds.fitPoints.length === 0) {
+			needed = 16;
+		}
+		cameraIsFitted = true;
+		dstTarget.set(boardBounds.cx, 0.2, boardBounds.cz);
+		dstDist = Math.max(MIN_DIST, Math.min(MAX_DIST, needed * 1.035));
+		dstAzimuth = bestAzimuth;
+		const fittedBounds = projectedExtents(dstDist, bestAzimuth);
+		const pxPerSlope = lastRenderH / (2 * Math.tan(fovRad / 2));
+		fitViewOffsetX = fittedBounds ? (fittedBounds.minX + fittedBounds.maxX) * 0.5 * pxPerSlope : 0;
+		fitViewOffsetY = fittedBounds ? -(fittedBounds.minY + fittedBounds.maxY) * 0.5 * pxPerSlope : 0;
+		updateViewOffset();
 		dstPolar = DEFAULT_POLAR;
 
 		if (immediate) {
@@ -313,14 +393,17 @@
 	}
 
 	function zoomBy(factor: number): void {
+		cameraIsFitted = false;
 		dstDist = Math.max(MIN_DIST, Math.min(MAX_DIST, dstDist * factor));
 	}
 
 	function rotateStep(): void {
+		cameraIsFitted = false;
 		dstAzimuth += Math.PI / 4;
 	}
 
 	function toggleTilt(): void {
+		cameraIsFitted = false;
 		dstPolar = dstPolar > 0.56 ? 0.36 : DEFAULT_POLAR;
 	}
 
@@ -328,26 +411,26 @@
 		if (!scene || !keyLight || !fillLight || !hemiLight) {
 			return;
 		}
-		const bgHex = isDark ? 0x0e2027 : 0xb8cbc3;
+		const bgHex = isDark ? 0x0b2026 : 0xb3c3b9;
 		scene.background = new THREE.Color(bgHex);
-		scene.fog = new THREE.Fog(bgHex, 28, 68);
+		scene.fog = new THREE.Fog(bgHex, 48, 110);
 
 		if (isDark) {
-			keyLight.color.setHex(0xffe9c4);
-			keyLight.intensity = 2.05;
-			fillLight.color.setHex(0x88b8b6);
-			fillLight.intensity = 0.55;
-			hemiLight.color.setHex(0xf3e4c8);
-			hemiLight.groundColor.setHex(0x162e36);
-			hemiLight.intensity = 0.9;
+			keyLight.color.setHex(0xfff1dc);
+			keyLight.intensity = 2.5;
+			fillLight.color.setHex(0xb7d9d4);
+			fillLight.intensity = 0.8;
+			hemiLight.color.setHex(0xe4efec);
+			hemiLight.groundColor.setHex(0x26433d);
+			hemiLight.intensity = 1.15;
 		} else {
 			keyLight.color.setHex(0xfff6e2);
-			keyLight.intensity = 2.15;
+			keyLight.intensity = 2.35;
 			fillLight.color.setHex(0xc8dcd5);
-			fillLight.intensity = 0.52;
+			fillLight.intensity = 0.75;
 			hemiLight.color.setHex(0xfffaf0);
 			hemiLight.groundColor.setHex(0x7c978f);
-			hemiLight.intensity = 0.98;
+			hemiLight.intensity = 1.25;
 		}
 
 		if (groundGroup) {
@@ -360,12 +443,7 @@
 		renderNow();
 	}
 
-	function rebuildBoard(
-		st: GameState,
-		prefs: ViewerPreferences | null,
-		isDark: boolean,
-		selUnit: string | null
-	): void {
+	function rebuildBoard(st: GameState, prefs: ViewerPreferences | null, isDark: boolean, selUnit: string | null): void {
 		if (!scene) {
 			return;
 		}
@@ -384,8 +462,8 @@
 
 		// Center shadow frustum cleanly around the board
 		if (keyLight) {
-			const r = Math.max(10, boardBounds.radius * 1.35);
-			keyLight.position.set(boardBounds.cx + 12, 20, boardBounds.cz + 10);
+			const r = Math.max(9, boardBounds.radius * 1.05);
+			keyLight.position.set(boardBounds.cx - 9, 18, boardBounds.cz + 7);
 			keyLight.target.position.set(boardBounds.cx, 0, boardBounds.cz);
 			keyLight.target.updateMatrixWorld();
 			keyLight.shadow.camera.left = -r;
@@ -454,7 +532,11 @@
 		lastRenderH = h;
 		camera.aspect = w / h;
 		camera.updateProjectionMatrix();
+		updateViewOffset();
 		renderer.setSize(w, h, false);
+		if (cameraIsFitted && boardBounds.fitPoints.length > 0) {
+			fitToBoard(true);
+		}
 		renderNow();
 	}
 
@@ -514,6 +596,7 @@
 
 			if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 5) {
 				dragMoved = true;
+				cameraIsFitted = false;
 			}
 
 			if (draggingMode === "orbit") {
@@ -592,8 +675,7 @@
 		try {
 			const testCanvas = document.createElement("canvas");
 			const gl =
-				testCanvas.getContext("webgl2", { antialias: true }) ??
-				testCanvas.getContext("webgl", { antialias: true });
+				testCanvas.getContext("webgl2", { antialias: true }) ?? testCanvas.getContext("webgl", { antialias: true });
 			if (!gl) {
 				onWebGLFallback?.();
 				return;
@@ -610,7 +692,7 @@
 			r.shadowMap.enabled = true;
 			r.shadowMap.type = THREE.PCFSoftShadowMap;
 			r.toneMapping = THREE.ACESFilmicToneMapping;
-			r.toneMappingExposure = 1.08;
+			r.toneMappingExposure = 1.04;
 			r.outputColorSpace = THREE.SRGBColorSpace;
 			r.domElement.className = "cnd-map-canvas";
 			r.domElement.setAttribute("data-map-3d-canvas", "true");
@@ -630,11 +712,14 @@
 		keyLight = new THREE.DirectionalLight(0xffe9c4, 2.0);
 		keyLight.position.set(12, 20, 10);
 		keyLight.castShadow = true;
-		keyLight.shadow.mapSize.width = 1024;
-		keyLight.shadow.mapSize.height = 1024;
+		keyLight.shadow.mapSize.width = 2048;
+		keyLight.shadow.mapSize.height = 2048;
 		keyLight.shadow.camera.near = 2;
 		keyLight.shadow.camera.far = 55;
-		keyLight.shadow.bias = -0.0012;
+		keyLight.shadow.bias = -0.0003;
+		keyLight.shadow.normalBias = 0.025;
+		keyLight.shadow.radius = 3;
+		keyLight.shadow.intensity = 0.78;
 		scene.add(keyLight);
 		scene.add(keyLight.target);
 
@@ -726,6 +811,9 @@
 			return;
 		}
 		lastFocusSeq = focusCoord.seq;
+		cameraIsFitted = false;
+		fitViewOffsetX = fitViewOffsetY = 0;
+		updateViewOffset();
 		const { x, z } = axialToWorld3D(focusCoord.coord);
 		dstTarget.set(x, 0, z);
 		dstDist = Math.min(dstDist, 12.5);
@@ -776,6 +864,7 @@
 <div
 	bind:this={containerEl}
 	class="cnd-map-stage cnd-map-3d"
+	class:light-table={!darkTheme}
 	class:dragging={draggingMode !== "none"}
 	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey) && !highlights.get(hoveredKey)?.kind.startsWith("preview")}
 	data-map-view-active="3d"
@@ -806,7 +895,7 @@
 					style={`--flag-col:${flag.color};`}
 				>
 					<CivEmblem leader={flag.leader} color={flag.color} size={19} active={flag.isActive} />
-					<span class="cnd-flag-name cnd-serif">{flag.name}</span>
+					<span class="cnd-flag-name">{flag.name}</span>
 				</div>
 			{:else if flag.kind === "city"}
 				<div
@@ -920,7 +1009,7 @@
 		height: 100%;
 	}
 
-	/* Crisp Fixed-Size Screen-Space Projected Map Flags (Clash of Cultures style) */
+	/* Crisp, quiet porcelain labels over the miniature landscape. */
 	.cnd-map-flags {
 		position: absolute;
 		inset: 0;
@@ -936,13 +1025,15 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		border-radius: 999px;
-		background: var(--cnd-bg-panel);
-		border: 1.5px solid color-mix(in srgb, var(--flag-col) 74%, var(--cnd-gold));
+		border-radius: 4px;
+		background: rgba(247, 244, 233, 0.96);
+		border: 1px solid rgba(255, 255, 250, 0.7);
+		border-left: 3px solid var(--flag-col);
 		box-shadow:
-			inset 0 0 0 1px var(--cnd-card-inset),
-			0 3px 10px rgba(8, 5, 2, 0.48);
-		color: var(--cnd-text);
+			0 2px 3px rgba(4, 22, 23, 0.16),
+			0 5px 14px rgba(4, 22, 23, 0.16);
+		color: #263d39;
+		font-family: var(--cnd-font-body, "Inter", system-ui, sans-serif);
 		white-space: nowrap;
 		visibility: hidden;
 		will-change: transform;
@@ -952,112 +1043,147 @@
 		content: "";
 		position: absolute;
 		left: 50%;
-		bottom: -5px;
-		transform: translateX(-50%);
-		width: 0;
-		height: 0;
-		border-left: 4px solid transparent;
-		border-right: 4px solid transparent;
-		border-top: 5px solid color-mix(in srgb, var(--flag-col) 74%, var(--cnd-gold));
+		bottom: -6px;
+		width: 1px;
+		height: 5px;
+		background: rgba(238, 235, 222, 0.75);
 	}
 
 	.cnd-flag-capital {
-		padding: 3px 9px 3px 4px;
-		font-size: 12.5px;
-		font-weight: 700;
-		border-color: color-mix(in srgb, var(--cnd-gold-bright) 72%, var(--flag-col));
+		padding: 3px 8px 3px 4px;
+		font-size: 11px;
+		font-weight: 650;
 	}
 
 	.cnd-flag-capital.active {
 		box-shadow:
-			inset 0 0 0 1px color-mix(in srgb, var(--cnd-gold-bright) 42%, transparent),
-			0 0 10px var(--cnd-gold-glow),
-			0 3px 10px rgba(8, 5, 2, 0.52);
+			0 0 0 2px color-mix(in srgb, var(--flag-col) 40%, transparent),
+			0 5px 14px rgba(4, 22, 23, 0.2);
 	}
 
-	.cnd-flag-name {
-		line-height: 1.1;
-		color: var(--cnd-text);
+	.cnd-flag-name,
+	.cnd-flag-sub,
+	.cnd-flag-cs-name {
+		line-height: 1.15;
+		letter-spacing: 0.01em;
+		color: #263d39;
 	}
 
 	.cnd-flag-city {
 		padding: 2px 7px 2px 3px;
-		font-size: 11px;
-		font-weight: 700;
-	}
-
-	.cnd-flag-sub {
-		color: var(--cnd-text-muted);
-		line-height: 1.1;
+		font-size: 10px;
+		font-weight: 550;
 	}
 
 	.cnd-flag-cs {
-		padding: 2px 8px 2px 5px;
-		font-size: 11.5px;
-		font-weight: 700;
+		padding: 3px 7px 3px 4px;
+		font-size: 10px;
+		font-weight: 550;
 	}
 
 	.cnd-flag-cs-ico {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 15px;
-		height: 15px;
-		border-radius: 50%;
-		background: color-mix(in srgb, var(--flag-col) 28%, transparent);
-		color: color-mix(in srgb, var(--flag-col) 85%, var(--cnd-text));
+		width: 14px;
+		height: 14px;
+		color: color-mix(in srgb, var(--flag-col) 65%, #263d39);
 		flex-shrink: 0;
-	}
-
-	.cnd-flag-cs-name {
-		line-height: 1.1;
-		color: var(--cnd-text);
 	}
 
 	.cnd-map-controls {
 		position: absolute;
-		top: 10px;
-		right: 10px;
+		top: 16px;
+		right: 16px;
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: 1px;
 		padding: 4px;
-		border-radius: 9px;
-		background: var(--cnd-bg-panel);
-		border: 1px solid var(--cnd-border);
-		box-shadow: var(--cnd-shadow-sm);
-		backdrop-filter: blur(8px);
+		border-radius: 7px;
+		background: rgba(10, 30, 34, 0.88);
+		border: 1px solid rgba(213, 230, 219, 0.15);
+		box-shadow: 0 4px 16px rgba(0, 12, 16, 0.15);
+		backdrop-filter: blur(12px);
 		z-index: 15;
+	}
+
+	.cnd-map-controls .cnd-btn {
+		width: 29px;
+		height: 30px;
+		min-width: 29px;
+		padding: 0;
+		border: 0;
+		border-radius: 4px;
+		background: transparent;
+		color: #c3d2c8;
+		box-shadow: none;
+	}
+
+	.cnd-map-controls .cnd-btn:hover {
+		background: rgba(224, 235, 223, 0.1);
+		color: #fbf7ea;
+	}
+
+	.cnd-map-controls .cnd-btn:focus-visible {
+		outline: 2px solid #c5b28a;
+		outline-offset: 1px;
 	}
 
 	.cnd-unexplored-pill {
 		position: absolute;
-		top: 10px;
-		right: 56px;
+		top: 16px;
+		right: 66px;
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 6px 12px;
-		border-radius: 999px;
-		background: var(--cnd-bg-panel);
-		border: 1px solid color-mix(in srgb, var(--cnd-accent-sea) 68%, var(--cnd-border));
-		box-shadow:
-			inset 0 0 0 1px var(--cnd-card-inset),
-			var(--cnd-shadow-sm);
+		gap: 7px;
+		padding: 8px 10px;
+		border-radius: 5px;
+		background: rgba(10, 30, 34, 0.68);
+		border: 1px solid rgba(213, 230, 219, 0.12);
 		backdrop-filter: blur(8px);
-		font-size: 12.5px;
-		font-weight: 600;
-		color: var(--cnd-text-muted);
+		font-size: 10px;
+		font-weight: 500;
+		letter-spacing: 0.035em;
+		color: #c3d2c8;
 		z-index: 14;
 	}
 
+	.cnd-unexplored-pill .cnd-num {
+		color: #f0eadb;
+		font-size: 12px;
+	}
+
 	.cnd-unexplored-pill :global(svg) {
-		color: var(--cnd-accent-sea-bright);
+		color: #a7bdb0;
+	}
+
+	.light-table .cnd-map-controls,
+	.light-table .cnd-unexplored-pill {
+		background: rgba(249, 246, 235, 0.9);
+		border-color: rgba(39, 68, 61, 0.16);
+		color: #516c60;
+	}
+
+	.light-table .cnd-map-controls .cnd-btn,
+	.light-table .cnd-unexplored-pill .cnd-num,
+	.light-table .cnd-unexplored-pill :global(svg) {
+		color: #355b50;
+	}
+
+	.light-table .cnd-map-controls .cnd-btn:hover {
+		background: rgba(39, 68, 61, 0.08);
 	}
 
 	@media (max-width: 640px) {
 		.cnd-unexplored-pill {
 			display: none;
+		}
+		.cnd-map-controls {
+			top: 10px;
+			right: 10px;
+		}
+		.cnd-flag-capital {
+			font-size: 10px;
 		}
 	}
 </style>

@@ -14,10 +14,11 @@ import {
 } from "civ-new-dawn-engine";
 import * as THREE from "three";
 import type { ExplorePreviewHex } from "../components/HexMap.svelte";
+import { createCityArchitectureFactory } from "./map3d-city-architecture.js";
 import { DISTRICT_META, getPlayerColor, type HexHighlight } from "./ui-helpers.js";
 
 export const HEX_R_3D = 1.0;
-export const HEX_VISUAL_R_3D = 0.968;
+export const HEX_VISUAL_R_3D = 0.976;
 const SQRT3 = Math.sqrt(3);
 
 export function axialToWorld3D(coord: HexCoord): { x: number; z: number } {
@@ -33,33 +34,33 @@ function hexHash(q: number, r: number, salt: number): number {
 }
 
 export const TERRAIN_HEIGHT_3D: Record<Terrain, number> = {
-	water: 0.14,
-	grassland: 0.26,
-	desert: 0.27,
-	forest: 0.29,
-	hills: 0.36,
-	mountain: 0.31,
-	naturalWonder: 0.36,
+	water: 0.22,
+	grassland: 0.37,
+	desert: 0.38,
+	forest: 0.4,
+	hills: 0.46,
+	mountain: 0.4,
+	naturalWonder: 0.45,
 };
 
 const TERRAIN_COLORS_DARK: Record<Terrain, number> = {
-	grassland: 0x5c7f48,
-	hills: 0x9b824c,
-	forest: 0x35593c,
-	desert: 0xc6a163,
-	mountain: 0x70685f,
-	water: 0x286878,
-	naturalWonder: 0x3a7670,
+	grassland: 0x799a70,
+	hills: 0x94a077,
+	forest: 0x477960,
+	desert: 0xd5b78b,
+	mountain: 0x87908a,
+	water: 0x286d7d,
+	naturalWonder: 0x60988b,
 };
 
 const TERRAIN_COLORS_LIGHT: Record<Terrain, number> = {
-	grassland: 0x779b5c,
-	hills: 0xb79d5d,
-	forest: 0x48734d,
-	desert: 0xdab879,
-	mountain: 0x8b8378,
-	water: 0x4d8c9a,
-	naturalWonder: 0x4a8c83,
+	grassland: 0x89a779,
+	hills: 0xa2ac81,
+	forest: 0x56886a,
+	desert: 0xe0c49d,
+	mountain: 0x979e95,
+	water: 0x3c8491,
+	naturalWonder: 0x75aa98,
 };
 
 const FOCUS_HEX_COLORS: Record<FocusType, number> = {
@@ -163,105 +164,294 @@ export function createHexRingGeometry(innerR: number, outerR: number): THREE.Buf
 	return geom;
 }
 
-/** Create a radial Aegean sea-chart CanvasTexture for the 3D tabletop ocean backdrop. */
-function createSeaChartTexture(darkTheme: boolean, tracker: ResourceTracker): THREE.CanvasTexture {
-	const size = 512;
+/** Seamless woven baize: deterministic fibres, rather than a flat gradient or oversized chart rings. */
+function createFeltTexture(darkTheme: boolean, tracker: ResourceTracker): THREE.CanvasTexture {
+	const size = 256;
 	const canvas = document.createElement("canvas");
 	canvas.width = size;
 	canvas.height = size;
 	const ctx = canvas.getContext("2d");
 	if (ctx) {
-		const c = size / 2;
-		const grad = ctx.createRadialGradient(c, c, size * 0.04, c, c, size * 0.5);
-		if (darkTheme) {
-			grad.addColorStop(0, "#1d3d47");
-			grad.addColorStop(0.45, "#173139");
-			grad.addColorStop(1, "#0e2027");
-		} else {
-			grad.addColorStop(0, "#d7e4dd");
-			grad.addColorStop(0.5, "#cfddd6");
-			grad.addColorStop(1, "#b8cbc3");
-		}
-		ctx.fillStyle = grad;
+		ctx.fillStyle = darkTheme ? "#102e32" : "#b3c3b9";
 		ctx.fillRect(0, 0, size, size);
+		for (let y = 0; y < size; y += 1) {
+			for (let x = 0; x < size; x += 1) {
+				const n = hexHash(x, y, 81);
+				ctx.fillStyle = n > 0.5 ? `rgba(218,233,218,${n * 0.036})` : `rgba(0,12,18,${(1 - n) * 0.08})`;
+				ctx.fillRect(x, y, 1, 1);
+			}
+		}
+		for (let i = 0; i < size; i += 4) {
+			ctx.fillStyle = "rgba(224,235,222,0.022)";
+			ctx.fillRect(i, 0, 1, size);
+			ctx.fillStyle = "rgba(0,13,16,0.035)";
+			ctx.fillRect(0, i, size, 1);
+		}
 	}
 	const tex = tracker.tex(new THREE.CanvasTexture(canvas));
 	tex.colorSpace = THREE.SRGBColorSpace;
-	tex.needsUpdate = true;
+	tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+	tex.repeat.set(28, 28);
+	tex.anisotropy = 4;
 	return tex;
 }
 
-/** Create decorative Aegean sea-chart tabletop with engraved brass compass rings & rhumb lines. */
+/** A fine ceramic grain shared by the miniature landscape. */
+function createTerrainGrain(tracker: ResourceTracker): THREE.CanvasTexture {
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = 128;
+	const ctx = canvas.getContext("2d");
+	if (ctx) {
+		const image = ctx.createImageData(128, 128);
+		for (let i = 0; i < image.data.length; i += 4) {
+			const shade = 224 + Math.floor(hexHash(i % 128, Math.floor(i / 128), 13) * 31);
+			image.data[i] = image.data[i + 1] = image.data[i + 2] = shade;
+			image.data[i + 3] = 255;
+		}
+		ctx.putImageData(image, 0, 0);
+	}
+	const tex = tracker.tex(new THREE.CanvasTexture(canvas));
+	tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+	tex.repeat.set(1.6, 1.6);
+	return tex;
+}
+
+/** Bevelled, solid die-cut pieces. Cap and edge groups can use different ceramic glazes. */
+function createBeveledHex(radius: number, height: number): THREE.ExtrudeGeometry {
+	const shape = new THREE.Shape();
+	const bevel = Math.min(0.035, height / 4);
+	for (let i = 0; i < 6; i += 1) {
+		const a = ((60 * i - 30) * Math.PI) / 180;
+		const x = (radius - bevel) * Math.cos(a);
+		const y = (radius - bevel) * Math.sin(a);
+		if (i === 0) {
+			shape.moveTo(x, y);
+		} else {
+			shape.lineTo(x, y);
+		}
+	}
+	shape.closePath();
+	const geo = new THREE.ExtrudeGeometry(shape, {
+		depth: height - bevel * 2,
+		bevelEnabled: true,
+		bevelSize: bevel,
+		bevelThickness: bevel,
+		bevelSegments: 2,
+		steps: 1,
+	});
+	geo.rotateX(-Math.PI / 2);
+	geo.translate(0, bevel - height / 2, 0);
+	return geo;
+}
+
+/** Small softened architectural blocks, cast in porcelain instead of sharp toy cubes. */
+function createBeveledBlock(w: number, h: number, d: number, bevel = 0.012): THREE.ExtrudeGeometry {
+	const b = Math.min(bevel, w / 4, h / 4, d / 4);
+	const shape = new THREE.Shape();
+	shape.moveTo(-w / 2 + b, -h / 2 + b);
+	shape.lineTo(w / 2 - b, -h / 2 + b);
+	shape.lineTo(w / 2 - b, h / 2 - b);
+	shape.lineTo(-w / 2 + b, h / 2 - b);
+	shape.closePath();
+	const geo = new THREE.ExtrudeGeometry(shape, {
+		depth: d - 2 * b,
+		bevelEnabled: true,
+		bevelSize: b,
+		bevelThickness: b,
+		bevelSegments: 2,
+		steps: 1,
+	});
+	geo.translate(0, 0, -d / 2 + b);
+	return geo;
+}
+
+/** Irregular stepped ridgelines with a continuous snow line, not stacked perfect cones. */
+function createMountainGeometry(radius: number, height: number): THREE.BufferGeometry {
+	const positions: number[] = [];
+	const rock: number[] = [];
+	const snow: number[] = [];
+	const sides = 7;
+	for (let layer = 0; layer < 3; layer += 1) {
+		for (let i = 0; i < sides; i += 1) {
+			const a = (i / sides) * Math.PI * 2;
+			const r = radius * (1 - layer * 0.32) * (0.82 + hexHash(i, 2, 8) * 0.25);
+			const y = layer === 0 ? 0 : height * (layer * 0.33 + hexHash(i, layer, 3) * 0.06);
+			positions.push(Math.cos(a) * r + layer * 0.025, y, Math.sin(a) * r - layer * 0.018);
+		}
+	}
+	positions.push(0.08, height, -0.06);
+	for (let layer = 0; layer < 2; layer += 1) {
+		for (let i = 0; i < sides; i += 1) {
+			const a = layer * sides + i;
+			const b = layer * sides + ((i + 1) % sides);
+			rock.push(a, a + sides, b, b, a + sides, b + sides);
+		}
+	}
+	for (let i = 0; i < sides; i += 1) {
+		snow.push(2 * sides + i, 3 * sides, 2 * sides + ((i + 1) % sides));
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+	geo.setIndex([...rock, ...snow]);
+	geo.addGroup(0, rock.length, 0);
+	geo.addGroup(rock.length, snow.length, 1);
+	geo.computeVertexNormals();
+	return geo;
+}
+
+/**
+ * A continuous height field, not a pile of scaled spheres. The perimeter meets the
+ * ceramic cap, rolling hills share a ridgeline, and dunes have a shallow windward
+ * slope and a steep slip face. Occupied variants leave the centre and token rim flat.
+ */
+function createLandscapeRelief(
+	terrain: "hills" | "desert",
+	clearance: "none" | "center" | "resource"
+): THREE.BufferGeometry {
+	const positions: number[] = [0, 0.003, 0];
+	const indices: number[] = [];
+	const rings = 9;
+	const segments = 48;
+	const smooth = (n: number) => {
+		const t = THREE.MathUtils.clamp(n, 0, 1);
+		return t * t * (3 - 2 * t);
+	};
+	const heightAt = (x: number, z: number, radial: number): number => {
+		const edge = 1 - smooth((radial - 0.71) / 0.29);
+		let height: number;
+		if (terrain === "hills") {
+			const crest = -0.15 + Math.sin(x * 4.2) * 0.15;
+			const ridge = Math.exp(-(((z - crest) / 0.32) ** 2));
+			const shoulder = Math.exp(-(((z - 0.36 + x * 0.25) / 0.26) ** 2));
+			height = ridge * (0.25 + 0.09 * Math.cos(x * 4)) + shoulder * 0.13;
+		} else {
+			height = 0;
+			for (const crest of [-0.31, 0.3]) {
+				const across = z - crest - Math.sin(x * 3.5 + crest) * 0.11;
+				const width = across < 0 ? 0.3 : 0.09;
+				height += 0.24 * Math.exp(-((across / width) ** 2));
+			}
+		}
+		if (clearance === "center") {
+			// A low rear ridge, not an annular crater: leave the disc and the coloured hex rim visible.
+			const radius = Math.hypot(x, z);
+			const ridge = Math.exp(-(((z + 0.43 - Math.cos(x * 6) * 0.045) / 0.115) ** 2));
+			height =
+				ridge *
+				0.085 *
+				smooth((radius - 0.33) / 0.075) *
+				(1 - smooth((radius - 0.57) / 0.09)) *
+				(1 - smooth((Math.abs(x) - 0.34) / 0.2));
+		} else if (clearance === "resource") {
+			// Keep the full terrain on resource-only spaces, with a precise flat display-mount footprint.
+			height *= smooth((Math.hypot(x + 0.61, z - 0.2) - 0.25) / 0.15);
+		}
+		return 0.003 + height * edge;
+	};
+	positions[1] = heightAt(0, 0, 0);
+	for (let ring = 1; ring <= rings; ring += 1) {
+		const radial = ring / rings;
+		for (let i = 0; i < segments; i += 1) {
+			const edge = Math.floor(i / 8);
+			const t = (i % 8) / 8;
+			const a = ((edge * 60 - 30) * Math.PI) / 180;
+			const b = (((edge + 1) * 60 - 30) * Math.PI) / 180;
+			const x = ((1 - t) * Math.cos(a) + t * Math.cos(b)) * 0.92 * radial;
+			const z = ((1 - t) * Math.sin(a) + t * Math.sin(b)) * 0.92 * radial;
+			positions.push(x, heightAt(x, z, radial), z);
+			if (ring === 1) {
+				indices.push(0, 1 + ((i + 1) % segments), 1 + i);
+			} else {
+				const inner = 1 + (ring - 2) * segments;
+				const outer = inner + segments;
+				const next = (i + 1) % segments;
+				indices.push(inner + i, outer + next, outer + i, inner + i, inner + next, outer + next);
+			}
+		}
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+	geo.setIndex(indices);
+	geo.computeVertexNormals();
+	if (terrain === "desert") {
+		const normals = geo.getAttribute("normal");
+		const colors: number[] = [];
+		for (let i = 0; i < normals.count; i += 1) {
+			// A restrained warmer slip face makes the wind-sculpted crests legible from high cameras.
+			const shade = 1 - Math.max(0, normals.getZ(i)) * 0.16;
+			colors.push(shade, shade, shade);
+		}
+		geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+	}
+	return geo;
+}
+
+/** A few thin blades at the edge of a meadow; no flat oval patches or scattered stones. */
+function createEdgeGrass(): THREE.BufferGeometry {
+	const positions: number[] = [];
+	for (const [x, z] of [
+		[-0.64, -0.29],
+		[0.58, -0.37],
+		[0.45, 0.49],
+	]) {
+		for (let blade = 0; blade < 5; blade += 1) {
+			const angle = blade * 2.4;
+			const bx = x! + Math.cos(angle) * 0.035;
+			const bz = z! + Math.sin(angle) * 0.025;
+			const h = 0.07 + (blade % 3) * 0.024;
+			positions.push(bx - 0.009, 0, bz, bx + 0.009, 0, bz, bx + Math.cos(angle) * 0.035, h, bz - 0.01);
+		}
+	}
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+	geo.computeVertexNormals();
+	return geo;
+}
+
+/** Midnight-teal collector's table with a barely embossed survey grid. */
 export function buildTabletopGround(darkTheme: boolean, tracker: ResourceTracker): THREE.Group {
 	const group = new THREE.Group();
-
-	const seaTex = createSeaChartTexture(darkTheme, tracker);
-	const groundGeo = tracker.geo(new THREE.CircleGeometry(70, 64));
+	const felt = createFeltTexture(darkTheme, tracker);
+	const groundGeo = tracker.geo(new THREE.PlaneGeometry(140, 140));
 	groundGeo.rotateX(-Math.PI / 2);
 	const groundMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			map: seaTex,
-			roughness: darkTheme ? 0.88 : 0.94,
-			metalness: darkTheme ? 0.06 : 0.02,
+			map: felt,
+			bumpMap: felt,
+			bumpScale: 0.018,
+			roughness: 1,
+			metalness: 0,
 		})
 	);
 	const ground = new THREE.Mesh(groundGeo, groundMat);
-	ground.position.y = -0.02;
+	ground.position.y = -0.035;
 	ground.receiveShadow = true;
 	group.add(ground);
 
-	// Subtle engraved antique-brass cartographic compass rings
-	const ringColor = darkTheme ? 0xd2a858 : 0x8a6428;
-	const ringMat = tracker.mat(
-		new THREE.MeshBasicMaterial({
-			color: ringColor,
-			transparent: true,
-			opacity: darkTheme ? 0.16 : 0.22,
-			side: THREE.DoubleSide,
-		})
-	);
-	for (const rad of [7.5, 13.5, 20.5, 28.5]) {
-		const ringGeo = tracker.geo(new THREE.RingGeometry(rad - 0.032, rad + 0.032, 96));
-		ringGeo.rotateX(-Math.PI / 2);
-		const ring = new THREE.Mesh(ringGeo, ringMat);
-		ring.position.y = -0.005;
-		group.add(ring);
+	const marks: number[] = [];
+	for (let i = -54; i <= 54; i += 6) {
+		marks.push(i, -0.025, -60, i, -0.025, 60, -60, -0.025, i, 60, -0.025, i);
+		for (let j = -54; j <= 54; j += 6) {
+			marks.push(i - 0.13, -0.023, j, i + 0.13, -0.023, j, i, -0.023, j - 0.13, i, -0.023, j + 0.13);
+		}
 	}
-
-	// Portolan sea-chart rhumb lines radiating subtly in antique brass
-	const rhumbPositions: number[] = [];
-	const rhumbCount = 16;
-	for (let i = 0; i < rhumbCount; i += 1) {
-		const angle = (i / rhumbCount) * Math.PI * 2;
-		const rInner = 4.2;
-		const rOuter = 38;
-		rhumbPositions.push(
-			Math.cos(angle) * rInner,
-			-0.006,
-			Math.sin(angle) * rInner,
-			Math.cos(angle) * rOuter,
-			-0.006,
-			Math.sin(angle) * rOuter
-		);
-	}
-	const rhumbGeo = tracker.geo(new THREE.BufferGeometry());
-	rhumbGeo.setAttribute("position", new THREE.Float32BufferAttribute(rhumbPositions, 3));
-	const rhumbMat = tracker.mat(
+	const gridGeo = tracker.geo(new THREE.BufferGeometry());
+	gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(marks, 3));
+	const gridMat = tracker.mat(
 		new THREE.LineBasicMaterial({
-			color: ringColor,
+			color: darkTheme ? 0x8ca99a : 0x435f55,
 			transparent: true,
-			opacity: darkTheme ? 0.12 : 0.17,
+			opacity: darkTheme ? 0.055 : 0.065,
 		})
 	);
-	group.add(new THREE.LineSegments(rhumbGeo, rhumbMat));
-
+	group.add(new THREE.LineSegments(gridGeo, gridMat));
 	return group;
 }
 
 export interface BoardBuildResult {
 	group: THREE.Group;
 	pickMeshes: THREE.Mesh[];
-	bounds: { cx: number; cz: number; radius: number };
+	bounds: { cx: number; cz: number; radius: number; fitPoints: THREE.Vector3[] };
 }
 
 /** Build the complete 3D tabletop board: sculpted hex terrain, seams, features, cities, districts, and units. */
@@ -276,82 +466,70 @@ export function buildBoard3D(
 	const pickMeshes: THREE.Mesh[] = [];
 	const spaces = Object.values(gameState.map);
 
-	// Shared reusable geometries
-	const hexGeos: Record<Terrain, THREE.CylinderGeometry> = {
-		water: tracker.geo(new THREE.CylinderGeometry(HEX_VISUAL_R_3D, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.water, 6)),
-		grassland: tracker.geo(
-			new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.985, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.grassland, 6)
-		),
-		desert: tracker.geo(
-			new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.985, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.desert, 6)
-		),
-		forest: tracker.geo(
-			new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.985, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.forest, 6)
-		),
-		hills: tracker.geo(new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.98, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.hills, 6)),
-		mountain: tracker.geo(
-			new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.98, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.mountain, 6)
-		),
-		naturalWonder: tracker.geo(
-			new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.98, HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D.naturalWonder, 6)
-		),
-	};
-
+	// Shared ceramic caps and darker glazed edges make every tile a tangible object.
 	const palette = darkTheme ? TERRAIN_COLORS_DARK : TERRAIN_COLORS_LIGHT;
-	const terrainMats: Record<Terrain, THREE.MeshStandardMaterial> = {
-		water: tracker.mat(
-			new THREE.MeshStandardMaterial({
-				color: palette.water,
-				roughness: 0.22,
-				metalness: 0.2,
+	const grain = createTerrainGrain(tracker);
+	const hexGeos = {} as Record<Terrain, THREE.ExtrudeGeometry>;
+	const terrainMats = {} as Record<Terrain, THREE.Material[]>;
+	for (const terrain of Object.keys(palette) as Terrain[]) {
+		hexGeos[terrain] = tracker.geo(createBeveledHex(HEX_VISUAL_R_3D, TERRAIN_HEIGHT_3D[terrain]));
+		const water = terrain === "water";
+		const cap = tracker.mat(
+			new THREE.MeshPhysicalMaterial({
+				color: palette[terrain],
+				map: water ? null : grain,
+				bumpMap: water ? null : grain,
+				bumpScale: 0.015,
+				roughness: water ? 0.24 : 0.78,
+				metalness: water ? 0.18 : 0,
+				clearcoat: water ? 0.6 : 0.08,
+				clearcoatRoughness: water ? 0.22 : 0.7,
 			})
-		),
-		grassland: tracker.mat(new THREE.MeshStandardMaterial({ color: palette.grassland, roughness: 0.82 })),
-		desert: tracker.mat(new THREE.MeshStandardMaterial({ color: palette.desert, roughness: 0.88 })),
-		forest: tracker.mat(new THREE.MeshStandardMaterial({ color: palette.forest, roughness: 0.84 })),
-		hills: tracker.mat(new THREE.MeshStandardMaterial({ color: palette.hills, roughness: 0.84 })),
-		mountain: tracker.mat(new THREE.MeshStandardMaterial({ color: palette.mountain, roughness: 0.86 })),
-		naturalWonder: tracker.mat(
+		);
+		const side = tracker.mat(
 			new THREE.MeshStandardMaterial({
-				color: palette.naturalWonder,
-				roughness: 0.52,
-				metalness: 0.14,
+				color: new THREE.Color(palette[terrain]).lerp(new THREE.Color(0x203a33), 0.3),
+				roughness: 0.75,
+				metalness: 0.04,
 			})
-		),
-	};
+		);
+		terrainMats[terrain] = [cap, side];
+	}
+	const underlayGeo = tracker.geo(createBeveledHex(HEX_VISUAL_R_3D + 0.006, 0.075));
+	const underlayMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x243b35, roughness: 0.7 }));
 
 	// Shared decorative materials
-	const woodMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x5c3e26, roughness: 0.9 }));
+	const woodMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x705543, roughness: 0.9 }));
 	const pineDarkMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x1d4d31 : 0x26633c, roughness: 0.82 })
+		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x245b43 : 0x326c4b, roughness: 0.82 })
 	);
 	const pineLightMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x2c6b42 : 0x36804f, roughness: 0.8 })
+		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x65976b : 0x75a57a, roughness: 0.8 })
 	);
 	const hillMoundMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x9b8c4f : 0xb5a362, roughness: 0.85 })
+		new THREE.MeshStandardMaterial({ color: palette.hills, roughness: 0.88, flatShading: true })
 	);
 	const duneMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0xd9b36c : 0xe4c583, roughness: 0.88 })
+		new THREE.MeshStandardMaterial({ color: palette.desert, roughness: 0.9, vertexColors: true })
 	);
 	const rockMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x766e63 : 0x8f8578, roughness: 0.9, flatShading: true })
+		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x667879 : 0x7d8b87, roughness: 0.9, flatShading: true })
 	);
 	const snowMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf5f0e4, roughness: 0.68, flatShading: true }));
-	const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xefe7d6, roughness: 0.5 }));
-	const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x8e8679, roughness: 0.8 }));
+	const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf3eddd, roughness: 0.34, metalness: 0.02 }));
+	const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb4b6a8, roughness: 0.8 }));
 	const goldMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0xd6aa4c,
-			roughness: 0.34,
-			metalness: 0.62,
+			color: 0xc4a570,
+			roughness: 0.42,
+			metalness: 0.66,
 		})
 	);
 	const goldGlowMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
 			color: 0xebc974,
 			emissive: 0xb8842a,
-			emissiveIntensity: 0.42,
+			emissiveIntensity: 0.12,
 			roughness: 0.38,
 			metalness: 0.42,
 		})
@@ -376,15 +554,15 @@ export function buildBoard3D(
 			flatShading: true,
 		})
 	);
-	const waveMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xd3e3df, transparent: true, opacity: 0.28 }));
+	const waveMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xb4d8d0, transparent: true, opacity: 0.32 }));
 	const barbBodyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3b1b18, roughness: 0.72 }));
 	const barbAccentMat = tracker.mat(
 		new THREE.MeshStandardMaterial({ color: 0xb84a42, emissive: 0x5c1d18, emissiveIntensity: 0.28, roughness: 0.48 })
 	);
 	const diamondMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
-			color: 0xdce6e8,
-			emissive: 0x6c8c96,
+			color: 0xc3eeff,
+			emissive: 0x3e9db5,
 			emissiveIntensity: 0.26,
 			roughness: 0.15,
 			metalness: 0.32,
@@ -392,22 +570,51 @@ export function buildBoard3D(
 		})
 	);
 	const oilMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.2, metalness: 0.32 }));
-	const mercuryMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd6dfe0, roughness: 0.14, metalness: 0.88 }));
+	const mercuryMat = tracker.mat(
+		new THREE.MeshStandardMaterial({
+			color: 0xe9f0f3,
+			roughness: 0.2,
+			metalness: 0.56,
+			emissive: 0x7d9196,
+			emissiveIntensity: 0.16,
+		})
+	);
 	const selUnitRingMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xefc974, side: THREE.DoubleSide }));
 
 	// Shared micro geometries
 	const trunkGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.045, 0.16, 5));
-	const pineBotGeo = tracker.geo(new THREE.ConeGeometry(0.15, 0.28, 6));
-	const pineTopGeo = tracker.geo(new THREE.ConeGeometry(0.11, 0.24, 6));
-	const hillGeo = tracker.geo(new THREE.SphereGeometry(0.32, 10, 7));
-	const duneGeo = tracker.geo(new THREE.SphereGeometry(0.32, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2));
-	const mtnMainGeo = tracker.geo(new THREE.ConeGeometry(0.42, 0.86, 5));
-	const mtnSideGeo = tracker.geo(new THREE.ConeGeometry(0.28, 0.56, 5));
-	const snowMainGeo = tracker.geo(new THREE.ConeGeometry(0.165, 0.32, 5));
-	const snowSideGeo = tracker.geo(new THREE.ConeGeometry(0.11, 0.21, 5));
-	const crystalTallGeo = tracker.geo(new THREE.ConeGeometry(0.14, 0.68, 6));
-	const crystalSmallGeo = tracker.geo(new THREE.ConeGeometry(0.1, 0.44, 6));
-	const matureHaloGeo = tracker.geo(createHexRingGeometry(0.76, 0.87));
+	const pineBotGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.34, 8));
+	const pineTopGeo = tracker.geo(new THREE.ConeGeometry(0.13, 0.28, 8));
+	const hillGeos = [
+		tracker.geo(createLandscapeRelief("hills", "none")),
+		tracker.geo(createLandscapeRelief("hills", "center")),
+		tracker.geo(createLandscapeRelief("hills", "resource")),
+	];
+	const duneGeos = [
+		tracker.geo(createLandscapeRelief("desert", "none")),
+		tracker.geo(createLandscapeRelief("desert", "center")),
+		tracker.geo(createLandscapeRelief("desert", "resource")),
+	];
+	const mtnMainGeo = tracker.geo(createMountainGeometry(0.48, 1.05));
+	const mtnSideGeo = tracker.geo(createMountainGeometry(0.32, 0.65));
+	const crystalTallGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.82, 6));
+	const crystalSmallGeo = tracker.geo(new THREE.ConeGeometry(0.13, 0.55, 6));
+	const wonderBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.52, 0.58, 0.075, 6));
+	const wonderTerraceGeo = tracker.geo(new THREE.CylinderGeometry(0.45, 0.51, 0.07, 6));
+	const crownGeo = tracker.geo(new THREE.IcosahedronGeometry(0.19, 1));
+	const grassMat = tracker.mat(
+		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x537b45 : 0x597e46, roughness: 0.95, side: THREE.DoubleSide })
+	);
+	const grassGeo = tracker.geo(createEdgeGrass());
+	const createCityArchitecture = createCityArchitectureFactory(tracker, marbleMat, goldMat);
+	const resourceTemplates = new Map<ResourceType, THREE.Group>();
+	const waveCurve = new THREE.QuadraticBezierCurve3(
+		new THREE.Vector3(-0.2, 0, 0),
+		new THREE.Vector3(0, 0, 0.045),
+		new THREE.Vector3(0.2, 0, 0)
+	);
+	const waveGeo = tracker.geo(new THREE.TubeGeometry(waveCurve, 10, 0.009, 4, false));
+	const matureHaloGeo = tracker.geo(createHexRingGeometry(0.82, 0.87));
 	const controlHexRingGeo = tracker.geo(createHexRingGeometry(0.68, 0.84));
 	const cityStateRingGeo = tracker.geo(new THREE.TorusGeometry(0.5, 0.055, 8, 24));
 	cityStateRingGeo.rotateX(Math.PI / 2);
@@ -424,8 +631,8 @@ export function buildBoard3D(
 			m = tracker.mat(
 				new THREE.MeshStandardMaterial({
 					color: new THREE.Color(playerColorHex(seat)),
-					roughness: 0.46,
-					metalness: 0.14,
+					roughness: 0.3,
+					metalness: 0.18,
 				})
 			);
 			playerMats.set(seat, m);
@@ -479,6 +686,7 @@ export function buildBoard3D(
 	}
 	const barbKeys = new Set<HexKey>(gameState.barbarians.map((b) => hexKey(b.pos)));
 
+	const fitPoints: THREE.Vector3[] = [];
 	let minX = Infinity;
 	let maxX = -Infinity;
 	let minZ = Infinity;
@@ -501,6 +709,18 @@ export function buildBoard3D(
 		}
 
 		const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+		// Use actual silhouettes for camera fit instead of a loose diagonal bounding sphere.
+		for (let edge = 0; edge < 6; edge += 1) {
+			const a = ((edge * 60 - 30) * Math.PI) / 180;
+			fitPoints.push(new THREE.Vector3(x + Math.cos(a), topY, z + Math.sin(a)));
+		}
+		if (sp.city || sp.cityState || sp.terrain === "mountain" || sp.terrain === "naturalWonder") {
+			fitPoints.push(new THREE.Vector3(x, topY + 1.25, z));
+		}
+		const underlay = new THREE.Mesh(underlayGeo, underlayMat);
+		underlay.position.set(x, 0.025, z);
+		underlay.receiveShadow = true;
+		group.add(underlay);
 		const slab = new THREE.Mesh(hexGeos[sp.terrain], terrainMats[sp.terrain]);
 		slab.position.set(x, topY / 2, z);
 		slab.receiveShadow = true;
@@ -516,22 +736,32 @@ export function buildBoard3D(
 			sp.cityState !== undefined ||
 			sp.control !== undefined;
 
-		// Sculpted terrain props
-		if (sp.terrain === "hills") {
-			const count = hasCenterPiece ? 2 : 3;
-			for (let i = 0; i < count; i += 1) {
-				const angle = hexHash(sp.coord.q, sp.coord.r, i * 11 + 1) * Math.PI * 2;
-				const dist = hasCenterPiece ? 0.5 : 0.2 + hexHash(sp.coord.q, sp.coord.r, i * 7 + 3) * 0.24;
-				const mound = new THREE.Mesh(hillGeo, hillMoundMat);
-				const sc = 0.72 + hexHash(sp.coord.q, sp.coord.r, i * 13 + 5) * 0.35;
-				mound.scale.set(sc, sc * 0.44, sc * 0.9);
-				mound.position.set(x + Math.cos(angle) * dist, topY - 0.02, z + Math.sin(angle) * dist);
-				mound.receiveShadow = true;
-				mound.castShadow = true;
-				group.add(mound);
+		// Landscapes remain legible as landforms; occupied hexes keep a flat playing area.
+		const landscapeOccupied = hasCenterPiece || !!sp.resource || unitsByKey.has(sp.key) || barbKeys.has(sp.key);
+		if (sp.terrain === "grassland") {
+			const grass = new THREE.Mesh(grassGeo, grassMat);
+			grass.position.set(x, topY + 0.003, z);
+			grass.rotation.y = (Math.floor(hexHash(sp.coord.q, sp.coord.r, 36) * 6) * Math.PI) / 3;
+			group.add(grass);
+		}
+
+		// One coherent sculpted relief, rather than disconnected elliptical mounds.
+		if (sp.terrain === "hills" || sp.terrain === "desert") {
+			const relief = new THREE.Mesh(
+				(sp.terrain === "hills" ? hillGeos : duneGeos)[
+					hasCenterPiece || unitsByKey.has(sp.key) || barbKeys.has(sp.key) ? 1 : sp.resource ? 2 : 0
+				],
+				sp.terrain === "hills" ? hillMoundMat : duneMat
+			);
+			relief.position.set(x, topY, z);
+			if (!landscapeOccupied) {
+				relief.rotation.y = (Math.floor(hexHash(sp.coord.q, sp.coord.r, 5) * 6) * Math.PI) / 3;
 			}
+			relief.receiveShadow = true;
+			relief.castShadow = true;
+			group.add(relief);
 		} else if (sp.terrain === "forest") {
-			const treeOffsets = hasCenterPiece
+			const treeOffsets = landscapeOccupied
 				? [
 						{ ox: -0.52, oz: -0.34, sc: 0.85 },
 						{ ox: 0.5, oz: -0.36, sc: 0.82 },
@@ -542,9 +772,14 @@ export function buildBoard3D(
 						{ ox: 0.3, oz: -0.28, sc: 0.92 },
 						{ ox: -0.22, oz: 0.3, sc: 0.96 },
 						{ ox: 0.34, oz: 0.24, sc: 0.86 },
+						{ ox: 0.02, oz: -0.02, sc: 1.16 },
+						{ ox: -0.52, oz: 0.04, sc: 0.7 },
 					];
 			for (let i = 0; i < treeOffsets.length; i += 1) {
 				const off = treeOffsets[i]!;
+				if (sp.resource && Math.hypot(off.ox + 0.61, off.oz - 0.2) < 0.38) {
+					continue;
+				}
 				const jitterX = (hexHash(sp.coord.q, sp.coord.r, i * 17 + 1) - 0.5) * 0.1;
 				const jitterZ = (hexHash(sp.coord.q, sp.coord.r, i * 19 + 2) - 0.5) * 0.1;
 				const tx = x + off.ox + jitterX;
@@ -553,81 +788,72 @@ export function buildBoard3D(
 				const trunk = new THREE.Mesh(trunkGeo, woodMat);
 				trunk.position.y = 0.08;
 				tree.add(trunk);
-				const bot = new THREE.Mesh(pineBotGeo, pineDarkMat);
-				bot.position.y = 0.23;
+				const broadleaf = i % 3 === 1;
+				const bot = new THREE.Mesh(broadleaf ? crownGeo : pineBotGeo, pineDarkMat);
+				bot.position.y = 0.26;
+				if (broadleaf) {
+					bot.scale.set(1.22, 1.12, 1.05);
+				}
 				bot.castShadow = true;
+				bot.receiveShadow = true;
 				tree.add(bot);
-				const top = new THREE.Mesh(pineTopGeo, pineLightMat);
-				top.position.y = 0.38;
+				const top = new THREE.Mesh(broadleaf ? crownGeo : pineTopGeo, pineLightMat);
+				top.position.set(broadleaf ? 0.045 : 0, broadleaf ? 0.4 : 0.44, 0);
+				if (broadleaf) {
+					top.scale.set(0.82, 0.95, 0.86);
+				}
 				top.castShadow = true;
+				top.receiveShadow = true;
 				tree.add(top);
 				tree.scale.setScalar(off.sc);
 				tree.position.set(tx, topY, tz);
 				group.add(tree);
 			}
-		} else if (sp.terrain === "desert") {
-			const rot = hexHash(sp.coord.q, sp.coord.r, 5) * Math.PI;
-			for (let i = 0; i < 2; i += 1) {
-				const dune = new THREE.Mesh(duneGeo, duneMat);
-				dune.scale.set(1.32, 0.36, 0.56);
-				dune.rotation.y = rot + i * 0.25;
-				const dOff = (i === 0 ? -0.24 : 0.24) * (hasCenterPiece ? 1.5 : 1);
-				dune.position.set(x + Math.cos(rot + Math.PI / 2) * dOff, topY - 0.01, z + Math.sin(rot + Math.PI / 2) * dOff);
-				dune.receiveShadow = true;
-				group.add(dune);
-			}
 		} else if (sp.terrain === "mountain") {
 			const rot = hexHash(sp.coord.q, sp.coord.r, 9) * Math.PI * 2;
-			const p1 = new THREE.Mesh(mtnMainGeo, rockMat);
-			p1.position.set(x - 0.08, topY + 0.42, z - 0.06);
+			const p1 = new THREE.Mesh(mtnMainGeo, [rockMat, snowMat]);
+			p1.position.set(x - 0.12, topY, z - 0.09);
 			p1.rotation.y = rot;
 			p1.castShadow = true;
 			p1.receiveShadow = true;
 			group.add(p1);
 
-			const s1 = new THREE.Mesh(snowMainGeo, snowMat);
-			s1.position.set(x - 0.08, topY + 0.71, z - 0.06);
-			s1.rotation.y = rot;
-			group.add(s1);
-
-			const p2 = new THREE.Mesh(mtnSideGeo, rockMat);
-			p2.position.set(x + 0.28, topY + 0.27, z + 0.18);
+			const p2 = new THREE.Mesh(mtnSideGeo, [rockMat, snowMat]);
+			p2.position.set(x + 0.29, topY, z + 0.22);
 			p2.rotation.y = rot + 1.1;
 			p2.castShadow = true;
+			p2.receiveShadow = true;
 			group.add(p2);
-
-			const s2 = new THREE.Mesh(snowSideGeo, snowMat);
-			s2.position.set(x + 0.28, topY + 0.47, z + 0.18);
-			s2.rotation.y = rot + 1.1;
-			group.add(s2);
 		} else if (sp.terrain === "water") {
-			const wGeo = tracker.geo(new THREE.BoxGeometry(0.42, 0.012, 0.04));
-			const w1 = new THREE.Mesh(wGeo, waveMat);
-			w1.position.set(x - 0.14, topY + 0.01, z - 0.14);
-			group.add(w1);
-			const w2 = new THREE.Mesh(wGeo, waveMat);
-			w2.position.set(x + 0.18, topY + 0.01, z + 0.16);
-			w2.scale.x = 0.72;
-			group.add(w2);
+			for (let i = 0; i < 3; i += 1) {
+				const wave = new THREE.Mesh(waveGeo, waveMat);
+				wave.position.set(x + (i % 2 ? 0.16 : -0.12), topY + 0.013, z - 0.28 + i * 0.25);
+				wave.scale.x = 0.7 + hexHash(sp.coord.q, sp.coord.r, i + 17) * 0.55;
+				group.add(wave);
+			}
 		} else if (sp.terrain === "naturalWonder") {
-			const ped = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.46, 0.56, 0.12, 6)), marbleMat);
-			ped.position.set(x, topY + 0.06, z);
+			const wonderBase = new THREE.Mesh(wonderBaseGeo, goldMat);
+			wonderBase.position.set(x, topY + 0.0375, z);
+			wonderBase.receiveShadow = true;
+			group.add(wonderBase);
+			const ped = new THREE.Mesh(wonderTerraceGeo, marbleMat);
+			ped.position.set(x, topY + 0.11, z);
 			ped.receiveShadow = true;
 			group.add(ped);
 
 			const c1 = new THREE.Mesh(crystalTallGeo, crystalGoldMat);
-			c1.position.set(x, topY + 0.44, z);
+			c1.position.set(x, topY + 0.555, z);
 			c1.castShadow = true;
 			group.add(c1);
 
 			const c2 = new THREE.Mesh(crystalSmallGeo, crystalTealMat);
-			c2.position.set(x - 0.22, topY + 0.3, z + 0.14);
+			c2.position.set(x - 0.23, topY + 0.4, z + 0.16);
 			c2.rotation.z = 0.22;
 			c2.castShadow = true;
 			group.add(c2);
 
 			const c3 = new THREE.Mesh(crystalSmallGeo, crystalTealMat);
-			c3.position.set(x + 0.2, topY + 0.28, z - 0.14);
+			c3.position.set(x + 0.23, topY + 0.385, z - 0.16);
 			c3.rotation.z = -0.2;
 			c3.castShadow = true;
 			group.add(c3);
@@ -639,13 +865,15 @@ export function buildBoard3D(
 
 		// Sculpted Resources
 		if (sp.resource) {
-			addResourcePiece3D(group, sp.resource, x - 0.48, topY, z + 0.34, {
+			const rearResource = (unitsByKey.get(sp.key)?.length ?? 0) > 1;
+			addResourcePiece3D(group, sp.resource, x + (rearResource ? 0 : -0.61), topY, z + (rearResource ? -0.66 : 0.2), {
 				marbleMat,
 				diamondMat,
 				oilMat,
 				mercuryMat,
 				goldMat,
 				tracker,
+				templates: resourceTemplates,
 			});
 		}
 
@@ -677,7 +905,7 @@ export function buildBoard3D(
 
 				for (let b = 0; b < 6; b += 1) {
 					const a = (b * Math.PI) / 3;
-					const merlon = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.12, 0.14, 0.07)), goldMat);
+					const merlon = new THREE.Mesh(tracker.geo(createBeveledBlock(0.12, 0.14, 0.07)), goldMat);
 					merlon.position.set(x + Math.cos(a) * 0.42, topY + 0.19, z + Math.sin(a) * 0.42);
 					merlon.rotation.y = -a + Math.PI / 2;
 					merlon.castShadow = true;
@@ -704,6 +932,15 @@ export function buildBoard3D(
 			const cap = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 8)), capMat);
 			cap.position.y = 0.46;
 			fortGroup.add(cap);
+			const merlonGeo = tracker.geo(createBeveledBlock(0.09, 0.095, 0.08));
+			for (let i = 0; i < 8; i += 1) {
+				const angle = (i * Math.PI) / 4;
+				const merlon = new THREE.Mesh(merlonGeo, marbleMat);
+				merlon.position.set(Math.cos(angle) * 0.23, 0.53, Math.sin(angle) * 0.23);
+				merlon.rotation.y = -angle;
+				merlon.castShadow = true;
+				fortGroup.add(merlon);
+			}
 
 			if (sp.fort.owner !== null) {
 				const fRing = new THREE.Mesh(controlHexRingGeo, capMat);
@@ -733,6 +970,19 @@ export function buildBoard3D(
 			dome.position.y = 0.22;
 			dome.castShadow = true;
 			csGroup.add(dome);
+
+			const columnGeo = tracker.geo(new THREE.CylinderGeometry(0.026, 0.032, 0.25, 10));
+			for (let i = 0; i < 8; i += 1) {
+				const angle = (i * Math.PI) / 4;
+				const column = new THREE.Mesh(columnGeo, marbleMat);
+				column.position.set(Math.cos(angle) * 0.31, 0.25, Math.sin(angle) * 0.31);
+				column.castShadow = true;
+				csGroup.add(column);
+			}
+			const entablature = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.31, 0.035, 6, 32)), marbleMat);
+			entablature.rotation.x = Math.PI / 2;
+			entablature.position.y = 0.38;
+			csGroup.add(entablature);
 
 			const ring = new THREE.Mesh(cityStateRingGeo, accentMat);
 			ring.position.y = 0.05;
@@ -768,70 +1018,18 @@ export function buildBoard3D(
 				cityGroup.add(halo);
 			}
 
-			// Territory base ring
-			const baseRing = new THREE.Mesh(
-				tracker.geo(new THREE.CylinderGeometry(0.56, 0.6, 0.07, 12)),
-				sp.city.isCapital ? goldMat : marbleMat
-			);
-			baseRing.position.y = 0.035;
+			// Layered porcelain foundation with a narrow enamel ownership band.
+			const baseRing = new THREE.Mesh(tracker.geo(createBeveledHex(0.61, 0.075)), pMat);
+			baseRing.position.y = 0.0375;
 			baseRing.receiveShadow = true;
 			cityGroup.add(baseRing);
+			const terrace = new THREE.Mesh(tracker.geo(createBeveledHex(0.53, 0.065)), marbleMat);
+			terrace.position.y = 0.09;
+			terrace.receiveShadow = true;
+			cityGroup.add(terrace);
 
-			if (sp.city.isCapital) {
-				// Grand gilded-roof palace/keep
-				const keep = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.42, 0.46)), pMat);
-				keep.position.y = 0.28;
-				keep.castShadow = true;
-				cityGroup.add(keep);
-
-				const roof = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.4, 0.28, 4)), goldMat);
-				roof.rotation.y = Math.PI / 4;
-				roof.position.y = 0.62;
-				roof.castShadow = true;
-				cityGroup.add(roof);
-
-				// Flanking corner spires
-				for (const [sx, sz] of [
-					[-0.32, -0.26],
-					[0.32, -0.26],
-					[-0.32, 0.26],
-					[0.32, 0.26],
-				] as const) {
-					const tower = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.1, 0.36, 8)), marbleMat);
-					tower.position.set(sx, 0.24, sz);
-					tower.castShadow = true;
-					cityGroup.add(tower);
-					const tip = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.1, 0.14, 8)), goldMat);
-					tip.position.set(sx, 0.48, sz);
-					cityGroup.add(tip);
-				}
-			} else {
-				// Regular City: settlement cluster
-				const hall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.28, 0.32)), pMat);
-				hall.position.set(0, 0.2, 0);
-				hall.castShadow = true;
-				cityGroup.add(hall);
-
-				const hallRoof = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.26, 0.2, 4)), goldMat);
-				hallRoof.rotation.y = Math.PI / 4;
-				hallRoof.position.set(0, 0.44, 0);
-				cityGroup.add(hallRoof);
-
-				for (const [hx, hz] of [
-					[-0.28, 0.16],
-					[0.28, 0.12],
-					[0.04, -0.3],
-				] as const) {
-					const house = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.16, 0.18)), marbleMat);
-					house.position.set(hx, 0.14, hz);
-					house.castShadow = true;
-					cityGroup.add(house);
-					const hRoof = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.15, 0.11, 4)), pMat);
-					hRoof.rotation.y = Math.PI / 4;
-					hRoof.position.set(hx, 0.27, hz);
-					cityGroup.add(hRoof);
-				}
-			}
+			const leader = gameState.players[sp.city.owner]?.leader ?? "trajan";
+			cityGroup.add(createCityArchitecture(leader, pMat, sp.city.isCapital));
 
 			// Miniature gilded obelisks for built World Wonders
 			if (sp.city.wonders.length > 0) {
@@ -895,7 +1093,7 @@ export function buildBoard3D(
 					base.position.y = 0.05;
 					uGroup.add(base);
 
-					const shield = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.24, 0.34, 0.1)), pMat);
+					const shield = new THREE.Mesh(tracker.geo(createBeveledBlock(0.24, 0.34, 0.1)), pMat);
 					shield.position.y = 0.26;
 					shield.castShadow = true;
 					uGroup.add(shield);
@@ -904,13 +1102,13 @@ export function buildBoard3D(
 					pole.position.set(0.11, 0.36, 0);
 					uGroup.add(pole);
 
-					const banner = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.24, 0.16, 0.03)), pMat);
+					const banner = new THREE.Mesh(tracker.geo(createBeveledBlock(0.24, 0.16, 0.03)), pMat);
 					banner.position.set(0.22, 0.56, 0);
 					banner.castShadow = true;
 					uGroup.add(banner);
 				} else {
 					// Caravan Wagon pawn: chassis + wheels + curved canopy
-					const chassis = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.38, 0.1, 0.22)), woodMat);
+					const chassis = new THREE.Mesh(tracker.geo(createBeveledBlock(0.38, 0.1, 0.22)), woodMat);
 					chassis.position.y = 0.11;
 					chassis.castShadow = true;
 					uGroup.add(chassis);
@@ -925,7 +1123,7 @@ export function buildBoard3D(
 					canopy.castShadow = true;
 					uGroup.add(canopy);
 
-					const trim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.36, 0.04, 0.25)), goldMat);
+					const trim = new THREE.Mesh(tracker.geo(createBeveledBlock(0.36, 0.04, 0.25)), goldMat);
 					trim.position.y = 0.16;
 					uGroup.add(trim);
 
@@ -986,9 +1184,9 @@ export function buildBoard3D(
 		geo.setAttribute("position", new THREE.Float32BufferAttribute(outerSeamPositions, 3));
 		const mat = tracker.mat(
 			new THREE.LineBasicMaterial({
-				color: darkTheme ? 0xe5c174 : 0x7b5b26,
+				color: darkTheme ? 0xc2b393 : 0x786f55,
 				transparent: true,
-				opacity: 0.72,
+				opacity: 0.4,
 			})
 		);
 		group.add(new THREE.LineSegments(geo, mat));
@@ -998,16 +1196,16 @@ export function buildBoard3D(
 		geo.setAttribute("position", new THREE.Float32BufferAttribute(innerSeamPositions, 3));
 		const mat = tracker.mat(
 			new THREE.LineBasicMaterial({
-				color: darkTheme ? 0xf0d291 : 0x8f6b32,
+				color: darkTheme ? 0xd5ccb2 : 0x8c8063,
 				transparent: true,
-				opacity: 0.45,
+				opacity: 0.28,
 			})
 		);
 		group.add(new THREE.LineSegments(geo, mat));
 	}
 
 	if (!Number.isFinite(minX)) {
-		return { group, pickMeshes, bounds: { cx: 0, cz: 0, radius: 6 } };
+		return { group, pickMeshes, bounds: { cx: 0, cz: 0, radius: 6, fitPoints } };
 	}
 
 	const cx = (minX + maxX) / 2;
@@ -1016,7 +1214,7 @@ export function buildBoard3D(
 	const spanZ = maxZ - minZ + 2.5;
 	const radius = Math.max(4.5, Math.hypot(spanX, spanZ) * 0.5);
 
-	return { group, pickMeshes, bounds: { cx, cz, radius } };
+	return { group, pickMeshes, bounds: { cx, cz, radius, fitPoints } };
 }
 
 function addResourcePiece3D(
@@ -1032,52 +1230,88 @@ function addResourcePiece3D(
 		mercuryMat: THREE.Material;
 		goldMat: THREE.Material;
 		tracker: ResourceTracker;
+		templates: Map<ResourceType, THREE.Group>;
 	}
 ): void {
-	const g = new THREE.Group();
-	if (resource === "marble") {
-		const plinth = new THREE.Mesh(ctx.tracker.geo(new THREE.BoxGeometry(0.24, 0.05, 0.24)), ctx.marbleMat);
-		plinth.position.y = 0.025;
-		g.add(plinth);
-		for (const [cx, cz] of [
-			[-0.06, -0.05],
-			[0.06, -0.05],
-			[0, 0.06],
-		] as const) {
-			const col = new THREE.Mesh(ctx.tracker.geo(new THREE.CylinderGeometry(0.032, 0.035, 0.22, 8)), ctx.marbleMat);
-			col.position.set(cx, 0.14, cz);
-			col.castShadow = true;
-			g.add(col);
+	let template = ctx.templates.get(resource);
+	if (!template) {
+		template = new THREE.Group();
+		template.name = `wonder-resource-${resource}`;
+		const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) => {
+			const mesh = new THREE.Mesh(ctx.tracker.geo(geometry), material);
+			mesh.position.set(x, y, z);
+			mesh.castShadow = true;
+			mesh.receiveShadow = true;
+			template!.add(mesh);
+			return mesh;
+		};
+		// A common ivory/brass display mount separates resources from their terrain.
+		add(new THREE.CylinderGeometry(0.225, 0.25, 0.05, 12), ctx.goldMat, 0, 0.025);
+		add(new THREE.CylinderGeometry(0.22, 0.225, 0.055, 12), ctx.marbleMat, 0, 0.07);
+		add(new THREE.CylinderGeometry(0.185, 0.185, 0.012, 12), ctx.oilMat, 0, 0.104);
+
+		if (resource === "marble") {
+			// Quarry-white columns, capitals and lintel have a readable silhouette at board scale.
+			for (const cx of [-0.105, 0.105]) {
+				add(createBeveledBlock(0.11, 0.035, 0.12), ctx.marbleMat, cx, 0.13);
+				add(new THREE.CylinderGeometry(0.038, 0.045, 0.265, 10), ctx.marbleMat, cx, 0.28);
+				add(createBeveledBlock(0.105, 0.04, 0.12), ctx.marbleMat, cx, 0.42);
+			}
+			add(createBeveledBlock(0.35, 0.055, 0.15), ctx.marbleMat, 0, 0.465);
+			add(createBeveledBlock(0.37, 0.018, 0.17), ctx.goldMat, 0, 0.5);
+		} else if (resource === "diamond") {
+			const pavilion = add(new THREE.ConeGeometry(0.175, 0.21, 8), ctx.diamondMat, -0.025, 0.235);
+			pavilion.rotation.z = Math.PI;
+			add(new THREE.CylinderGeometry(0.105, 0.175, 0.11, 8), ctx.diamondMat, -0.025, 0.395);
+			const side = add(new THREE.OctahedronGeometry(0.085), ctx.diamondMat, 0.135, 0.19, 0.085);
+			side.rotation.z = -0.3;
+		} else if (resource === "oil") {
+			// Open derrick: four tapered legs and cross braces, not an ambiguous solid cone.
+			const beam = (a: THREE.Vector3, b: THREE.Vector3, radius: number) => {
+				const direction = b.clone().sub(a);
+				const mesh = add(new THREE.CylinderGeometry(radius, radius, direction.length(), 5), ctx.goldMat);
+				mesh.position.copy(a).add(b).multiplyScalar(0.5);
+				mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+			};
+			for (const sx of [-1, 1]) {
+				for (const sz of [-1, 1]) {
+					beam(new THREE.Vector3(sx * 0.13, 0.11, sz * 0.11), new THREE.Vector3(sx * 0.035, 0.55, sz * 0.035), 0.016);
+				}
+				beam(new THREE.Vector3(-0.1, 0.22, sx * 0.085), new THREE.Vector3(0.06, 0.42, sx * 0.05), 0.012);
+				beam(new THREE.Vector3(0.1, 0.22, sx * 0.085), new THREE.Vector3(-0.06, 0.42, sx * 0.05), 0.012);
+			}
+			add(createBeveledBlock(0.13, 0.035, 0.11), ctx.oilMat, 0, 0.55);
+			add(new THREE.CylinderGeometry(0.069, 0.069, 0.16, 12), ctx.oilMat, 0.14, 0.19, 0.08);
+			add(new THREE.CylinderGeometry(0.074, 0.074, 0.018, 12), ctx.goldMat, 0.14, 0.26, 0.08);
+		} else {
+			// Mercury is a polished liquid drop in a dark alchemical dish, visibly unlike diamond facets.
+			add(new THREE.CylinderGeometry(0.19, 0.15, 0.055, 16), ctx.goldMat, 0, 0.13);
+			add(new THREE.CylinderGeometry(0.165, 0.165, 0.012, 16), ctx.oilMat, 0, 0.162);
+			const dropProfile = [
+				[0, 0],
+				[0.07, 0.015],
+				[0.105, 0.07],
+				[0.1, 0.125],
+				[0.065, 0.18],
+				[0.025, 0.24],
+				[0, 0.285],
+			];
+			add(
+				new THREE.LatheGeometry(
+					dropProfile.map(([r, y]) => new THREE.Vector2(r, y)),
+					16
+				),
+				ctx.mercuryMat,
+				-0.025,
+				0.165
+			);
+			add(new THREE.SphereGeometry(0.053, 12, 8), ctx.mercuryMat, 0.1, 0.207, 0.055);
 		}
-	} else if (resource === "diamond") {
-		const main = new THREE.Mesh(ctx.tracker.geo(new THREE.OctahedronGeometry(0.13, 0)), ctx.diamondMat);
-		main.position.y = 0.16;
-		main.scale.set(0.85, 1.35, 0.85);
-		g.add(main);
-		const side = new THREE.Mesh(ctx.tracker.geo(new THREE.OctahedronGeometry(0.08, 0)), ctx.diamondMat);
-		side.position.set(0.1, 0.1, 0.05);
-		g.add(side);
-	} else if (resource === "oil") {
-		const pool = new THREE.Mesh(ctx.tracker.geo(new THREE.CylinderGeometry(0.15, 0.16, 0.04, 12)), ctx.oilMat);
-		pool.position.y = 0.02;
-		g.add(pool);
-		const derrick = new THREE.Mesh(ctx.tracker.geo(new THREE.ConeGeometry(0.09, 0.28, 4)), ctx.goldMat);
-		derrick.position.y = 0.16;
-		g.add(derrick);
-	} else {
-		// Mercury: gleaming silver globules in alchemical dish
-		const dish = new THREE.Mesh(ctx.tracker.geo(new THREE.CylinderGeometry(0.14, 0.11, 0.05, 12)), ctx.goldMat);
-		dish.position.y = 0.025;
-		g.add(dish);
-		const orb1 = new THREE.Mesh(ctx.tracker.geo(new THREE.SphereGeometry(0.085, 10, 8)), ctx.mercuryMat);
-		orb1.position.set(-0.02, 0.1, 0);
-		g.add(orb1);
-		const orb2 = new THREE.Mesh(ctx.tracker.geo(new THREE.SphereGeometry(0.055, 8, 6)), ctx.mercuryMat);
-		orb2.position.set(0.07, 0.08, 0.04);
-		g.add(orb2);
+		ctx.templates.set(resource, template);
 	}
-	g.position.set(x, topY, z);
-	parent.add(g);
+	const instance = template.clone();
+	instance.position.set(x, topY + 0.008, z);
+	parent.add(instance);
 }
 
 function addDistrictPiece3D(
@@ -1120,7 +1354,7 @@ function addDistrictPiece3D(
 		g.add(scope);
 	} else if (districtType === "commercialHub") {
 		// Market Pavilion with canopy & golden spire
-		const hall = new THREE.Mesh(ctx.tracker.geo(new THREE.BoxGeometry(0.46, 0.18, 0.34)), ctx.marbleMat);
+		const hall = new THREE.Mesh(ctx.tracker.geo(createBeveledBlock(0.46, 0.18, 0.34)), ctx.marbleMat);
 		hall.position.y = 0.16;
 		hall.castShadow = true;
 		g.add(hall);
@@ -1134,7 +1368,7 @@ function addDistrictPiece3D(
 		g.add(finial);
 	} else if (districtType === "industrialZone") {
 		// Brick Foundry Hall + Twin Smokestacks
-		const hall = new THREE.Mesh(ctx.tracker.geo(new THREE.BoxGeometry(0.46, 0.24, 0.36)), pMat);
+		const hall = new THREE.Mesh(ctx.tracker.geo(createBeveledBlock(0.46, 0.24, 0.36)), pMat);
 		hall.position.set(-0.04, 0.19, 0.04);
 		hall.castShadow = true;
 		g.add(hall);
@@ -1148,7 +1382,7 @@ function addDistrictPiece3D(
 		g.add(stack2);
 	} else if (districtType === "encampment") {
 		// Military Fort Tower + Banner
-		const walls = new THREE.Mesh(ctx.tracker.geo(new THREE.BoxGeometry(0.44, 0.24, 0.44)), ctx.stoneWallMat);
+		const walls = new THREE.Mesh(ctx.tracker.geo(createBeveledBlock(0.44, 0.24, 0.44)), ctx.stoneWallMat);
 		walls.position.y = 0.19;
 		walls.castShadow = true;
 		g.add(walls);
@@ -1156,7 +1390,7 @@ function addDistrictPiece3D(
 		tower.position.set(-0.12, 0.29, -0.12);
 		tower.castShadow = true;
 		g.add(tower);
-		const flag = new THREE.Mesh(ctx.tracker.geo(new THREE.BoxGeometry(0.22, 0.12, 0.03)), accentMat);
+		const flag = new THREE.Mesh(ctx.tracker.geo(createBeveledBlock(0.22, 0.12, 0.03)), accentMat);
 		flag.position.set(0.02, 0.54, -0.12);
 		g.add(flag);
 	} else {
@@ -1174,7 +1408,7 @@ function addDistrictPiece3D(
 		);
 		innerArc.position.y = 0.14;
 		g.add(innerArc);
-		const stage = new THREE.Mesh(ctx.tracker.geo(new THREE.BoxGeometry(0.46, 0.1, 0.14)), pMat);
+		const stage = new THREE.Mesh(ctx.tracker.geo(createBeveledBlock(0.46, 0.1, 0.14)), pMat);
 		stage.position.set(0, 0.12, -0.14);
 		g.add(stage);
 	}
@@ -1204,8 +1438,8 @@ export function buildOverlays3D(
 	const group = new THREE.Group();
 	const pulsingMeshes: THREE.Mesh[] = [];
 
-	const targetRingGeo = tracker.geo(createHexRingGeometry(0.74, 0.95));
-	const previewRingGeo = tracker.geo(createHexRingGeometry(0.77, 0.95));
+	const targetRingGeo = tracker.geo(createHexRingGeometry(0.83, 0.96));
+	const previewRingGeo = tracker.geo(createHexRingGeometry(0.85, 0.96));
 	const previewInnerGeo = tracker.geo(createHexRingGeometry(0.64, 0.69));
 	const playerAuraOuterGeo = tracker.geo(createHexRingGeometry(0.8, 0.96));
 	const playerAuraInnerGeo = tracker.geo(createHexRingGeometry(0.68, 0.74));
@@ -1254,7 +1488,7 @@ export function buildOverlays3D(
 			new THREE.MeshBasicMaterial({
 				color: col,
 				transparent: true,
-				opacity: isPreview ? 0.22 : 0.24,
+				opacity: isPreview ? 0.14 : 0.16,
 				side: THREE.DoubleSide,
 			})
 		);

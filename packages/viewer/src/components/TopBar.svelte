@@ -155,11 +155,17 @@
 <header class="cnd-topbar">
 	<!-- Left: Round + Turn Status -->
 	<div class="cnd-tb-left">
+		<div class="cnd-wordmark" aria-label="A New Dawn / Terra Incognita">
+			<div>
+				<span class="cnd-brand-title">A New Dawn</span>
+				<span class="cnd-brand-sub">Terra Incognita</span>
+			</div>
+		</div>
 		<span
 			class="cnd-round-chip cnd-num"
 			title={`Round ${gameState.round}: each player takes 1 turn per round, then Victory Cards are checked before advancing the Event Dial.`}
 		>
-			R{gameState.round}
+			<span class="cnd-round-label">Round</span><strong>{String(gameState.round).padStart(2, "0")}</strong>
 		</span>
 
 		<div class="cnd-turn-badge" class:my-turn={isMyTurn}>
@@ -348,7 +354,7 @@
 			type="button"
 			class="cnd-btn cnd-btn-icon cnd-theme-btn"
 			data-theme-toggle
-			title={darkTheme ? "Switch to Cartographic Vellum Light Theme" : "Switch to Candlelit Study Dark Theme"}
+			title={darkTheme ? "Day expedition · light theme" : "Night expedition · dark theme"}
 			aria-label="Toggle theme"
 			onclick={onToggleTheme}
 		>
@@ -436,24 +442,58 @@
 		position: relative;
 		flex-shrink: 0;
 		width: 100%;
-		height: 46px;
+		height: 76px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px;
-		padding: 0 12px;
+		gap: 16px;
+		padding: 0 24px;
 		background: var(--cnd-bg-panel);
 		border-bottom: 1px solid var(--cnd-border);
-		box-shadow: var(--cnd-shadow-sm);
+		box-shadow: 0 4px 24px #00000012;
 		backdrop-filter: blur(12px);
 		z-index: 40;
 		min-width: 0;
 	}
 
+	.cnd-wordmark {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding-right: 22px;
+		margin-right: 6px;
+		border-right: 1px solid var(--cnd-border);
+		color: var(--cnd-gold-bright);
+	}
+	.cnd-brand-title {
+		display: block;
+		font-family: var(--cnd-font-display);
+		font-size: 21px;
+		letter-spacing: 0.065em;
+		line-height: 1.3;
+		text-transform: uppercase;
+		color: var(--cnd-text);
+	}
+	.cnd-brand-sub {
+		display: block;
+		font-size: 8px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--cnd-text-muted);
+		margin-top: 3px;
+	}
+
+	.cnd-round-label {
+		font-size: 9px;
+		font-weight: 500;
+		letter-spacing: 0.13em;
+		text-transform: uppercase;
+		color: var(--cnd-text-dim);
+	}
 	.cnd-tb-left {
 		display: flex;
 		align-items: center;
-		gap: 7px;
+		gap: 14px;
 		flex-shrink: 0;
 	}
 
@@ -473,35 +513,36 @@
 	}
 
 	.cnd-round-chip {
-		padding: 4px 9px;
-		border-radius: 6px;
-		background: var(--cnd-gold-soft);
-		border: 1px solid var(--cnd-gold);
-		color: var(--cnd-gold-bright);
-		font-size: 13px;
-		font-weight: 800;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1px;
+		color: var(--cnd-text);
+		font-family: var(--cnd-font-sans);
+		font-size: 23px;
+		font-weight: 400;
 		flex-shrink: 0;
 	}
+	.cnd-round-chip strong { font-weight: 400; line-height: 1.15; }
 
 	.cnd-turn-badge {
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		padding: 4px 11px;
-		border-radius: 999px;
-		border: 1px solid var(--cnd-border);
-		background: var(--cnd-bg-subtle);
-		font-size: 13.5px;
+		padding: 7px 10px;
+		border-radius: 4px;
+		border: 1px solid transparent;
+		background: transparent;
+		font-size: 12px;
 		white-space: nowrap;
 		min-width: 0;
 	}
 
 	.cnd-turn-badge.my-turn {
-		border-color: var(--cnd-gold-bright);
-		background: var(--cnd-gold-soft);
-		color: var(--cnd-gold-bright);
-		box-shadow: 0 0 10px var(--cnd-gold-glow);
+		background: var(--cnd-accent-sea-soft);
+		color: var(--cnd-accent-sea-bright);
 	}
+	.cnd-turn-badge strong { font-family: var(--cnd-font-sans); font-weight: 500; }
 
 	.cnd-turn-dot {
 		width: 10px;
@@ -542,13 +583,13 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		height: 30px;
-		padding: 0 11px;
-		border-radius: 999px;
-		border: 1px solid var(--cnd-border);
-		background: var(--cnd-bg-subtle);
-		font-size: 13px;
-		font-weight: 700;
+		height: 36px;
+		padding: 0 10px;
+		border-radius: 4px;
+		border: 1px solid var(--cnd-border-subtle);
+		background: transparent;
+		font-size: 12px;
+		font-weight: 500;
 		line-height: 1;
 		flex-shrink: 0;
 		white-space: nowrap;
@@ -808,10 +849,22 @@
 	}
 
 	.cnd-topbar :global(.cnd-pill) {
-		height: 30px;
-		padding: 0 11px;
+		height: 36px;
+		padding: 0 10px;
 		line-height: 1;
+		font-size: 12.5px;
+		font-weight: 500;
+		border-radius: 4px;
+		border-color: transparent;
+		background: transparent;
+		color: var(--cnd-text-muted);
+		box-shadow: none;
 	}
+	.cnd-topbar :global(.cnd-pill:hover), .cnd-topbar :global(.cnd-pill.active) {
+		background: var(--cnd-bg-subtle-hover);
+		color: var(--cnd-text);
+	}
+	.cnd-topbar :global(.cnd-pill.active) { border-bottom-color: var(--cnd-gold); }
 
 	.cnd-pill.preview-ready {
 		border-color: var(--cnd-gold-bright);
@@ -873,13 +926,13 @@
 		flex-shrink: 0;
 	}
 
-	@media (max-width: 1240px) {
+	@media (max-width: 1500px) {
 		.cnd-hide-lg {
 			display: none;
 		}
 	}
 
-	@media (max-width: 1080px) {
+	@media (max-width: 1380px) {
 		.cnd-hide-md {
 			display: none;
 		}
@@ -888,12 +941,28 @@
 		}
 	}
 
+	@media (max-width: 1100px) and (min-width: 761px) {
+		.cnd-wordmark { padding-right: 12px; }
+
+		.cnd-brand-title { font-size: 15px; }
+
+		.cnd-hide-sm { display: none; }
+		.cnd-topbar { padding: 0 16px; gap: 8px; }
+	}
 	@media (max-width: 760px) {
 		.cnd-topbar {
-			height: 42px;
-			padding: 0 8px;
-			gap: 6px;
+			height: 100px;
+			padding: 8px 12px;
+			gap: 4px;
+			flex-wrap: wrap;
 		}
+		.cnd-tb-left { width: 100%; gap: 12px; }
+		.cnd-wordmark { margin-right: auto; padding: 0; border: 0; gap: 8px; }
+		.cnd-brand-title { font-size: 15px; }
+		.cnd-brand-sub { font-size: 8px; }
+
+		.cnd-round-chip { font-size: 18px; }
+		.cnd-tb-right { flex-basis: 100%; }
 		.cnd-tb-right {
 			justify-content: flex-start;
 		}

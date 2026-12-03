@@ -100,7 +100,8 @@
 </script>
 
 <!-- Floating Top-Left Player Roster Dock -->
-<div class="cnd-roster-dock" data-player-roster data-tutorial="player-roster">
+<div class="cnd-roster-dock" class:many-players={gameState.players.length > 4} data-player-roster data-tutorial="player-roster">
+
 	<!-- Narrow-screen collapsible trigger pill (< 640px) -->
 	{#if activePlayerObj}
 		{@const aCol = getPlayerColor(activePlayerObj, preferences)}
@@ -156,7 +157,7 @@
 				}}
 				onclick={() => handleRowClick(p.seat)}
 			>
-				<CivEmblem leader={p.leader} color={pCol} size={26} active={isActive} />
+				<CivEmblem leader={p.leader} color={pCol} size={34} active={isActive} />
 
 				<div class="cnd-roster-info">
 					<div class="cnd-roster-name-line">
@@ -168,6 +169,7 @@
 							<span class="cnd-active-dot" title="Active turn"></span>
 						{/if}
 					</div>
+					<span class="cnd-roster-leader">{lDef.name}</span>
 					<div class="cnd-roster-stats">
 						<span class="cnd-rstat cnd-rstat-gold cnd-num" title={`Victory Cards: ${vcCount} / 4 to win`}>
 							<GameIcon kind="victory" size={15} />
@@ -475,13 +477,14 @@
 <style>
 	.cnd-roster-dock {
 		position: absolute;
-		top: 10px;
-		left: 10px;
+		top: 24px;
+		left: 24px;
 		z-index: 26;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
 		max-width: 244px;
+		max-height: calc(100% - 40px);
 		pointer-events: none;
 	}
 
@@ -508,19 +511,29 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--cnd-border) transparent;
 		pointer-events: auto;
 	}
 
-	/* Historical Atlas brass-framed roster row */
+
+	.cnd-roster-leader { font-size: 10px; color: var(--cnd-text-dim); margin-bottom: 3px; }
+
+	/* Enamel civilization plaques, with ownership shown by a single colored edge. */
 	.cnd-roster-row {
 		position: relative;
+		flex-shrink: 0;
 		display: flex;
 		align-items: center;
-		gap: 9px;
-		width: 234px;
-		padding: 7px 10px 7px 8px;
-		border-radius: 10px;
-		border: 1px solid color-mix(in srgb, var(--p-col) 40%, var(--cnd-border));
+		gap: 12px;
+		width: 210px;
+		padding: 12px 12px;
+		border-radius: 5px;
+		background: var(--cnd-bg-panel);
+		border: 1px solid var(--cnd-border-subtle);
+		border-left: 2px solid var(--p-col);
 		backdrop-filter: blur(10px);
 		text-align: left;
 		color: var(--cnd-text);
@@ -540,7 +553,8 @@
 	}
 
 	.cnd-roster-row.active {
-		border-color: color-mix(in srgb, var(--cnd-gold-bright) 70%, var(--p-col));
+		background: linear-gradient(110deg, color-mix(in srgb, var(--p-col) 10%, var(--cnd-bg-panel-solid)), var(--cnd-bg-panel-solid));
+		border-left-color: var(--p-col);
 	}
 
 	.cnd-roster-row.selected {
@@ -567,8 +581,8 @@
 	}
 
 	.cnd-roster-civ {
-		font-size: 14.5px;
-		font-weight: 700;
+		font-size: 16px;
+		font-weight: 400;
 		line-height: 1.15;
 		color: var(--cnd-text);
 		white-space: nowrap;
@@ -577,13 +591,13 @@
 	}
 
 	.cnd-you-tag {
-		padding: 1px 6px;
-		border-radius: 999px;
-		background: var(--cnd-gold-soft);
-		border: 1px solid var(--cnd-gold);
-		color: var(--cnd-gold-bright);
-		font-size: 11.5px;
-		font-weight: 800;
+		padding: 2px 4px;
+		border-radius: 2px;
+		background: var(--cnd-bg-subtle-hover);
+		border: 0;
+		color: var(--cnd-text-muted);
+		font-size: 8px;
+		font-weight: 500;
 		text-transform: uppercase;
 		letter-spacing: 0.03em;
 		flex-shrink: 0;
@@ -1019,10 +1033,23 @@
 		}
 	}
 
+	@media (max-height: 850px) {
+		.many-players .cnd-roster-leader { display: none; }
+	}
+	@media (max-height: 800px) {
+		.cnd-roster-row { padding-top: 9px; padding-bottom: 9px; }
+	}
+	@media (max-height: 660px) and (min-width: 641px) {
+		.cnd-roster-leader { display: none; }
+		.cnd-roster-row { padding-top: 7px; padding-bottom: 7px; }
+	}
 	@media (max-width: 640px) {
 		.cnd-roster-dock {
+			top: 12px;
+			left: 12px;
 			max-width: calc(100% - 66px);
 		}
+
 
 		.cnd-roster-mobile-pill {
 			display: inline-flex;

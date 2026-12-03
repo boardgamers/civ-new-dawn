@@ -224,6 +224,16 @@ async function run() {
 		assert.equal(diag.replay.compatible, true, `Replay diagnostics not compatible: ${JSON.stringify(diag.replay)}`);
 
 		await page.waitForSelector(".cnd-focus-card", { timeout: 5000 });
+		await page.evaluate(() => document.fonts.ready);
+		const bundledFonts = await page.evaluate(() =>
+			[...document.fonts].map((font) => ({ family: font.family, status: font.status }))
+		);
+		for (const family of ["Marcellus", "DM Sans"]) {
+			assert.ok(
+				bundledFonts.some((font) => font.family === family && font.status === "loaded"),
+				`Expected bundled ${family} font to load`
+			);
+		}
 
 		// 1. Verify default 3D Tabletop WebGL view mounts <canvas> cleanly
 		await page.waitForSelector('[data-map-3d-canvas="true"]', { timeout: 5000 });
@@ -234,13 +244,22 @@ async function run() {
 			`Unexpected 3D canvas box: ${JSON.stringify(canvasBox)}`
 		);
 
+		// Keep the game surface free of decorative headings and orientation-independent compass art.
+		assert.equal((await page.locator(".cnd-brand-title").textContent()).trim(), "A New Dawn");
+		assert.equal((await page.locator(".cnd-brand-sub").textContent()).trim(), "Terra Incognita");
+		assert.equal(
+			await page.locator(".cnd-world-caption, .cnd-table-compass, .cnd-roster-heading, .cnd-focus-status").count(),
+			0
+		);
+		assert.equal((await page.locator(".cnd-root").innerText()).includes("Choose your next chapter"), false);
+
 		// Verify 6 Focus Cards + 6 bespoke FocusCardArt SVG illustrations
 		const focusCount = await page.locator(".cnd-focus-card").count();
 		assert.equal(focusCount, 6, `Expected 6 Focus Cards, got ${focusCount}`);
 		const focusArtCount = await page.locator("[data-focus-art] svg").count();
 		assert.equal(focusArtCount, 6, `Expected 6 FocusCardArt SVGs, got ${focusArtCount}`);
 
-		// Verify Historical Atlas Earth Palette (zero cyberpunk navy) & larger comfortable typography
+		// Verify the collector's table palette and comfortable game typography.
 		const styleCheck = await page.evaluate(() => {
 			const root = document.querySelector(".cnd-root");
 			const cardTitle = document.querySelector(".cnd-card-name");
@@ -257,20 +276,16 @@ async function run() {
 				pillFontSize: csPill ? Number.parseFloat(csPill.fontSize) : 0,
 			};
 		});
-		assert.equal(
-			styleCheck.canvasBg,
-			"#1a1612",
-			`Expected warm aged-walnut canvas #1a1612, got ${styleCheck.canvasBg}`
-		);
+		assert.equal(styleCheck.canvasBg, "#0b1c22", `Expected midnight-teal canvas #0b1c22, got ${styleCheck.canvasBg}`);
 		assert.equal(
 			styleCheck.focusCulture,
-			"#9b5472",
-			`Expected earth-pigment Culture #9b5472, got ${styleCheck.focusCulture}`
+			"#a07d9d",
+			`Expected mineral-plum Culture #a07d9d, got ${styleCheck.focusCulture}`
 		);
 		assert.equal(
 			styleCheck.focusScience,
-			"#4f7da0",
-			`Expected Aegean slate Science #4f7da0, got ${styleCheck.focusScience}`
+			"#729db4",
+			`Expected mineral-blue Science #729db4, got ${styleCheck.focusScience}`
 		);
 		assert.ok(styleCheck.rootFontSize >= 13.5, `Expected root font >= 13.5px, got ${styleCheck.rootFontSize}`);
 		assert.ok(
@@ -473,6 +488,14 @@ async function run() {
 		await page.click('[data-map-view="2d"]');
 		await page.waitForSelector(".cnd-map-svg", { timeout: 3000 });
 		await page.waitForSelector(".cnd-hex-cell", { timeout: 3000 });
+
+		// Resource pieces must remain visible and use the same recognizable symbols as the Wonder market.
+		const resourceCount = Object.values(gameState.map).filter((space) => space.resource).length;
+		assert.ok(resourceCount > 0, "Fixture should contain World Wonder resources");
+		assert.equal(await page.locator("[data-map-resource]").count(), resourceCount);
+		assert.equal(await page.locator("[data-map-resource] svg").count(), resourceCount);
+		const resourceRadius = Number(await page.locator("[data-map-resource] circle").first().getAttribute("r"));
+		assert.ok(resourceRadius >= 12, "Resource markers should not regress to tiny text-only tokens");
 
 		// Verify live Focus Card hover highlights on 2D SVG map too!
 		await page.hover(`[data-focus-card="${hoveredCardWithBoardImpact}"]`);
