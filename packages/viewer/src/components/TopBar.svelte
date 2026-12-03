@@ -29,6 +29,7 @@
 	import { EVENT_ICON_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
+	import ResourceStock from "./ResourceStock.svelte";
 
 	export type DrawerKind = "eventDial" | "victory" | "wonders" | "players" | "journal" | null;
 
@@ -71,6 +72,7 @@
 	}: Props = $props();
 
 	let techPopoverOpen = $state(false);
+	let resourcesOpen = $state(false);
 
 	const expectedSeat = $derived(getExpectedActor(gameState));
 	const expectedPlayer = $derived(expectedSeat !== undefined ? gameState.players[expectedSeat] : undefined);
@@ -96,13 +98,14 @@
 		liveScienceProjection ? Math.min(100, Math.round((liveScienceProjection.toDial / 24) * 100)) : techPct
 	);
 
-	// Close Tech Dial popover when turn changes or a blocking prompt opens
+	// Close header details when the viewed civilization/turn changes or a prompt opens.
 	let lastTechSig = "";
 	$effect(() => {
-		const sig = `${gameState.log.length}:${gameState.activePlayer}:${gameState.pending?.kind ?? "none"}`;
+		const sig = `${viewedPlayer.seat}:${gameState.log.length}:${gameState.activePlayer}:${gameState.pending?.kind ?? "none"}`;
 		if (sig !== lastTechSig) {
 			lastTechSig = sig;
 			techPopoverOpen = false;
+			resourcesOpen = false;
 		}
 	});
 
@@ -181,7 +184,7 @@
 			{:else if isMyTurn}
 				<strong class="cnd-serif">Your Turn</strong>
 				{#if pendingLabel}
-					<span class="cnd-pending-tag">{pendingLabel}</span>
+					<span class="cnd-pending-tag" title={pendingLabel}>{pendingLabel}</span>
 				{/if}
 			{:else if expectedPlayer && activeLeader}
 				<span class="cnd-wait-text">
@@ -189,7 +192,7 @@
 					<span class="cnd-hide-xs">({activeLeader.name})</span>
 				</span>
 				{#if pendingLabel}
-					<span class="cnd-pending-tag">{pendingLabel}</span>
+					<span class="cnd-pending-tag" title={pendingLabel}>{pendingLabel}</span>
 				{/if}
 			{/if}
 		</div>
@@ -199,175 +202,184 @@
 		{/if}
 	</div>
 
-	<!-- Right: Compact Strategic Pills -->
-	<div class="cnd-tb-right">
-		<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24 + Live Science Hover Preview + Interactive Popover) -->
-		<button
-			type="button"
-			class="cnd-tech-pill"
-			class:previewing={sciencePreview !== null}
-			class:active={techPopoverOpen}
-			data-tech-pill
-			data-tutorial="tech-dial"
-			aria-expanded={techPopoverOpen}
-			title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Click to inspect breakpoints${canAct ? " or advance Tech with Science" : ""}.`}
-			onclick={() => (techPopoverOpen = !techPopoverOpen)}
-		>
-			<GameIcon kind="tech" size={15} />
-			<span class="cnd-tech-lvl cnd-num">{TIER_ROMAN[viewedPlayer.techLevel]}</span>
-			<div class="cnd-tech-track">
-				{#if sciencePreview && projectedTechPct > techPct}
-					<div class="cnd-tech-proj" style={`width:${projectedTechPct}%;`}></div>
-				{/if}
-				<div class="cnd-tech-fill" style={`width:${techPct}%;`}></div>
-				{#each TECH_BREAKPOINTS as bp (bp.step)}
-					<span
-						class="cnd-tech-tick"
-						class:passed={viewedPlayer.techDial >= bp.step}
-						class:will-pass={sciencePreview !== null && viewedPlayer.techDial < bp.step && sciencePreview.toDial >= bp.step}
-						style={`left:${(bp.step / 24) * 100}%;`}
-					></span>
-				{/each}
-			</div>
-			{#if sciencePreview}
-				<span class="cnd-tech-preview cnd-num" data-tech-preview>
-					Tech {sciencePreview.fromDial} → {sciencePreview.toDial}
-					{#if sciencePreview.unlockTiers.length > 0}
-						<span class="cnd-tech-unlock">
-							<Sparkles size={10} />
-							Tier {sciencePreview.unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")}!
-						</span>
+	<!-- Stock remains visible while the secondary controls can scroll on narrow screens. -->
+	<div class="cnd-tb-tools">
+		<ResourceStock
+			state={gameState}
+			player={viewedPlayer}
+			open={resourcesOpen}
+			onToggle={() => { resourcesOpen = !resourcesOpen; techPopoverOpen = false; }}
+			onClose={() => (resourcesOpen = false)}
+		/>
+		<div class="cnd-tb-right">
+			<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24 + Live Science Hover Preview + Interactive Popover) -->
+			<button
+				type="button"
+				class="cnd-tech-pill"
+				class:previewing={sciencePreview !== null}
+				class:active={techPopoverOpen}
+				data-tech-pill
+				data-tutorial="tech-dial"
+				aria-expanded={techPopoverOpen}
+				title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Click to inspect breakpoints${canAct ? " or advance Tech with Science" : ""}.`}
+				onclick={() => { techPopoverOpen = !techPopoverOpen; resourcesOpen = false; }}
+			>
+				<GameIcon kind="tech" size={15} />
+				<span class="cnd-tech-lvl cnd-num">{TIER_ROMAN[viewedPlayer.techLevel]}</span>
+				<div class="cnd-tech-track">
+					{#if sciencePreview && projectedTechPct > techPct}
+						<div class="cnd-tech-proj" style={`width:${projectedTechPct}%;`}></div>
 					{/if}
-				</span>
-			{:else}
-				<span class="cnd-tech-val cnd-num">{viewedPlayer.techDial}/24</span>
-			{/if}
-		</button>
-
-		<!-- Event Dial Button -->
-		<button
-			type="button"
-			class="cnd-pill"
-			class:active={activeDrawer === "eventDial"}
-			data-drawer-btn="eventDial"
-			data-tutorial="event-dial"
-			title={`Event Dial Section ${gameState.eventDial + 1}/6 (${dialSection.icons.map((i) => EVENT_ICON_META[i].label).join(" + ")}). Advances at the end of every round.`}
-			onclick={() => onToggleDrawer("eventDial")}
-		>
-			<Compass size={14} />
-			<span class="cnd-num">{gameState.eventDial + 1}/6</span>
-			<span class="cnd-hide-lg cnd-dial-icons">
-				{dialSection.icons.map((i) => EVENT_ICON_META[i].short).join(" + ")}
-			</span>
-		</button>
-
-		<!-- Victory Cards Button -->
-		<button
-			type="button"
-			class="cnd-pill"
-			class:active={activeDrawer === "victory"}
-			data-drawer-btn="victory"
-			data-tutorial="victory-cards"
-			title="Victory Cards: claim 4 of 5 active Victory Cards to win (checked at end of round)."
-			onclick={() => onToggleDrawer("victory")}
-		>
-			<GameIcon kind="victory" size={15} />
-			<span class="cnd-num">{myVictoryCount}/4</span>
-			<span class="cnd-hide-md">Victory</span>
-		</button>
-
-		<!-- World Wonders Button (lights up warmly on Industry hover when any Wonder is affordable!) -->
-		<button
-			type="button"
-			class="cnd-pill"
-			class:active={activeDrawer === "wonders"}
-			class:preview-ready={hasAffordableWonders}
-			data-drawer-btn="wonders"
-			data-tutorial="wonders"
-			data-wonders-preview={hasAffordableWonders ? String(industryPreview?.affordableWonders.length ?? 0) : undefined}
-			title={hasAffordableWonders && industryPreview
-				? `Affordable right now with Industry: ${industryPreview.affordableWonders.map((w) => w.name).join(", ")}`
-				: "World Wonders Market: view the 4 face-up Wonders and stacked era decks."}
-			onclick={() => onToggleDrawer("wonders")}
-		>
-			<GameIcon kind="wonder" size={15} />
-			<span class="cnd-hide-sm">Wonders</span>
-			{#if hasAffordableWonders && industryPreview}
-				<span class="cnd-ready-tag cnd-num">{industryPreview.affordableWonders.length} ready!</span>
-			{/if}
-		</button>
-
-		<!-- Players & Diplomacy Button -->
-		<button
-			type="button"
-			class="cnd-pill"
-			class:active={activeDrawer === "players"}
-			data-drawer-btn="players"
-			title="Civilizations: compare Tech, Cities, Districts, Forts, Control, Wonders & Diplomacy."
-			onclick={() => onToggleDrawer("players")}
-		>
-			<Users size={14} />
-			<span class="cnd-hide-sm">Players</span>
-		</button>
-
-		<!-- Action Journal Button -->
-		<button
-			type="button"
-			class="cnd-pill"
-			class:active={activeDrawer === "journal"}
-			data-drawer-btn="journal"
-			title="Action Journal: chronological log of moves and round events."
-			onclick={() => onToggleDrawer("journal")}
-		>
-			<BookOpen size={14} />
-			<span class="cnd-hide-md">Journal</span>
-		</button>
-
-		<!-- 3D / 2D Map View Toggle -->
-		<div class="cnd-view-toggle" data-map-view-toggle role="group" aria-label="Map view mode">
-			<button
-				type="button"
-				class="cnd-view-btn"
-				class:active={mapView === "3d"}
-				data-map-view="3d"
-				title="3D Tabletop Map View (drag to pan, right-drag / Shift+drag to orbit)"
-				aria-pressed={mapView === "3d"}
-				onclick={() => onSetMapView("3d")}
-			>
-				<Box size={13} />
-				<span>3D</span>
-			</button>
-			<button
-				type="button"
-				class="cnd-view-btn"
-				class:active={mapView === "2d"}
-				data-map-view="2d"
-				title="2D Strategy Map View (flat cartographic SVG)"
-				aria-pressed={mapView === "2d"}
-				onclick={() => onSetMapView("2d")}
-			>
-				<MapIcon size={13} />
-				<span>2D</span>
-			</button>
-		</div>
-
-		<!-- The BGS host owns its theme; keep a manual control only in standalone playtests. -->
-		{#if showThemeToggle}
-			<button
-				type="button"
-				class="cnd-btn cnd-btn-icon cnd-theme-btn"
-				data-theme-toggle
-				title={darkTheme ? "Day expedition · light theme" : "Night expedition · dark theme"}
-				aria-label="Toggle theme"
-				onclick={onToggleTheme}
-			>
-				{#if darkTheme}
-					<Sun size={15} />
+					<div class="cnd-tech-fill" style={`width:${techPct}%;`}></div>
+					{#each TECH_BREAKPOINTS as bp (bp.step)}
+						<span
+							class="cnd-tech-tick"
+							class:passed={viewedPlayer.techDial >= bp.step}
+							class:will-pass={sciencePreview !== null && viewedPlayer.techDial < bp.step && sciencePreview.toDial >= bp.step}
+							style={`left:${(bp.step / 24) * 100}%;`}
+						></span>
+					{/each}
+				</div>
+				{#if sciencePreview}
+					<span class="cnd-tech-preview cnd-num" data-tech-preview>
+						Tech {sciencePreview.fromDial} → {sciencePreview.toDial}
+						{#if sciencePreview.unlockTiers.length > 0}
+							<span class="cnd-tech-unlock">
+								<Sparkles size={10} />
+								Tier {sciencePreview.unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")}!
+							</span>
+						{/if}
+					</span>
 				{:else}
-					<Moon size={15} />
+					<span class="cnd-tech-val cnd-num">{viewedPlayer.techDial}/24</span>
 				{/if}
 			</button>
-		{/if}
+
+			<!-- Event Dial Button -->
+			<button
+				type="button"
+				class="cnd-pill"
+				class:active={activeDrawer === "eventDial"}
+				data-drawer-btn="eventDial"
+				data-tutorial="event-dial"
+				title={`Event Dial Section ${gameState.eventDial + 1}/6 (${dialSection.icons.map((i) => EVENT_ICON_META[i].label).join(" + ")}). Advances at the end of every round.`}
+				onclick={() => onToggleDrawer("eventDial")}
+			>
+				<Compass size={14} />
+				<span class="cnd-num">{gameState.eventDial + 1}/6</span>
+				<span class="cnd-hide-lg cnd-dial-icons">
+					{dialSection.icons.map((i) => EVENT_ICON_META[i].short).join(" + ")}
+				</span>
+			</button>
+
+			<!-- Victory Cards Button -->
+			<button
+				type="button"
+				class="cnd-pill"
+				class:active={activeDrawer === "victory"}
+				data-drawer-btn="victory"
+				data-tutorial="victory-cards"
+				title="Victory Cards: claim 4 of 5 active Victory Cards to win (checked at end of round)."
+				onclick={() => onToggleDrawer("victory")}
+			>
+				<GameIcon kind="victory" size={15} />
+				<span class="cnd-num">{myVictoryCount}/4</span>
+				<span class="cnd-hide-md">Victory</span>
+			</button>
+
+			<!-- World Wonders Button (lights up warmly on Industry hover when any Wonder is affordable!) -->
+			<button
+				type="button"
+				class="cnd-pill"
+				class:active={activeDrawer === "wonders"}
+				class:preview-ready={hasAffordableWonders}
+				data-drawer-btn="wonders"
+				data-tutorial="wonders"
+				data-wonders-preview={hasAffordableWonders ? String(industryPreview?.affordableWonders.length ?? 0) : undefined}
+				title={hasAffordableWonders && industryPreview
+					? `Affordable right now with Industry: ${industryPreview.affordableWonders.map((w) => w.name).join(", ")}`
+					: "World Wonders Market: view the 4 face-up Wonders and stacked era decks."}
+				onclick={() => onToggleDrawer("wonders")}
+			>
+				<GameIcon kind="wonder" size={15} />
+				<span class="cnd-hide-sm">Wonders</span>
+				{#if hasAffordableWonders && industryPreview}
+					<span class="cnd-ready-tag cnd-num">{industryPreview.affordableWonders.length} ready!</span>
+				{/if}
+			</button>
+
+			<!-- Players & Diplomacy Button -->
+			<button
+				type="button"
+				class="cnd-pill"
+				class:active={activeDrawer === "players"}
+				data-drawer-btn="players"
+				title="Civilizations: compare Tech, Cities, Districts, Forts, Control, Wonders & Diplomacy."
+				onclick={() => onToggleDrawer("players")}
+			>
+				<Users size={14} />
+				<span class="cnd-hide-sm">Players</span>
+			</button>
+
+			<!-- Action Journal Button -->
+			<button
+				type="button"
+				class="cnd-pill"
+				class:active={activeDrawer === "journal"}
+				data-drawer-btn="journal"
+				title="Action Journal: chronological log of moves and round events."
+				onclick={() => onToggleDrawer("journal")}
+			>
+				<BookOpen size={14} />
+				<span class="cnd-hide-md">Journal</span>
+			</button>
+
+			<!-- 3D / 2D Map View Toggle -->
+			<div class="cnd-view-toggle" data-map-view-toggle role="group" aria-label="Map view mode">
+				<button
+					type="button"
+					class="cnd-view-btn"
+					class:active={mapView === "3d"}
+					data-map-view="3d"
+					title="3D Tabletop Map View (drag to pan, right-drag / Shift+drag to orbit)"
+					aria-pressed={mapView === "3d"}
+					onclick={() => onSetMapView("3d")}
+				>
+					<Box size={13} />
+					<span>3D</span>
+				</button>
+				<button
+					type="button"
+					class="cnd-view-btn"
+					class:active={mapView === "2d"}
+					data-map-view="2d"
+					title="2D Strategy Map View (flat cartographic SVG)"
+					aria-pressed={mapView === "2d"}
+					onclick={() => onSetMapView("2d")}
+				>
+					<MapIcon size={13} />
+					<span>2D</span>
+				</button>
+			</div>
+
+			<!-- The BGS host owns its theme; keep a manual control only in standalone playtests. -->
+			{#if showThemeToggle}
+				<button
+					type="button"
+					class="cnd-btn cnd-btn-icon cnd-theme-btn"
+					data-theme-toggle
+					title={darkTheme ? "Day expedition · light theme" : "Night expedition · dark theme"}
+					aria-label="Toggle theme"
+					onclick={onToggleTheme}
+				>
+					{#if darkTheme}
+						<Sun size={15} />
+					{:else}
+						<Moon size={15} />
+					{/if}
+				</button>
+			{/if}
+		</div>
 	</div>
 
 	{#if techPopoverOpen}
@@ -462,6 +474,8 @@
 
 	.cnd-wordmark {
 		display: flex;
+		flex-shrink: 0;
+		white-space: nowrap;
 		align-items: center;
 		gap: 10px;
 		padding-right: 22px;
@@ -498,15 +512,26 @@
 		display: flex;
 		align-items: center;
 		gap: 14px;
-		flex-shrink: 0;
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 50%;
+	}
+
+	.cnd-tb-tools {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		flex: 1;
+		min-width: 0;
 	}
 
 	.cnd-tb-right {
 		display: flex;
 		align-items: center;
-		justify-content: flex-end;
+		justify-content: flex-start;
 		gap: 6px;
-		flex: 1;
+		flex: 0 1 auto;
 		min-width: 0;
 		overflow-x: auto;
 		scrollbar-width: none;
@@ -540,13 +565,20 @@
 		font-size: 12px;
 		white-space: nowrap;
 		min-width: 0;
+		overflow: hidden;
 	}
 
 	.cnd-turn-badge.my-turn {
 		background: var(--cnd-accent-sea-soft);
 		color: var(--cnd-accent-sea-bright);
 	}
-	.cnd-turn-badge strong { font-family: var(--cnd-font-sans); font-weight: 500; }
+	.cnd-turn-badge strong {
+		font-family: var(--cnd-font-sans);
+		font-weight: 500;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 
 	.cnd-turn-dot {
 		width: 10px;
@@ -563,6 +595,9 @@
 	}
 
 	.cnd-pending-tag {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		padding: 2px 7px;
 		border-radius: 4px;
 		background: color-mix(in srgb, var(--cnd-danger) 20%, transparent);
@@ -960,16 +995,13 @@
 			gap: 4px;
 			flex-wrap: wrap;
 		}
-		.cnd-tb-left { width: 100%; gap: 12px; }
+		.cnd-tb-left { width: 100%; max-width: 100%; gap: 12px; }
 		.cnd-wordmark { margin-right: auto; padding: 0; border: 0; gap: 8px; }
 		.cnd-brand-title { font-size: 15px; }
 		.cnd-brand-sub { font-size: 8px; }
 
 		.cnd-round-chip { font-size: 18px; }
-		.cnd-tb-right { flex-basis: 100%; }
-		.cnd-tb-right {
-			justify-content: flex-start;
-		}
+		.cnd-tb-tools { flex-basis: 100%; justify-content: flex-start; gap: 8px; }
 		.cnd-hide-sm,
 		.cnd-hide-xs,
 		.cnd-tech-track {

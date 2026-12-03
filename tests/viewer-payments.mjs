@@ -8,6 +8,10 @@ import { chromium } from "playwright";
 import { applyMove, getFocusSlot, getStandardFocusCard, initGame, wrapper } from "../packages/engine/dist/index.js";
 
 const origin = process.env.VIEWER_URL ?? "http://localhost:5188";
+const assetBase = process.env.CND_VIEWER_ASSET_BASE?.replace(/\/$/, "");
+const viewerScripts = assetBase
+	? `<link rel="stylesheet" href="${assetBase}/new-dawn-viewer.css"><script src="${assetBase}/new-dawn-viewer.iife.js"></script>`
+	: '<script type="module" src="/src/viewer.ts"></script>';
 const cache = path.join(os.homedir(), ".cache/ms-playwright");
 const executablePath = fs
 	.readdirSync(cache)
@@ -54,7 +58,7 @@ try {
 	await page.route(`${origin}/payment-regression`, (route) =>
 		route.fulfill({
 			contentType: "text/html; charset=utf-8",
-			body: '<!doctype html><html><body><div id="app"></div><script type="module" src="/src/viewer.ts"></script></body></html>',
+			body: `<!doctype html><html><body><div id="app"></div>${viewerScripts}</body></html>`,
 		})
 	);
 	await page.exposeFunction("__paymentMove", (move) => {
@@ -75,6 +79,8 @@ try {
 		emitter.emit("preferences", { mapView: "2d" });
 	});
 	await pushState(state);
+	const marbleStock = page.locator('[data-stock-resource="marble"]');
+	assert.equal(await marbleStock.getAttribute("data-count"), "4");
 
 	// All available Production includes every eligible stock token and available Trade
 	// Token. The selected default payment must instead preserve all four Resources.
@@ -89,7 +95,11 @@ try {
 	assert.equal(Number(await payment.getAttribute("data-resource-count")), 0);
 	assert.equal(Number(await payment.getAttribute("data-trade-spend")), 2);
 	assert.equal(Number(await payment.getAttribute("data-production")), 7);
-	assert.match(await payment.innerText(), /Consume: no Resources · 2 Trade Tokens spent/);
+	assert.equal(await payment.getByRole("img", { name: "Spend 2 Industry Trade Tokens", exact: true }).count(), 1);
+	assert.equal(
+		await page.locator('[data-wonder-resource="marble"]').getAttribute("aria-label"),
+		"Marble: spend 0 of 4 owned"
+	);
 	assert.match(await page.locator('[data-wonder-choice="cultural"]').innerText(), /Payment 7\/7/);
 	assert.match(await page.locator('[data-wonder-choice="economic"]').innerText(), /Available/);
 
@@ -101,12 +111,18 @@ try {
 	await decrease.click();
 	assert.equal(Number(await payment.getAttribute("data-trade-spend")), 0);
 	assert.equal(Number(await payment.getAttribute("data-production")), 7);
-	assert.match(await payment.innerText(), /Consume: Marble · 0 Trade Tokens spent/);
+	assert.equal(await marbleStock.getAttribute("data-count"), "4", "Draft payments must not reduce owned stock");
+	assert.equal(
+		await page.locator('[data-wonder-resource="marble"]').getAttribute("aria-label"),
+		"Marble: spend 1 of 4 owned"
+	);
+	assert.equal(await payment.getByRole("img", { name: "Spend 0 Industry Trade Tokens", exact: true }).count(), 1);
 	const supplyBefore = state.resourceSupply.marble;
 	await page.locator("[data-confirm-action]").click();
 	await page.waitForFunction(() => !document.querySelector("[data-action-tray]"));
 	assert.deepEqual(submitted[0].spendResources, ["marble"]);
 	assert.equal(state.players[0].resources.length, 3);
+	assert.equal(await marbleStock.getAttribute("data-count"), "3", "Header reflects the confirmed payment");
 	assert.equal(state.resourceSupply.marble, supplyBefore + 1);
 	assert.equal(getFocusSlot(state.players[0], "industry").tradeTokens, 2);
 
@@ -145,14 +161,48 @@ try {
 	natural.naturalWonderResource = "marble";
 	natural.control = { owner: 0, reinforced: false };
 	await pushState(wilhelmina);
+	assert.equal(await marbleStock.getAttribute("data-count"), "4");
+	assert.equal(await page.locator('[data-reusable-resource="marble"]').getAttribute("data-count"), "1");
+	assert.match(await page.locator('[data-reusable-resource="marble"]').getAttribute("title"), /\+3 Production/);
 	assert.equal(Number(await meter.getAttribute("data-production")), 22);
 	await page.locator('[data-drawer-build-wonder="cultural"]').click();
 	await payment.waitFor();
 	assert.equal(Number(await payment.getAttribute("data-production")), 8);
 	assert.equal(Number(await payment.getAttribute("data-resource-count")), 0);
 	assert.equal(Number(await payment.getAttribute("data-trade-spend")), 0);
-	assert.match(await payment.innerText(), /3 reusable Natural resources/);
-	assert.doesNotMatch(await payment.innerText(), /other bonuses/);
+	assert.match(await payment.locator("[data-payment-total]").getAttribute("title"), /3 reusable Natural resources/);
+	assert.doesNotMatch(await payment.locator("[data-payment-total]").getAttribute("title"), /other bonuses/);
+	assert.equal(await payment.getByRole("img", { name: /Reusable Natural resources: Marble. Not consumed/ }).count(), 1);
+	await page.locator('[data-action-tray="industry"] button[title="Cancel action selection"]').click();
+
+	// The selected Wonder's effect gets the space; payment is one compact icon line.
+	const compact = structuredClone(fixture);
+	compact.players[0].leader = "qin_shi_huang";
+	const compactIndustry = getFocusSlot(compact.players[0], "industry");
+	compactIndustry.tradeTokens = 0;
+	compact.players[0].focusRow = [compactIndustry, ...compact.players[0].focusRow.filter((s) => s !== compactIndustry)];
+	compact.wonderMarket.scientific = { category: "scientific", wonderId: "pyramids", discount: 1 };
+	await pushState(compact);
+	await page.locator('[data-drawer-btn="wonders"]').click();
+	await page.locator('[data-drawer-build-wonder="scientific"]').click();
+	assert.equal(await payment.getAttribute("data-production"), "9");
+	assert.equal(await payment.getAttribute("data-cost"), "8");
+	assert.equal(await payment.getAttribute("data-resource-count"), "3");
+	assert.match(await page.locator("[data-wonder-effect]").innerText(), /\+2 permanent Production discount/);
+	assert.ok((await payment.innerText()).length < 60, "Payment should not repeat paragraphs of arithmetic");
+	assert.ok((await payment.boundingBox()).height <= 34, "Desktop payment fits a single short line");
+	assert.match(
+		await payment.locator("[data-payment-total]").getAttribute("title"),
+		/Printed cost 9 − discount 1 = cost 8/
+	);
+	await page.waitForTimeout(350);
+	await page.screenshot({ path: "/tmp/cnd-wonder-payment-compact.png" });
+	await page.setViewportSize({ width: 390, height: 710 });
+	await payment.scrollIntoViewIfNeeded();
+	await page.screenshot({ path: "/tmp/cnd-wonder-payment-compact-mobile.png" });
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+	assert.ok((await payment.boundingBox()).width <= 366);
+	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.locator('[data-action-tray="industry"] button[title="Cancel action selection"]').click();
 
 	// Test real viewer helpers and tutorial fixtures through Vite's TS/Svelte transform.

@@ -1093,12 +1093,13 @@ async function run() {
 		await page.locator('[data-action-tray="industry"] button', { hasText: "Build Wonder" }).click();
 		await page.locator('[data-action-tray="industry"] [data-wonder-choice="cultural"].affordable').click();
 		const tutorialPayment = page.locator("[data-wonder-payment]");
-		assert.match(await tutorialPayment.innerText(), /Consume:.*Trade Token/);
+		assert.equal(await tutorialPayment.getByRole("img", { name: /Spend \d+ Industry Trade Tokens/ }).count(), 1);
+		assert.ok((await page.locator("[data-wonder-effect]").innerText()).length > 0);
 		assert.ok(
 			Number(await tutorialPayment.getAttribute("data-production")) >=
 				Number(await tutorialPayment.getAttribute("data-cost"))
 		);
-		assert.match(await tutorialPayment.innerText(), /Printed cost.*discount/);
+		assert.match(await tutorialPayment.locator("[data-payment-total]").getAttribute("title"), /Printed cost.*discount/);
 		await page.click("[data-confirm-action]");
 		await assertChapterCompleted("cities-and-wonders");
 

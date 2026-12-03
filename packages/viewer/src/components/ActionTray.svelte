@@ -32,6 +32,7 @@
 		Move as MoveIcon,
 		Palette,
 		Plus,
+		RefreshCw,
 		RotateCcw,
 		ShieldPlus,
 		Sparkles,
@@ -499,36 +500,46 @@
 								{@const payment = computeWonderProduction(gameState, player.seat, draft.wonderCategory, effSlot, slot.cardId, draft.wonderResources, draft.spendTokens)}
 								{@const matchingNatural = naturalResources.filter((r) => wDef.resources.includes(r))}
 								{@const otherProduction = payment.production - effSlot - draft.wonderResources.length * resourceProduction - draft.spendTokens - matchingNatural.length * resourceProduction}
-								<div class="cnd-wonder-payment cnd-hint" data-wonder-payment data-production={payment.production} data-cost={payment.cost} data-resource-count={draft.wonderResources.length} data-trade-spend={draft.spendTokens}>
-									<strong>Selected payment: {payment.production} Production / {payment.cost} Cost</strong>
-									<span>Consume: {draft.wonderResources.length ? draft.wonderResources.map((r) => RESOURCE_META[r].label).join(", ") : "no Resources"} · {draft.spendTokens} Trade Token{draft.spendTokens === 1 ? "" : "s"} spent</span>
-									<span>Slot {effSlot} + {draft.wonderResources.length * resourceProduction} spent Resources + {draft.spendTokens} Trade + {matchingNatural.length * resourceProduction} reusable Natural resources{otherProduction !== 0 ? ` + ${otherProduction} other bonuses` : ""}</span>
-									{#if matchingNatural.length > 0}<span>Reusable (not consumed): {matchingNatural.map((r) => RESOURCE_META[r].label).join(", ")}</span>{/if}
-									<span>Printed cost {payment.printedCost} − discount {payment.discount} = cost {payment.cost}. Change Resources below or Trade Tokens above.</span>
-								</div>
-								<div class="cnd-chip-group">
-									{#each wDef.resources as res (res)}
-										{@const owned = ownedResources.filter((r) => r === res).length}
-										{@const picked = draft.wonderResources.filter((r) => r === res).length}
-										<button
-											type="button"
-											class="cnd-seg"
-											class:active={picked > 0}
-											disabled={owned === 0}
-											data-wonder-resource={res}
-											aria-pressed={picked > 0}
-											title={`${RESOURCE_META[res].label}: spend each selected token for +${resourceProduction} Production toward ${wDef.name}, then return it to supply. ${picked} selected / ${owned} owned. Click to add one; after all are selected, click to clear.`}
-											onclick={() => draft.toggleWonderResource(gameState, player.seat, res)}
-										>
-											<ResourceIcon resource={res} size={12} />
-											<span>{RESOURCE_META[res].label} (spend {picked}/{owned})</span>
-										</button>
-									{/each}
-									{#if playerCities.length > 1}
-										<span class="cnd-hint">
-											City: {draft.wonderCityAt ? `(${draft.wonderCityAt.q},${draft.wonderCityAt.r})` : "Pick on map"}
+								<div class="cnd-wonder-selection">
+									<p class="cnd-wonder-effect" data-wonder-effect aria-label={`${wDef.name} effect`}>{wDef.description}</p>
+									<div class="cnd-wonder-payment" role="group" aria-label="Wonder payment" data-wonder-payment data-production={payment.production} data-cost={payment.cost} data-resource-count={draft.wonderResources.length} data-trade-spend={draft.spendTokens}>
+										<span class="cnd-payment-total cnd-num" role="img" aria-label={`${payment.production} Production / ${payment.cost} Cost`} data-payment-total title={`Production ${payment.production}: slot ${effSlot} + ${draft.wonderResources.length * resourceProduction} spent Resources + ${draft.spendTokens} Trade + ${matchingNatural.length * resourceProduction} reusable Natural resources${otherProduction !== 0 ? ` + ${otherProduction} other bonuses` : ""}. Printed cost ${payment.printedCost} − discount ${payment.discount} = cost ${payment.cost}.`}>
+											<Hammer size={13} /> {payment.production}/{payment.cost}
 										</span>
-									{/if}
+										<span class="cnd-payment-label">Spend</span>
+										{#each wDef.resources as res (res)}
+											{@const owned = ownedResources.filter((r) => r === res).length}
+											{@const picked = draft.wonderResources.filter((r) => r === res).length}
+											<button
+												type="button"
+												class="cnd-seg cnd-payment-resource"
+												class:active={picked > 0}
+												disabled={owned === 0}
+												data-wonder-resource={res}
+												aria-pressed={picked > 0}
+												aria-label={`${RESOURCE_META[res].label}: spend ${picked} of ${owned} owned`}
+												title={`${RESOURCE_META[res].label}: ${picked} to spend / ${owned} owned. +${resourceProduction} Production per token spent; returned to supply. Click to add one; after all are selected, click to clear.`}
+												onclick={() => draft.toggleWonderResource(gameState, player.seat, res)}
+											>
+												<ResourceIcon resource={res} size={13} />
+												<span class="cnd-num">{picked}<span class="cnd-payment-label">/{owned}</span></span>
+											</button>
+										{/each}
+										<span class="cnd-payment-item cnd-num" role="img" aria-label={`Spend ${draft.spendTokens} Industry Trade Tokens`} title={`${draft.spendTokens} Industry Trade Tokens spent for +${draft.spendTokens} Production. Adjust with the +/− controls above.`}>
+											<GameIcon kind="trade" size={14} /> {draft.spendTokens}
+										</span>
+										{#if matchingNatural.length > 0}
+											<span class="cnd-payment-item cnd-payment-natural" role="img" aria-label={`Reusable Natural resources: ${matchingNatural.map((r) => RESOURCE_META[r].label).join(", ")}. Not consumed.`} title={`Reusable Natural Wonders: ${matchingNatural.length * resourceProduction} Production; not consumed.`}>
+												<RefreshCw size={12} />
+												{#each ALL_RESOURCES.filter((r) => matchingNatural.includes(r)) as res (res)}
+													<ResourceIcon resource={res} size={12} /><span class="cnd-num">{matchingNatural.filter((r) => r === res).length}</span>
+												{/each}
+											</span>
+										{/if}
+										{#if playerCities.length > 1}
+											<span class="cnd-payment-item" title="City housing this World Wonder; select a free friendly City on the map."><GameIcon kind="city" size={13} /> {draft.wonderCityAt ? `(${draft.wonderCityAt.q},${draft.wonderCityAt.r})` : "Pick city"}</span>
+										{/if}
+									</div>
 								</div>
 							{/if}
 						{/if}
@@ -647,12 +658,40 @@
 {/if}
 
 <style>
-	.cnd-wonder-payment {
+	.cnd-wonder-selection {
+		flex-basis: 100%;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		flex-basis: 100%;
+		gap: 8px;
 	}
+
+	.cnd-wonder-effect {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.5;
+		color: var(--cnd-text);
+	}
+
+	.cnd-wonder-payment {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		font-size: 12px;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-payment-total, .cnd-payment-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		white-space: nowrap;
+	}
+	.cnd-payment-total { color: var(--cnd-text); font-weight: 600; margin-right: 4px; }
+	.cnd-payment-label { color: var(--cnd-text-dim); font-weight: 400; }
+	.cnd-payment-resource.cnd-seg { padding: 3px 7px; min-height: 30px; gap: 4px; font-size: 12px; }
+	.cnd-payment-natural { border-left: 1px solid var(--cnd-border); padding-left: 8px; margin-left: 2px; color: var(--cnd-gold-bright); }
 
 	/* Floating work surface: keeps the map stable while the action is composed. */
 	.cnd-tray {
