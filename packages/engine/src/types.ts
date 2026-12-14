@@ -465,6 +465,8 @@ export type LogEntry =
 			type: "move";
 			round: number;
 			player: number;
+			/** Engine/bot-generated move, never eligible for a human undo window. */
+			automatic?: boolean;
 			move: Move;
 			summary: string;
 			simple?: string;

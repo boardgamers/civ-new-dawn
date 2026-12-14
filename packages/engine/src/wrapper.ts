@@ -10,6 +10,7 @@ import {
 import { getExpectedActor, getLegalMoves } from "./legal-moves.js";
 import { applyMove, dropPlayerCore } from "./rules.js";
 import { initGame } from "./setup.js";
+import { canUndoHandoff } from "./undo.js";
 import {
 	ALL_WONDER_CATEGORIES,
 	type GameOptions,
@@ -92,6 +93,10 @@ export function currentPlayer(data: GameState): number | number[] | undefined {
 
 export function logLength(data: GameState): number {
 	return data.log.length;
+}
+
+export function canUndoMove(before: GameState, after: GameState, player: number): boolean {
+	return canUndoHandoff(before, after, player, replay);
 }
 
 function maskLogEntry(entry: LogEntry): LogEntry {
@@ -186,7 +191,16 @@ export function replay(data: GameState, options?: { to?: number }): GameState {
 	for (let i = 1; i < limit; i += 1) {
 		const entry = data.log[i]!;
 		if (entry.type === "move") {
+			const start = reconstructed.log.length;
 			reconstructed = applyMove(reconstructed, entry.move, entry.player);
+			// Provenance is not a game rule, but must survive replay/save boundaries.
+			if (entry.automatic !== undefined) {
+				for (const generated of reconstructed.log.slice(start)) {
+					if (generated.type === "move") {
+						generated.automatic = entry.automatic;
+					}
+				}
+			}
 		}
 	}
 	return reconstructed;
@@ -205,7 +219,9 @@ export function setPlayerMetaData(data: GameState, player: number, metaData: { n
 	return next;
 }
 
-export const engine: Engine<GameState, Move> = {
+// Protocol 0.11 predates the optional async handoff hook; keep the local shape
+// explicit until the dependency's Engine interface includes it.
+export const engine: Engine<GameState, Move> & { canUndoMove: typeof canUndoMove } = {
 	init,
 	move,
 	ended,
@@ -214,6 +230,7 @@ export const engine: Engine<GameState, Move> = {
 	dropPlayer,
 	currentPlayer,
 	logLength,
+	canUndoMove,
 	logSlice,
 	stripSecret,
 	moveAI,

@@ -518,5 +518,11 @@ export function chooseAIMove(state: GameState, seat: number): Move {
 
 export function moveAICore(state: GameState, seat: number): GameState {
 	const move = chooseAIMove(state, seat);
-	return applyMove(state, move, seat);
+	const next = applyMove(state, move, seat);
+	for (const entry of next.log.slice(state.log.length)) {
+		if (entry.type === "move") {
+			entry.automatic = true;
+		}
+	}
+	return next;
 }
