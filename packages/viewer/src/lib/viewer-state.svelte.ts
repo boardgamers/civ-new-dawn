@@ -34,6 +34,7 @@ export class ViewerStore {
 	avatars = $state.raw<readonly string[]>([]);
 	isTutorial = false;
 	platformHosted = false;
+	platformUndoHosted = false;
 	platformUndo = $state<PlatformUndoState>({ ...EMPTY_PLATFORM_UNDO });
 	platformUndoLocked = $state(false);
 	playerProfiles: PlayerProfiles | null = null;
@@ -110,7 +111,7 @@ export class ViewerStore {
 
 	private hostUndoVisibility() {
 		return {
-			hosted: this.platformHosted,
+			hosted: this.platformUndoHosted,
 			replay: this.replayActive,
 			analysis: (this.preferences as Record<string, unknown> | null)?.analysis === true,
 			spectator: this.playerIndex === undefined || !this.rawState?.players[this.playerIndex],

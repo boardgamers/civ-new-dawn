@@ -4,6 +4,7 @@ import {
 	canUseHostUndo,
 	EMPTY_PLATFORM_UNDO,
 	isHostUndoVisible,
+	isPlatformUndoHost,
 	listenPlatformUndoMessages,
 	mergePlatformUndo,
 	parsePlatformUndoMessage,
@@ -17,7 +18,7 @@ function fixture(referrer = "https://boardgamers.space/game/newDawn/1") {
 	const parent = {};
 	const view = {
 		parent,
-		location: { origin: "https://resources.boardgamers.space" },
+		location: { origin: "https://resources.boardgamers.space", pathname: "/game/new-dawn/1/iframe" },
 		document: { referrer },
 		addEventListener: (type, callback) => {
 			if (type === "message") {
@@ -111,10 +112,19 @@ describe("BGS host undo", () => {
 		assert.equal(host.listeners.size, 0);
 		host.emit({ type: "undo:available", available: true });
 		assert.equal(updates.length, 2);
-		const solo = fixture();
-		solo.view.parent = solo.view;
-		listenPlatformUndoMessages(solo.view, () => updates.push("wrong"));
-		assert.equal(solo.listeners.size, 0);
+		const direct = fixture();
+		direct.view.parent = direct.view;
+		assert.equal(isPlatformUndoHost(direct.view), true);
+		const stopDirect = listenPlatformUndoMessages(direct.view, (available) => updates.push(available));
+		direct.emit({ type: "undo:state", available: true }, { source: direct.view, origin: direct.view.location.origin });
+		direct.emit({ type: "undo:state", available: true }, { source: {} });
+		direct.emit({ type: "undo:state", available: true }, { source: direct.view, origin: "https://evil.example" });
+		assert.deepEqual(updates.at(-1), true);
+		assert.equal(updates.length, 3);
+		stopDirect();
+		assert.equal(direct.listeners.size, 0);
+		direct.view.location.pathname = "/playtest";
+		assert.equal(isPlatformUndoHost(direct.view), false, "standalone DevBackend remains separate");
 	});
 });
 

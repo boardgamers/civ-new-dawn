@@ -349,6 +349,7 @@
 					type="button"
 					class="cnd-pill cnd-host-undo"
 					data-host-undo
+					data-platform-undo
 					aria-label="Undo last move"
 					title="Undo last move"
 					disabled={hostUndoLocked}
@@ -356,7 +357,7 @@
 				>
 					<RotateCcw size={14} />
 					<span>Undo</span>
-					{#if hostUndoSeconds !== null}<span class="cnd-undo-countdown cnd-num" aria-hidden="true">{hostUndoSeconds}s</span>{/if}
+					{#if hostUndoSeconds !== null}<span class="cnd-undo-countdown cnd-num" data-platform-undo-countdown aria-hidden="true">{hostUndoSeconds}s</span>{/if}
 				</button>
 			{/if}
 

@@ -1,3 +1,8 @@
+/** A direct host launch may use its iframe URL without an outer frame (e.g. a test harness). */
+export function isPlatformUndoHost(view: Window): boolean {
+	return /^\/(?:resources\/)?game\/[^/]+\/\d+\/(?:iframe|tutorial\/[^/]+)\/?$/.test(view.location.pathname);
+}
+
 export interface PlatformUndoState {
 	available: boolean;
 	expiresAt: number | null;
@@ -86,14 +91,12 @@ export function canUseHostUndo(
 	return !options.locked && isHostUndoVisible(undo, options, now);
 }
 
-/** Only framed viewers accept host messages; verify both source and origin. */
+/** Verify source and origin: parent when framed, same window when launched directly. */
 export function listenPlatformUndoMessages(
 	view: Window,
 	onUpdate: (available: boolean, expiresAt?: number | null) => void
 ): () => void {
-	if (view.parent === view) {
-		return () => {};
-	}
+	const framed = view.parent !== view;
 	const origins = new Set(["https://boardgamers.space", "https://www.boardgamers.space", view.location.origin]);
 	try {
 		const referrer = view.document.referrer;
@@ -105,7 +108,11 @@ export function listenPlatformUndoMessages(
 		// No usable referrer: accept only the standard host or same-origin local hosting.
 	}
 	const onMessage = (event: MessageEvent) => {
-		if (event.source !== view.parent || !origins.has(event.origin)) {
+		if (
+			framed
+				? event.source !== view.parent || !origins.has(event.origin)
+				: event.source !== view || event.origin !== view.location.origin
+		) {
 			return;
 		}
 		const parsed = parsePlatformUndoMessage(event.data);

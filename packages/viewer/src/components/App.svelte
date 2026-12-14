@@ -78,11 +78,15 @@
 	let undoNow = $state(Date.now());
 	$effect(() => {
 		const expiresAt = store.platformUndo.expiresAt;
-		if (!store.platformHosted || !store.platformUndo.available || expiresAt === null) {return;}
+		if (!store.platformUndoHosted || !store.platformUndo.available || expiresAt === null) {
+			return;
+		}
 		undoNow = Date.now();
 		const timer = setInterval(() => {
 			undoNow = Date.now();
-			if (undoNow >= expiresAt) {clearInterval(timer);}
+			if (undoNow >= expiresAt) {
+				clearInterval(timer);
+			}
 		}, 250);
 		return () => clearInterval(timer);
 	});

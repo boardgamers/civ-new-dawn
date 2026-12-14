@@ -4,7 +4,7 @@ import { mount, unmount } from "svelte";
 import App from "./components/App.svelte";
 import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import { isPlatformHosted } from "./lib/platform-theme.js";
-import { listenPlatformUndoMessages } from "./lib/platform-undo.js";
+import { isPlatformUndoHost, listenPlatformUndoMessages } from "./lib/platform-undo.js";
 import "./styles/theme.css";
 import { mountTutorial } from "./tutorial.js";
 
@@ -22,6 +22,7 @@ function sanitizeUplinkPayload<T>(payload: T): T {
 function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 	const store = new ViewerStore();
 	store.platformHosted = isPlatformHosted(window);
+	store.platformUndoHosted = isPlatformUndoHost(window);
 	store.configure({
 		sendMove: (move) => context.move(sanitizeUplinkPayload(move)),
 		hostUndo: () => context.undo(),
@@ -33,7 +34,7 @@ function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 		},
 	});
 
-	const stopUndoMessages = store.platformHosted
+	const stopUndoMessages = store.platformUndoHosted
 		? listenPlatformUndoMessages(window, (available, expiresAt) => store.setPlatformUndo(available, expiresAt))
 		: () => {};
 
@@ -67,7 +68,7 @@ function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 			store.setTheme(theme.dark);
 		},
 		onUndoAvailable(available) {
-			if (store.platformHosted) {
+			if (store.platformUndoHosted) {
 				store.setPlatformUndo(available);
 			}
 		},
