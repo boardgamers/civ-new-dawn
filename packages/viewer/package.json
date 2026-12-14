@@ -1,6 +1,6 @@
 {
 	"name": "civ-new-dawn-viewer",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"description": "Unofficial Sid Meier's Civilization: A New Dawn — Terra Incognita viewer for boardgamers.space",
 	"license": "AGPL-3.0",

@@ -9,6 +9,7 @@ import { initGame, applyMove, wrapper } from "../packages/engine/dist/index.js";
 // Exercise the built hosted viewer in a real iframe, not the DevBackend sandbox.
 const state = wrapper.stripSecret(applyMove(initGame(2, {}, "host-undo-browser"), { type: "playGrowth" }, 0), 0);
 const screenshot = process.env.CND_UNDO_SCREENSHOT ?? "/tmp/moon-1a4392bb-civ-undo.png";
+const assetBase = process.env.CND_VIEWER_ASSET_BASE ?? "";
 const server = http.createServer((req, res) => {
 	const url = new URL(req.url, "http://localhost");
 	if (url.pathname.endsWith(".css") || url.pathname.endsWith(".js")) {
@@ -20,7 +21,7 @@ const server = http.createServer((req, res) => {
 	res.end(
 		url.pathname === "/host"
 			? '<!doctype html><style>body{margin:0}iframe{width:100vw;height:100vh;border:0}</style><iframe src="/game/new-dawn/1/iframe"></iframe>'
-			: '<!doctype html><link rel="stylesheet" href="/new-dawn-viewer.css"><div id="app"></div><script src="/new-dawn-viewer.iife.js"></script>'
+			: `<!doctype html><link rel="stylesheet" href="${assetBase}/new-dawn-viewer.css"><div id="app"></div><script src="${assetBase}/new-dawn-viewer.iife.js"></script>`
 	);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
