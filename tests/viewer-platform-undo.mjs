@@ -98,7 +98,25 @@ try {
 	assert.equal(await frame.evaluate(() => window.__undoCount), 1);
 	assert.equal(await button.isDisabled(), true);
 
-	// Authoritative response clears the lock; boolean-first also merges correctly.
+	// Refreshes are not acknowledgments: even a newer opponent move must stay locked.
+	for (const refresh of [
+		state,
+		{ ...state, messages: ["Unrelated refresh"] },
+		{
+			...state,
+			log: [...state.log, { type: "event", round: state.round, summary: "Unrelated update" }],
+		},
+		state,
+	]) {
+		await emit("state", refresh);
+		assert.equal(await button.isDisabled(), true);
+		await button.evaluate((element) => element.click());
+		assert.equal(await frame.evaluate(() => window.__undoCount), 1);
+	}
+	// Only the shorter-log rollback acknowledges the undo command.
+	await emit("state", wrapper.stripSecret(initGame(2, {}, "host-undo-browser"), 0));
+	assert.equal(await button.isDisabled(), false);
+	// Boolean-first also merges correctly.
 	await emit("state", state);
 	await emit("undo:available", false);
 	await emit("undo:available", true);

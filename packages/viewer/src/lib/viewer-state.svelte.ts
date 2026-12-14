@@ -47,6 +47,8 @@ export class ViewerStore {
 	replayIndex = $state<number>(0);
 	private snapshots: GameState[] = [];
 	private errorTimer: ReturnType<typeof setTimeout> | null = null;
+	private pendingUndoLogLength: number | null = null;
+	private undoTimer: ReturnType<typeof setTimeout> | null = null;
 
 	// Callback wired by registerViewer
 	private sendMoveFn: ((move: Move) => boolean) | null = null;
@@ -87,7 +89,11 @@ export class ViewerStore {
 	setState(state: GameState): void {
 		this.rawState = state;
 		this.movePending = false;
-		this.platformUndoLocked = false;
+		// A refresh (including a newer opponent move) is not an undo acknowledgment.
+		// Compare with the request's boundary, not the most recently received state.
+		if (this.pendingUndoLogLength !== null && wrapper.logLength(state) < this.pendingUndoLogLength) {
+			this.releaseHostUndo();
+		}
 		// Keep a compact snapshot list when running without full seed (BGS stripped mode)
 		const last = this.snapshots[this.snapshots.length - 1];
 		if (!last || last.log.length !== state.log.length) {
@@ -105,7 +111,7 @@ export class ViewerStore {
 	setPlatformUndo(available: boolean, expiresAt?: number | null): void {
 		this.platformUndo = mergePlatformUndo(this.platformUndo, available, expiresAt);
 		if (!available) {
-			this.platformUndoLocked = false;
+			this.releaseHostUndo();
 		}
 	}
 
@@ -136,13 +142,32 @@ export class ViewerStore {
 		);
 	}
 
+	private releaseHostUndo(): void {
+		if (this.undoTimer !== null) {
+			clearTimeout(this.undoTimer);
+			this.undoTimer = null;
+		}
+		this.pendingUndoLogLength = null;
+		this.platformUndoLocked = false;
+	}
+
 	requestHostUndo(): void {
-		if (!this.canHostUndo()) {
+		if (!this.canHostUndo() || !this.rawState) {
 			return;
 		}
+		this.pendingUndoLogLength = wrapper.logLength(this.rawState);
 		this.platformUndoLocked = true;
-		if (this.hostUndoFn?.() === false) {
-			this.platformUndoLocked = false;
+		this.undoTimer = setTimeout(() => {
+			this.releaseHostUndo();
+			this.showError("Undo request timed out. Please check the game state before retrying.");
+		}, 10000);
+		try {
+			if (!this.hostUndoFn?.()) {
+				this.releaseHostUndo();
+			}
+		} catch {
+			this.releaseHostUndo();
+			this.showError("Could not send the undo request. Please try again.");
 		}
 	}
 
@@ -181,6 +206,7 @@ export class ViewerStore {
 	handleMoveResult(result: { ok: boolean; error?: string }): void {
 		this.movePending = false;
 		if (!result.ok) {
+			this.releaseHostUndo();
 			this.showError(result.error ?? "Move rejected by server");
 		} else {
 			this.clearError();
@@ -238,6 +264,7 @@ export class ViewerStore {
 	}
 
 	destroy(): void {
+		this.releaseHostUndo();
 		this.playerProfiles?.leavePlayer();
 		if (this.errorTimer !== null) {
 			clearTimeout(this.errorTimer);

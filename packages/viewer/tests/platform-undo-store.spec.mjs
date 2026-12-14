@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
-import { describe, it } from "node:test";
-import { initGame } from "civ-new-dawn-engine";
+import { afterEach, describe, it } from "node:test";
+import { applyMove, initGame } from "civ-new-dawn-engine";
 import { compileModule } from "svelte/compiler";
 
 // Compile the actual rune-backed store in memory; no mock of its lock lifecycle.
@@ -27,8 +27,16 @@ registerHooks({
 });
 const { ViewerStore } = await import("../src/lib/viewer-state.svelte.ts");
 
+const stores = [];
+afterEach(() => {
+	for (const store of stores.splice(0)) {
+		store.destroy();
+	}
+});
+
 function fixture(sendResult = true) {
 	const store = new ViewerStore();
+	stores.push(store);
 	let calls = 0;
 	store.platformUndoHosted = true;
 	store.configure({
@@ -38,7 +46,7 @@ function fixture(sendResult = true) {
 			return sendResult;
 		},
 	});
-	store.setState(initGame(2, {}, "undo-store"));
+	store.setState(applyMove(initGame(2, {}, "undo-store"), { type: "playGrowth" }, 0));
 	store.setPlayer(0);
 	store.setPlatformUndo(true, Date.now() + 60000);
 	return { store, calls: () => calls };
@@ -59,16 +67,62 @@ describe("host undo store lifecycle", () => {
 		assert.equal(store.canHostUndo(), false);
 	});
 
-	it("unlocks on an authoritative state or revocation, never on a deadline alone", () => {
+	it("keeps the lock for identical, unrelated and newer refreshes until the requested rollback lands", () => {
 		const { store, calls } = fixture();
+		const requested = store.rawState;
 		store.requestHostUndo();
-		store.setState(store.rawState);
+		for (const state of [
+			requested,
+			{ ...requested, messages: ["Unrelated refresh"] },
+			applyMove(requested, { type: "playGrowth" }, 1),
+			requested, // Shorter than the last refresh, but not shorter than the request.
+		]) {
+			store.setState(state);
+			assert.equal(store.platformUndoLocked, true);
+			store.requestHostUndo();
+			assert.equal(calls(), 1);
+		}
+		store.setState(initGame(2, {}, "undo-store"));
 		assert.equal(store.platformUndoLocked, false);
 		store.requestHostUndo();
 		assert.equal(calls(), 2);
 		store.setPlatformUndo(false);
 		assert.equal(store.platformUndoLocked, false);
 		assert.equal(store.showHostUndo(), false);
+	});
+
+	it("releases on timeout or error, and cancels the timeout after an acknowledgment", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		const { store } = fixture();
+		store.requestHostUndo();
+		t.mock.timers.tick(9999);
+		assert.equal(store.platformUndoLocked, true);
+		t.mock.timers.tick(1);
+		assert.equal(store.platformUndoLocked, false);
+		assert.match(store.lastError, /timed out/);
+		store.clearError();
+		store.requestHostUndo();
+		store.handleMoveResult({ ok: false, error: "Undo rejected" });
+		assert.equal(store.platformUndoLocked, false);
+		store.clearError();
+		store.requestHostUndo();
+		store.setState(initGame(2, {}, "undo-store"));
+		t.mock.timers.tick(10000);
+		assert.equal(store.platformUndoLocked, false);
+		assert.equal(store.lastError, null);
+	});
+
+	it("releases and reports a synchronous transport error", () => {
+		const { store } = fixture();
+		store.configure({
+			sendMove: () => true,
+			hostUndo: () => {
+				throw new Error("offline");
+			},
+		});
+		store.requestHostUndo();
+		assert.equal(store.platformUndoLocked, false);
+		assert.match(store.lastError, /Could not send/);
 	});
 
 	it("releases a command that the emitter could not dispatch", () => {
