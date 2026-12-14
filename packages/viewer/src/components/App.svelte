@@ -33,6 +33,7 @@
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
 	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
+	import { remainingUndoSeconds } from "../lib/platform-undo.js";
 	import ActionTray from "./ActionTray.svelte";
 	import Drawers from "./Drawers.svelte";
 	import FocusRow from "./FocusRow.svelte";
@@ -73,6 +74,20 @@
 	let focusSeq = 0;
 	let exploreIndex = $state<number>(0);
 	let exploreSide = $state<TileSide>("A");
+
+	let undoNow = $state(Date.now());
+	$effect(() => {
+		const expiresAt = store.platformUndo.expiresAt;
+		if (!store.platformHosted || !store.platformUndo.available || expiresAt === null) {return;}
+		undoNow = Date.now();
+		const timer = setInterval(() => {
+			undoNow = Date.now();
+			if (undoNow >= expiresAt) {clearInterval(timer);}
+		}, 250);
+		return () => clearInterval(timer);
+	});
+	const hostUndoVisible = $derived(store.showHostUndo(undoNow));
+	const hostUndoSeconds = $derived(remainingUndoSeconds(store.platformUndo, undoNow));
 
 	const gameState = $derived(store.displayState);
 	const viewerSeat = $derived(store.playerIndex);
@@ -546,6 +561,10 @@
 			{activeDrawer}
 			darkTheme={store.darkTheme}
 			showThemeToggle={!store.platformHosted}
+			{hostUndoVisible}
+			hostUndoLocked={store.platformUndoLocked}
+			{hostUndoSeconds}
+			onHostUndo={() => store.requestHostUndo()}
 			mapView={store.mapView}
 			replayActive={store.replayActive}
 			canAct={canPlayFocusCard}

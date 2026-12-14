@@ -16,6 +16,7 @@
 		Compass,
 		Map as MapIcon,
 		Moon,
+		RotateCcw,
 		Sparkles,
 		Sun,
 		Users,
@@ -41,6 +42,10 @@
 		activeDrawer: DrawerKind;
 		darkTheme: boolean;
 		showThemeToggle?: boolean;
+		hostUndoVisible: boolean;
+		hostUndoLocked: boolean;
+		hostUndoSeconds: number | null;
+		onHostUndo: () => void;
 		mapView: "3d" | "2d";
 		replayActive: boolean;
 		canAct?: boolean;
@@ -60,6 +65,10 @@
 		activeDrawer,
 		darkTheme,
 		showThemeToggle = true,
+		hostUndoVisible,
+		hostUndoLocked,
+		hostUndoSeconds,
+		onHostUndo,
 		mapView,
 		replayActive,
 		canAct = false,
@@ -203,6 +212,7 @@
 	</div>
 
 	<!-- Stock remains visible while the secondary controls can scroll on narrow screens. -->
+
 	<div class="cnd-tb-tools">
 		<ResourceStock
 			state={gameState}
@@ -333,6 +343,22 @@
 				<BookOpen size={14} />
 				<span class="cnd-hide-md">Journal</span>
 			</button>
+
+			{#if hostUndoVisible}
+				<button
+					type="button"
+					class="cnd-pill cnd-host-undo"
+					data-host-undo
+					aria-label="Undo last move"
+					title="Undo last move"
+					disabled={hostUndoLocked}
+					onclick={onHostUndo}
+				>
+					<RotateCcw size={14} />
+					<span>Undo</span>
+					{#if hostUndoSeconds !== null}<span class="cnd-undo-countdown cnd-num" aria-hidden="true">{hostUndoSeconds}s</span>{/if}
+				</button>
+			{/if}
 
 			<!-- 3D / 2D Map View Toggle -->
 			<div class="cnd-view-toggle" data-map-view-toggle role="group" aria-label="Map view mode">
@@ -516,6 +542,14 @@
 		min-width: 0;
 		max-width: 50%;
 	}
+
+	.cnd-host-undo {
+		color: var(--cnd-gold-bright);
+		border-color: var(--cnd-gold);
+		white-space: nowrap;
+	}
+	.cnd-host-undo:disabled { opacity: 0.55; cursor: default; }
+	.cnd-undo-countdown { font-size: 10px; font-variant-numeric: tabular-nums; }
 
 	.cnd-tb-tools {
 		display: flex;

@@ -3,6 +3,13 @@ import type { ViewerCommands } from "@boardgamers/protocol/viewer";
 
 import type { GameState, Move } from "civ-new-dawn-engine";
 import { wrapper } from "civ-new-dawn-engine";
+import {
+	canUseHostUndo,
+	EMPTY_PLATFORM_UNDO,
+	isHostUndoVisible,
+	mergePlatformUndo,
+	type PlatformUndoState,
+} from "./platform-undo.js";
 
 export type PlayerProfiles = Pick<ViewerCommands<Move>, "openPlayer" | "hoverPlayer" | "leavePlayer">;
 
@@ -27,6 +34,8 @@ export class ViewerStore {
 	avatars = $state.raw<readonly string[]>([]);
 	isTutorial = false;
 	platformHosted = false;
+	platformUndo = $state<PlatformUndoState>({ ...EMPTY_PLATFORM_UNDO });
+	platformUndoLocked = $state(false);
 	playerProfiles: PlayerProfiles | null = null;
 	lastError = $state<string | null>(null);
 	movePending = $state<boolean>(false);
@@ -40,6 +49,7 @@ export class ViewerStore {
 
 	// Callback wired by registerViewer
 	private sendMoveFn: ((move: Move) => boolean) | null = null;
+	private hostUndoFn: (() => boolean) | null = null;
 	private setReplayInfoFn: ((info: { start: number; current: number; end: number }) => boolean) | null = null;
 
 	/** The GameState currently displayed (replay snapshot when replaying, live state otherwise). */
@@ -63,10 +73,12 @@ export class ViewerStore {
 
 	configure(handlers: {
 		sendMove: (move: Move) => boolean;
+		hostUndo?: () => boolean;
 		setReplayInfo?: (info: { start: number; current: number; end: number }) => boolean;
 		playerProfiles?: PlayerProfiles;
 	}): void {
 		this.sendMoveFn = handlers.sendMove;
+		this.hostUndoFn = handlers.hostUndo ?? null;
 		this.setReplayInfoFn = handlers.setReplayInfo ?? null;
 		this.playerProfiles = handlers.playerProfiles ?? null;
 	}
@@ -74,6 +86,7 @@ export class ViewerStore {
 	setState(state: GameState): void {
 		this.rawState = state;
 		this.movePending = false;
+		this.platformUndoLocked = false;
 		// Keep a compact snapshot list when running without full seed (BGS stripped mode)
 		const last = this.snapshots[this.snapshots.length - 1];
 		if (!last || last.log.length !== state.log.length) {
@@ -85,6 +98,50 @@ export class ViewerStore {
 		if (this.replayActive) {
 			const maxIdx = this.rawState.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
 			this.setReplayInfoFn?.({ start: 0, current: Math.min(this.replayIndex, maxIdx), end: maxIdx });
+		}
+	}
+
+	setPlatformUndo(available: boolean, expiresAt?: number | null): void {
+		this.platformUndo = mergePlatformUndo(this.platformUndo, available, expiresAt);
+		if (!available) {
+			this.platformUndoLocked = false;
+		}
+	}
+
+	private hostUndoVisibility() {
+		return {
+			hosted: this.platformHosted,
+			replay: this.replayActive,
+			analysis: (this.preferences as Record<string, unknown> | null)?.analysis === true,
+			spectator: this.playerIndex === undefined || !this.rawState?.players[this.playerIndex],
+			pending: this.rawState?.pending != null,
+			ended: this.rawState?.ended === true,
+			movePending: this.movePending,
+		};
+	}
+
+	showHostUndo(now = Date.now()): boolean {
+		return isHostUndoVisible(this.platformUndo, this.hostUndoVisibility(), now);
+	}
+
+	canHostUndo(now = Date.now()): boolean {
+		return canUseHostUndo(
+			this.platformUndo,
+			{
+				...this.hostUndoVisibility(),
+				locked: this.platformUndoLocked,
+			},
+			now
+		);
+	}
+
+	requestHostUndo(): void {
+		if (!this.canHostUndo()) {
+			return;
+		}
+		this.platformUndoLocked = true;
+		if (this.hostUndoFn?.() === false) {
+			this.platformUndoLocked = false;
 		}
 	}
 
