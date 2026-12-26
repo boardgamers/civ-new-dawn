@@ -472,6 +472,13 @@ export type LogEntry =
 			simple?: string;
 	  }
 	| {
+			type: "drop";
+			round: number;
+			player: number;
+			summary: string;
+			simple?: string;
+	  }
+	| {
 			type: "event";
 			round: number;
 			summary: string;
@@ -501,6 +508,8 @@ export interface GameState {
 	activePlayer: number;
 	firstPlayer: number;
 	ended: boolean;
+	/** True only when a setup/Round 1 drop cancelled the game without a winner. */
+	cancelled: boolean;
 	winners: number[];
 	/** Current 0..5 section on the 6-section Event Dial. */
 	eventDial: number;

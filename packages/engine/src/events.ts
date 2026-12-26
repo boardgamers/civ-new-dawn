@@ -50,6 +50,9 @@ export const EVENT_DIAL_SECTIONS: readonly EventDialSection[] = [
 ];
 
 export function checkVictoryAndEndIfWon(state: GameState): boolean {
+	if (state.ended || state.cancelled) {
+		return true;
+	}
 	refreshVictoryCards(state, VICTORY_CARD_BY_ID);
 
 	const contenders: number[] = [];
@@ -100,7 +103,7 @@ export function checkVictoryAndEndIfWon(state: GameState): boolean {
  * Victory Check followed by Event Dial progression.
  */
 export function finishPlayerTurn(state: GameState): void {
-	if (state.ended || state.pending !== null) {
+	if (state.ended || state.cancelled || state.pending !== null) {
 		return;
 	}
 
@@ -138,12 +141,12 @@ export function finishPlayerTurn(state: GameState): void {
 }
 
 export function processPendingEventIcons(state: GameState): void {
-	while (state.pending === null && state.pendingEventIcons.length > 0 && !state.ended) {
+	while (state.pending === null && state.pendingEventIcons.length > 0 && !state.ended && !state.cancelled) {
 		const icon = state.pendingEventIcons.shift()!;
 		resolveEventIcon(state, icon);
 	}
 
-	if (state.pending === null && state.pendingEventIcons.length === 0 && !state.ended) {
+	if (state.pending === null && state.pendingEventIcons.length === 0 && !state.ended && !state.cancelled) {
 		// Start next round
 		state.round += 1;
 		state.turnIndex = 0;

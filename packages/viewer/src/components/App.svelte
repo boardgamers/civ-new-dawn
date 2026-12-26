@@ -113,7 +113,7 @@
 			case "leaderDraft":
 				return "Leader Draft";
 			default:
-				return gameState?.ended ? "Final Standings" : null;
+				return gameState?.cancelled ? "Game Cancelled" : gameState?.ended ? "Final Standings" : null;
 		}
 	});
 	const hasMinimizedPanels = $derived((promptMinimized && promptLabel !== null) || minimizedDrawers.length > 0);

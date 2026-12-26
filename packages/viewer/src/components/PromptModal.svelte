@@ -33,6 +33,7 @@
 		Minus,
 		RotateCcw,
 		Sparkles,
+		X,
 		Star,
 		Swords,
 	} from "lucide-svelte";
@@ -185,7 +186,7 @@
 	data-prompt-panel
 	data-minimized={minimized}
 	role="region"
-	aria-label={gameState.ended ? "Final standings" : "Pending game choice"}
+	aria-label={gameState.cancelled ? "Game cancelled" : gameState.ended ? "Final standings" : "Pending game choice"}
 	onpointerdown={onActivate}
 	onfocusin={onActivate}
 >
@@ -717,47 +718,58 @@
 	<div class="cnd-modal-backdrop" data-prompt-modal="gameOver">
 		<div class="cnd-modal">
 			<div class="cnd-modal-head">
-				<GameIcon kind="victory" size={18} />
-				<h2 class="cnd-serif">A New Dawn: Victory!</h2>
+				{#if gameState.cancelled}
+					<X size={18} />
+					<h2 class="cnd-serif">Game Cancelled</h2>
+				{:else}
+					<GameIcon kind="victory" size={18} />
+					<h2 class="cnd-serif">A New Dawn: Victory!</h2>
+				{/if}
 				{@render minimizeControl()}
 			</div>
 			<p class="cnd-modal-sub">
-				Winner:
-				<strong>{gameState.winners.map((s) => gameState.players[s]?.name).join(", ")}</strong>
-				after Round {gameState.round}.
+				{#if gameState.cancelled}
+					A player dropped during setup or Round {gameState.round}. No winner was declared.
+				{:else}
+					Winner:
+					<strong>{gameState.winners.map((s) => gameState.players[s]?.name).join(", ")}</strong>
+					after Round {gameState.round}.
+				{/if}
 			</p>
 
-			<table class="cnd-standings">
-				<thead>
-					<tr>
-						<th>#</th>
-						<th>Civilization</th>
-						<th>Victory</th>
-						<th>Wonders</th>
-						<th>Hexes</th>
-						<th>Tech</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each rankedPlayers as row, i (row.player.seat)}
-						<tr class:winner={gameState.winners.includes(row.player.seat)}>
-							<td class="cnd-num">{i + 1}</td>
-							<td>
-								<span class="cnd-dot-sm" style={`background:${getPlayerColor(row.player, preferences)};`}></span>
-								<strong>{row.player.name}</strong>
-							</td>
-							<td class="cnd-num"><strong>{row.tuple[0]}/4</strong></td>
-							<td class="cnd-num">{row.tuple[1]}</td>
-							<td class="cnd-num">{row.tuple[2]}</td>
-							<td class="cnd-num">{row.tuple[3]}</td>
+			{#if !gameState.cancelled}
+				<table class="cnd-standings">
+					<thead>
+						<tr>
+							<th>#</th>
+							<th>Civilization</th>
+							<th>Victory</th>
+							<th>Wonders</th>
+							<th>Hexes</th>
+							<th>Tech</th>
 						</tr>
-					{/each}
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						{#each rankedPlayers as row, i (row.player.seat)}
+							<tr class:winner={gameState.winners.includes(row.player.seat)}>
+								<td class="cnd-num">{i + 1}</td>
+								<td>
+									<span class="cnd-dot-sm" style={`background:${getPlayerColor(row.player, preferences)};`}></span>
+									<strong>{row.player.name}</strong>
+								</td>
+								<td class="cnd-num"><strong>{row.tuple[0]}/4</strong></td>
+								<td class="cnd-num">{row.tuple[1]}</td>
+								<td class="cnd-num">{row.tuple[2]}</td>
+								<td class="cnd-num">{row.tuple[3]}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
 
 			<div class="cnd-modal-foot">
 				<button type="button" class="cnd-btn cnd-btn-primary" onclick={onMinimize}>
-					Inspect Final Map
+					{gameState.cancelled ? "Inspect Map" : "Inspect Final Map"}
 				</button>
 			</div>
 		</div>

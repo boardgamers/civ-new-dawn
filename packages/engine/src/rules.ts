@@ -65,7 +65,7 @@ export function applyMove(state: GameState, move: Move, playerSeat: number): Gam
 	if (!move || typeof move !== "object" || typeof move.type !== "string") {
 		throw new InvalidMoveError("Malformed move object");
 	}
-	if (state.ended) {
+	if (state.ended || state.cancelled) {
 		throw new InvalidMoveError("Game has already ended");
 	}
 	if (!Number.isInteger(playerSeat) || playerSeat < 0 || playerSeat >= state.players.length) {
@@ -1321,19 +1321,39 @@ function handleBonusSlotOne(
 export function dropPlayerCore(state: GameState, playerSeat: number): GameState {
 	const working = structuredClone(state);
 	const target = working.players[playerSeat];
-	if (!target || target.dropped) {
+	if (!target || target.dropped || working.ended || working.cancelled) {
 		return working;
 	}
 	target.dropped = true;
 	const summary = `${target.name} dropped from the game`;
-	working.log.push({ type: "event", round: working.round, summary, simple: summary });
+	working.log.push({ type: "drop", round: working.round, player: playerSeat, summary, simple: summary });
+
+	// A game that loses a player during setup or Round 1 is cancelled, not won by forfeit.
+	if (working.round <= 1) {
+		working.ended = true;
+		working.cancelled = true;
+		working.winners = [];
+		working.pending = null;
+		working.pendingEventIcons = [];
+		const cancellation = "Game cancelled because a player dropped during setup or Round 1";
+		working.log.push({
+			type: "gameEnd",
+			round: working.round,
+			winners: [],
+			summary: cancellation,
+			simple: cancellation,
+		});
+		working.messages.push(cancellation);
+		return working;
+	}
 
 	const activeCount = working.players.filter((p) => !p.dropped).length;
-	if (activeCount <= 1 && !working.ended) {
+	if (activeCount <= 1) {
 		const survivor = working.players.find((p) => !p.dropped);
 		working.ended = true;
 		working.winners = survivor ? [survivor.seat] : [];
 		working.pending = null;
+		working.pendingEventIcons = [];
 		working.log.push({
 			type: "gameEnd",
 			round: working.round,

@@ -100,7 +100,9 @@
 		if (journalFilter === "all") {
 			return entries;
 		}
-		return entries.filter(({ entry }) => entry.type === journalFilter);
+		return entries.filter(({ entry }) =>
+			journalFilter === "event" ? entry.type === "event" || entry.type === "drop" || entry.type === "gameEnd" : entry.type === "move"
+		);
 	});
 
 	function countPlayerMatureCities(seat: number): number {
@@ -806,7 +808,10 @@
 
 				<div class="cnd-journal-list">
 					{#each filteredLog as { entry, idx } (idx)}
-						<div class="cnd-log-item" class:is-event={entry.type === "event" || entry.type === "gameEnd"}>
+						<div
+							class="cnd-log-item"
+							class:is-event={entry.type === "event" || entry.type === "drop" || entry.type === "gameEnd"}
+						>
 							<div class="cnd-log-meta">
 								{#if "round" in entry}
 									<span class="cnd-log-round cnd-num">R{entry.round}</span>

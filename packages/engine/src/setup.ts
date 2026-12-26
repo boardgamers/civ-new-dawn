@@ -142,6 +142,7 @@ export function initGame(playerCount: number, options: GameOptions = {}, seed = 
 		activePlayer: 0,
 		firstPlayer: 0,
 		ended: false,
+		cancelled: false,
 		winners: [],
 		eventDial: 0,
 		pendingEventIcons: [],

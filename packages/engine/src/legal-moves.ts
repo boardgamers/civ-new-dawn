@@ -46,7 +46,7 @@ import {
 } from "./types.js";
 
 export function getExpectedActor(state: GameState): number | undefined {
-	if (state.ended) {
+	if (state.ended || state.cancelled) {
 		return undefined;
 	}
 	const pending = state.pending;
@@ -510,7 +510,7 @@ export function getLegalExplorePlacements(state: GameState): ValidTilePlacement[
  * Guarantees at least one legal move whenever `seat === getExpectedActor(state)`.
  */
 export function getLegalMoves(state: GameState, seat: number): Move[] {
-	if (state.ended || getExpectedActor(state) !== seat) {
+	if (state.ended || state.cancelled || getExpectedActor(state) !== seat) {
 		return [];
 	}
 

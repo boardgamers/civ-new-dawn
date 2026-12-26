@@ -188,7 +188,9 @@
 			{:else}
 				<span class="cnd-turn-dot" style={`background:${activeColor};`}></span>
 			{/if}
-			{#if gameState.ended}
+			{#if gameState.cancelled}
+				<strong class="cnd-serif">Game Cancelled</strong>
+			{:else if gameState.ended}
 				<strong class="cnd-serif">Game Ended</strong>
 			{:else if isMyTurn}
 				<strong class="cnd-serif">Your Turn</strong>

@@ -1,4 +1,4 @@
-import type { Engine, EngineContext } from "@boardgamers/protocol/engine";
+import type { Engine, EngineContext, SeatAchievements } from "@boardgamers/protocol/engine";
 import { moveAICore } from "./ai.js";
 import { LEADER_BY_ID } from "./content/leaders.js";
 import {
@@ -43,7 +43,7 @@ export async function move(data: GameState, mv: Move, player: number, _context?:
 }
 
 export function ended(data: GameState): boolean {
-	return data.ended;
+	return data.ended || data.cancelled === true;
 }
 
 export function scores(data: GameState): number[] {
@@ -88,7 +88,7 @@ export async function dropPlayer(data: GameState, player: number, _context?: Eng
 }
 
 export function currentPlayer(data: GameState): number | number[] | undefined {
-	return getExpectedActor(data);
+	return ended(data) ? undefined : getExpectedActor(data);
 }
 
 export function logLength(data: GameState): number {
@@ -122,7 +122,7 @@ export function logSlice(data: GameState, options?: LogSliceOptions): LogSliceRe
 	const end = options?.end ?? data.log.length;
 	const log = data.log.slice(start, end).map(maskLogEntry);
 	const result: LogSliceResult = { log };
-	if (options?.end === undefined && options?.player !== undefined && options.player >= 0) {
+	if (!ended(data) && options?.end === undefined && options?.player !== undefined && options.player >= 0) {
 		result.availableMoves = getLegalMoves(data, options.player);
 	}
 	return result;
@@ -161,7 +161,27 @@ export function round(data: GameState): number {
 }
 
 export function cancelled(data: GameState): boolean {
-	return data.ended && data.round <= 1 && data.winners.length === 0;
+	return data.cancelled === true;
+}
+
+export function achievements(_data: GameState): SeatAchievements[] {
+	// This game has no achievement definitions; cancelled games never award results.
+	return [];
+}
+
+export function canLaunchAnalysisMode(data: GameState): boolean {
+	return ended(data) && !cancelled(data);
+}
+
+export function createAnalysis(data: GameState, options: { to: number; sourceEnded: boolean }): GameState {
+	if (cancelled(data)) {
+		throw new Error("Analysis is disabled for cancelled games");
+	}
+	const position = replay(data, { to: options.to });
+	if (logLength(position) !== options.to) {
+		throw new Error("This engine cannot restore the requested history position");
+	}
+	return position;
 }
 
 export function factions(data: GameState): string[] {
@@ -201,6 +221,17 @@ export function replay(data: GameState, options?: { to?: number }): GameState {
 					}
 				}
 			}
+		} else if (entry.type === "drop") {
+			reconstructed = dropPlayerCore(reconstructed, entry.player);
+			// A drop may automatically resolve a prompt or finish a round, appending
+			// several records. Consume that whole transition instead of replaying its
+			// automatic moves a second time; trim it if the prefix ends inside it.
+			const transitionEnd = reconstructed.log.length;
+			if (transitionEnd > limit) {
+				reconstructed.log.length = limit;
+				break;
+			}
+			i = transitionEnd - 1;
 		}
 	}
 	return reconstructed;
@@ -236,6 +267,9 @@ export const engine: Engine<GameState, Move> & { canUndoMove: typeof canUndoMove
 	moveAI,
 	round,
 	cancelled,
+	achievements,
+	canLaunchAnalysisMode,
+	createAnalysis,
 	factions,
 	messages,
 	replay,
