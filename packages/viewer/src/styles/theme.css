@@ -279,7 +279,7 @@ body {
 	white-space: nowrap;
 }
 
-.cnd-btn:hover:not(:disabled) {
+.cnd-btn:hover:not(:disabled):not(.cnd-btn-primary):not(.cnd-btn-danger) {
 	background: var(--cnd-bg-subtle-hover);
 	border-color: var(--cnd-border-strong);
 }
@@ -303,8 +303,17 @@ body {
 }
 
 .cnd-root .cnd-btn-primary:hover:not(:disabled) {
-	filter: brightness(1.06);
+	background: linear-gradient(180deg, var(--cnd-gold-bright) 0%, var(--cnd-gold) 100%);
+	filter: brightness(1.08);
 	border-color: var(--cnd-gold-bright);
+	color: var(--cnd-text-inverse);
+}
+
+.cnd-root[data-theme="light"] .cnd-btn-primary:hover:not(:disabled) {
+	background: linear-gradient(180deg, #386e5e, #285344);
+	filter: brightness(1.08);
+	border-color: #285344;
+	color: #fffdf3;
 }
 
 .cnd-root .cnd-btn-danger {
