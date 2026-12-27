@@ -10,7 +10,7 @@
 		type LeaderId,
 		type MapSpace,
 	} from "civ-new-dawn-engine";
-	import { Compass, Flag, LocateFixed, Minus, Plus, RotateCw, SlidersHorizontal } from "lucide-svelte";
+	import { Flag, LocateFixed, Minus, Plus, RotateCw, SlidersHorizontal } from "lucide-svelte";
 	import { onDestroy, onMount } from "svelte";
 	import * as THREE from "three";
 	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
@@ -573,7 +573,7 @@
 		if (!containerEl) {
 			return;
 		}
-		if ((e.target as HTMLElement | null)?.closest(".cnd-map-controls, .cnd-unexplored-pill")) {
+		if ((e.target as HTMLElement | null)?.closest(".cnd-map-controls")) {
 			return;
 		}
 		if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
@@ -891,7 +891,6 @@
 <div
 	bind:this={containerEl}
 	class="cnd-map-stage cnd-map-3d"
-	class:light-table={!darkTheme}
 	class:dragging={draggingMode !== "none"}
 	class:interactive-hover={hoveredKey !== null && highlights.has(hoveredKey) && !highlights.get(hoveredKey)?.kind.startsWith("preview")}
 	data-map-view-active="3d"
@@ -1002,53 +1001,15 @@
 			<LocateFixed size={15} />
 		</button>
 	</div>
-
-	<!-- Unexplored Tiles Counter Badge (top-right beside controls) -->
-	<div
-		class="cnd-unexplored-pill"
-		title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
-	>
-		<Compass size={13} />
-		<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
-		<span class="cnd-unexp-lbl">Unexplored</span>
-	</div>
 </div>
 
 <style>
-	.cnd-piece-preview-note {
-		position: absolute;
-		top: 12px;
-		left: 50%;
-		transform: translateX(-50%);
-		white-space: nowrap;
-		padding: 6px 10px;
-		border-radius: 6px;
-		background: var(--cnd-bg-panel);
-		color: var(--cnd-text);
-		font-size: 11px;
-		pointer-events: none;
-	}
-
 	.cnd-preview-description {
 		position: absolute;
 		width: 1px;
 		height: 1px;
 		overflow: hidden;
 		clip-path: inset(50%);
-	}
-
-	@media (max-width: 640px) {
-		.cnd-piece-preview-note {
-			/* Keep the status accessible without covering a compact map's flags or controls. */
-			top: 0;
-			left: 0;
-			width: 1px;
-			height: 1px;
-			padding: 0;
-			overflow: hidden;
-			clip-path: inset(50%);
-			transform: none;
-		}
 	}
 
 	.cnd-map-stage {
@@ -1164,97 +1125,7 @@
 		flex-shrink: 0;
 	}
 
-	.cnd-map-controls {
-		position: absolute;
-		top: 16px;
-		right: 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-		padding: 4px;
-		border-radius: 7px;
-		background: rgba(10, 30, 34, 0.88);
-		border: 1px solid rgba(213, 230, 219, 0.15);
-		box-shadow: 0 4px 16px rgba(0, 12, 16, 0.15);
-		backdrop-filter: blur(12px);
-		z-index: 15;
-	}
-
-	.cnd-map-controls .cnd-btn {
-		width: 29px;
-		height: 30px;
-		min-width: 29px;
-		padding: 0;
-		border: 0;
-		border-radius: 4px;
-		background: transparent;
-		color: #c3d2c8;
-		box-shadow: none;
-	}
-
-	.cnd-map-controls .cnd-btn:hover {
-		background: rgba(224, 235, 223, 0.1);
-		color: #fbf7ea;
-	}
-
-	.cnd-map-controls .cnd-btn:focus-visible {
-		outline: 2px solid #c5b28a;
-		outline-offset: 1px;
-	}
-
-	.cnd-unexplored-pill {
-		position: absolute;
-		top: 16px;
-		right: 66px;
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		padding: 8px 10px;
-		border-radius: 5px;
-		background: rgba(10, 30, 34, 0.68);
-		border: 1px solid rgba(213, 230, 219, 0.12);
-		backdrop-filter: blur(8px);
-		font-size: 10px;
-		font-weight: 500;
-		letter-spacing: 0.035em;
-		color: #c3d2c8;
-		z-index: 14;
-	}
-
-	.cnd-unexplored-pill .cnd-num {
-		color: #f0eadb;
-		font-size: 12px;
-	}
-
-	.cnd-unexplored-pill :global(svg) {
-		color: #a7bdb0;
-	}
-
-	.light-table .cnd-map-controls,
-	.light-table .cnd-unexplored-pill {
-		background: rgba(249, 246, 235, 0.9);
-		border-color: rgba(39, 68, 61, 0.16);
-		color: #516c60;
-	}
-
-	.light-table .cnd-map-controls .cnd-btn,
-	.light-table .cnd-unexplored-pill .cnd-num,
-	.light-table .cnd-unexplored-pill :global(svg) {
-		color: #355b50;
-	}
-
-	.light-table .cnd-map-controls .cnd-btn:hover {
-		background: rgba(39, 68, 61, 0.08);
-	}
-
 	@media (max-width: 640px) {
-		.cnd-unexplored-pill {
-			display: none;
-		}
-		.cnd-map-controls {
-			top: 10px;
-			right: 10px;
-		}
 		.cnd-flag-capital {
 			font-size: 10px;
 		}

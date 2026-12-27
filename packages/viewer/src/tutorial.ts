@@ -3,10 +3,14 @@ import { mountTutorialGuide } from "@boardgamers/protocol/tutorial/dom";
 import { wrapper } from "civ-new-dawn-engine";
 import { mount, tick, unmount } from "svelte";
 import App from "./components/App.svelte";
-import { hydrateInlineGameIcons } from "./lib/game-icons.js";
-import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import { isPlatformHosted, listenForTutorialTheme } from "./lib/platform-theme.js";
+import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import "./styles/theme.css";
+import {
+	hydrateFormattedElement,
+	hydrateTutorialHeading,
+	renderStructuredTutorialText,
+} from "./tutorial/format-guide.js";
 import { lessons } from "./tutorial/lessons.js";
 import "./tutorial/tutorial.css";
 
@@ -62,16 +66,61 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 	await tick();
 
 	const cleanupGuide = mountTutorialGuide(guide, controller, { nextChapter });
-	// Hydrate `{icon:<kind>}` tokens synchronously after mountTutorialGuide updates textContent.
-	const renderGuideIcons = () => {
+	// Enhance the protocol guide with structured blocks, inline formatting/icons, and a clear Continue CTA.
+	const bodyEl = guide.querySelector<HTMLElement>(".bgs-tutorial-body");
+	const bodyParagraphs = bodyEl ? Array.from(bodyEl.querySelectorAll<HTMLParagraphElement>(":scope > p")) : [];
+	const rawTextEl = bodyParagraphs[0] ?? null;
+	const hintEl = bodyParagraphs[1] ?? null;
+	const errorEl = bodyParagraphs[2] ?? null;
+	let contentEl: HTMLDivElement | null = null;
+	if (rawTextEl) {
+		contentEl = document.createElement("div");
+		contentEl.className = "cnd-tut-content";
+		rawTextEl.hidden = true;
+		rawTextEl.after(contentEl);
+	}
+	if (hintEl) {
+		hintEl.classList.add("cnd-tut-hint");
+	}
+	const continueBtn = guide.querySelector<HTMLButtonElement>('button[aria-label="Continue"]');
+	if (continueBtn) {
+		const label = document.createElement("span");
+		label.className = "cnd-continue-label";
+		label.textContent = "Continue";
+		continueBtn.prepend(label);
+	}
+
+	const renderGuideContent = ({
+		busy,
+		canContinue,
+		completed,
+	}: {
+		busy: boolean;
+		canContinue: boolean;
+		completed: boolean;
+	}) => {
 		for (const headingEl of guide.querySelectorAll<HTMLElement>(".bgs-tutorial-heading strong")) {
-			hydrateInlineGameIcons(headingEl, 16);
+			hydrateTutorialHeading(headingEl, 15);
 		}
-		for (const pEl of guide.querySelectorAll<HTMLElement>(".bgs-tutorial-body p, .bgs-tutorial-feedback")) {
-			hydrateInlineGameIcons(pEl, 15);
+		if (rawTextEl && contentEl) {
+			const raw = rawTextEl.textContent ?? "";
+			renderStructuredTutorialText(contentEl, raw, 14);
+			rawTextEl.textContent = "";
+		}
+		if (hintEl) {
+			hydrateFormattedElement(hintEl, 14);
+		}
+		if (errorEl) {
+			hydrateFormattedElement(errorEl, 14);
+		}
+		for (const feedbackEl of guide.querySelectorAll<HTMLElement>(".bgs-tutorial-feedback")) {
+			hydrateFormattedElement(feedbackEl, 14);
+		}
+		if (continueBtn) {
+			continueBtn.classList.toggle("cnd-continue-cta", canContinue && !completed && !busy);
 		}
 	};
-	const unsubscribeIcons = controller.subscribe(renderGuideIcons);
+	const unsubscribeIcons = controller.subscribe(renderGuideContent);
 	// The lesson floats over the board; only the roster follows its expanded height.
 	const topbar = game.querySelector<HTMLElement>(".cnd-topbar");
 	const focusRow = game.querySelector<HTMLElement>(".cnd-focus-dock");

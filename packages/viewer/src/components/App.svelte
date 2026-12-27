@@ -623,6 +623,16 @@
 			{/if}
 
 
+			<!-- Shared Unexplored Tiles Counter Badge (top-right beside map controls — identical in 2D & 3D) -->
+			<div
+				class="cnd-unexplored-pill"
+				title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
+			>
+				<Compass size={13} />
+				<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
+				<span class="cnd-unexp-lbl">Unexplored</span>
+			</div>
+
 			<!-- 1-Click Floating Player Roster & Player Detail Card (top-left) -->
 			<PlayerRoster
 				state={gameState}

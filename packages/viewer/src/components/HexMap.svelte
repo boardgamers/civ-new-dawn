@@ -12,7 +12,7 @@
 		type ResourceType,
 		type Terrain,
 	} from "civ-new-dawn-engine";
-	import { Columns3, Compass, Droplet, Flame, Gem, LocateFixed, Minus, Plus } from "lucide-svelte";
+	import { Columns3, Droplet, Flame, Gem, LocateFixed, Minus, Plus } from "lucide-svelte";
 	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
 	import {
 		DISTRICT_META,
@@ -339,6 +339,9 @@
 
 	function handlePointerDown(e: PointerEvent): void {
 		if (e.button !== 0) {
+			return;
+		}
+		if ((e.target as HTMLElement | null)?.closest(".cnd-map-controls")) {
 			return;
 		}
 		stopPanAnim();
@@ -1056,7 +1059,7 @@
 		<div class="cnd-piece-preview-note" role="status">Translucent pieces · unconfirmed</div>
 	{/if}
 
-	<!-- Map Zoom & Fit Controls (top-right) -->
+	<!-- Map Zoom & Fit Controls (top-right, shared theme styling with 3D) -->
 	<div class="cnd-map-controls">
 		<button type="button" class="cnd-btn cnd-btn-icon" title="Zoom In" aria-label="Zoom in" onclick={() => zoomBy(1.2)}>
 			<Plus size={15} />
@@ -1068,47 +1071,9 @@
 			<LocateFixed size={15} />
 		</button>
 	</div>
-
-	<!-- Unexplored Tiles Counter Badge (top-right beside zoom controls — stays clear of floating Action Tray) -->
-	<div
-		class="cnd-unexplored-pill"
-		title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
-	>
-		<Compass size={13} />
-		<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
-		<span class="cnd-unexp-lbl">Unexplored</span>
-	</div>
 </div>
 
 <style>
-	.cnd-piece-preview-note {
-		position: absolute;
-		top: 12px;
-		left: 50%;
-		transform: translateX(-50%);
-		white-space: nowrap;
-		padding: 6px 10px;
-		border-radius: 6px;
-		background: var(--cnd-bg-panel);
-		color: var(--cnd-text);
-		font-size: 11px;
-		pointer-events: none;
-	}
-
-	@media (max-width: 640px) {
-		.cnd-piece-preview-note {
-			/* Keep the status accessible without covering a compact map's flags or controls. */
-			top: 0;
-			left: 0;
-			width: 1px;
-			height: 1px;
-			padding: 0;
-			overflow: hidden;
-			clip-path: inset(50%);
-			transform: none;
-		}
-	}
-
 	.cnd-map-stage {
 		position: relative;
 		flex: 1;
@@ -1135,50 +1100,5 @@
 
 	.cnd-hex-cell.interactive {
 		cursor: pointer;
-	}
-
-	.cnd-map-controls {
-		position: absolute;
-		top: 16px;
-		right: 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 4px;
-		border-radius: 5px;
-		background: var(--cnd-bg-panel);
-		border: 1px solid var(--cnd-border);
-		box-shadow: var(--cnd-shadow-sm);
-		backdrop-filter: blur(8px);
-		z-index: 15;
-	}
-
-	.cnd-unexplored-pill {
-		position: absolute;
-		top: 16px;
-		right: 66px;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 9px 12px;
-		border-radius: 4px;
-		background: var(--cnd-bg-panel);
-		border: 1px solid var(--cnd-border);
-		box-shadow: var(--cnd-shadow-sm);
-		backdrop-filter: blur(8px);
-		font-size: 12.5px;
-		font-weight: 600;
-		color: var(--cnd-text-muted);
-		z-index: 14;
-	}
-
-	.cnd-unexplored-pill :global(svg) {
-		color: var(--cnd-accent-sea-bright);
-	}
-
-	@media (max-width: 640px) {
-		.cnd-unexplored-pill {
-			display: none;
-		}
 	}
 </style>

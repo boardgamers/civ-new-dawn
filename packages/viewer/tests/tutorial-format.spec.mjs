@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { describe, it } from "node:test";
+
+registerHooks({
+	resolve(specifier, context, nextResolve) {
+		if (specifier.endsWith(".js") && specifier.startsWith(".") && context.parentURL?.includes("/viewer/src/")) {
+			const source = new URL(specifier.replace(/\.js$/, ".ts"), context.parentURL);
+			if (existsSync(source)) {
+				return nextResolve(source.href, context);
+			}
+		}
+		return nextResolve(specifier, context);
+	},
+});
+
+const { appendFormattedInline, hydrateTutorialHeading, renderStructuredTutorialText } =
+	await import("../src/tutorial/format-guide.ts");
+const { lessons } = await import("../src/tutorial/lessons.ts");
+
+function makeFakeDoc() {
+	function makeNode(tag, text = "") {
+		const node = {
+			tag,
+			className: "",
+			title: "",
+			attrs: {},
+			children: [],
+			_text: text,
+			get textContent() {
+				if (this.tag === "#text") {
+					return this._text;
+				}
+				return this.children.map((c) => c.textContent).join("");
+			},
+			set textContent(val) {
+				this._text = String(val);
+				if (this.tag !== "#text") {
+					this.children = val ? [makeNode("#text", String(val))] : [];
+				}
+			},
+			setAttribute(k, v) {
+				this.attrs[k] = String(v);
+			},
+			appendChild(child) {
+				if (child.tag === "#fragment") {
+					this.children.push(...child.children);
+					child.children = [];
+				} else {
+					this.children.push(child);
+				}
+				return child;
+			},
+			append(...items) {
+				for (const item of items) {
+					this.appendChild(typeof item === "string" ? makeNode("#text", item) : item);
+				}
+			},
+			replaceChildren(...items) {
+				this.children = [];
+				this.append(...items);
+			},
+		};
+		node.ownerDocument = doc;
+		return node;
+	}
+
+	const doc = {
+		createElement: (tag) => makeNode(tag),
+		createElementNS: (_ns, tag) => makeNode(tag),
+		createTextNode: (text) => makeNode("#text", text),
+		createDocumentFragment: () => makeNode("#fragment"),
+	};
+	return doc;
+}
+
+describe("Tutorial guide formatter & lesson copy", () => {
+	it("renders bold text, nested inline icons, bullets, subheads, and Next callouts without hanging", () => {
+		const doc = makeFakeDoc();
+		const container = doc.createElement("div");
+		renderStructuredTutorialText(
+			container,
+			[
+				"**Industry** founds a {icon:city} City.",
+				"New City rules:",
+				"- Within **2 hexes** of territory",
+				"- **+2** per matching {icon:resource} **Resource**",
+				"Next: Click **Industry** → press **Confirm**.",
+			].join("\n")
+		);
+
+		assert.equal(container.children.length, 4);
+		assert.equal(container.children[0].className, "cnd-tut-lead");
+		assert.equal(container.children[1].className, "cnd-tut-subhead");
+		assert.equal(container.children[2].tag, "ul");
+		assert.equal(container.children[2].children.length, 2);
+		assert.equal(container.children[3].className, "cnd-tut-next");
+		assert.equal(container.textContent.includes("**"), false);
+		assert.equal(container.textContent.includes("{icon:"), false);
+	});
+
+	it("splits step counter prefix cleanly in tutorial headings", () => {
+		const doc = makeFakeDoc();
+		const heading = doc.createElement("strong");
+		heading.textContent = "1/4 · {icon:city} Cities & {icon:wonder} World Wonders";
+		hydrateTutorialHeading(heading, 15);
+		assert.equal(heading.children[0].className, "cnd-tut-step-num");
+		assert.equal(heading.children[0].textContent, "1/4");
+		assert.equal(heading.children[1].className, "cnd-tut-title-text");
+		assert.equal(heading.textContent.includes("{icon:"), false);
+	});
+
+	it("hydrates every step and completion across all 6 tutorial chapters cleanly", () => {
+		const doc = makeFakeDoc();
+		for (const lesson of lessons) {
+			const entries = [...lesson.steps, ...(lesson.completion ? [lesson.completion] : [])];
+			for (const entry of entries) {
+				const fields = [entry.title, entry.text, entry.hint, entry.success].filter(Boolean);
+				for (const field of fields) {
+					assert.equal(field.includes("—"), false, `Unexpected em dash in ${lesson.id}: ${field}`);
+					const host = doc.createElement("div");
+					if (field === entry.text) {
+						renderStructuredTutorialText(host, field);
+					} else {
+						appendFormattedInline(doc, host, field);
+					}
+					assert.equal(host.textContent.includes("{icon:"), false, `Unhydrated icon token in ${lesson.id}: ${field}`);
+					assert.equal(host.textContent.includes("**"), false, `Unmatched bold markers in ${lesson.id}: ${field}`);
+				}
+			}
+		}
+	});
+});
