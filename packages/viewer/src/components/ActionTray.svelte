@@ -94,6 +94,12 @@
 	const naturalResources = $derived(getPlayerNaturalWonderResources(gameState, player.seat));
 	const resourceProduction = $derived(player.leader === "wilhelmina" ? 3 : 2);
 	const playerCities = $derived(getPlayerCities(gameState, player.seat));
+	const freeWonderCities = $derived(playerCities.filter((c) => (c.city?.wonders.length ?? 0) === 0));
+	const selectedWonderCity = $derived(
+		draft.wonderCityAt
+			? (freeWonderCities.find((c) => c.key === hexKey(draft.wonderCityAt!)) ?? null)
+			: null
+	);
 	const deployCities = $derived(getLegalDeployCities(gameState, player.seat));
 	const existingCaravans = $derived(getPlayerUnits(gameState, player.seat, "caravan"));
 	const existingArmies = $derived(getPlayerUnits(gameState, player.seat, "army"));
@@ -566,8 +572,29 @@
 												{/each}
 											</span>
 										{/if}
-										{#if playerCities.length > 1}
-											<span class="cnd-payment-item" title="City housing this World Wonder; select a free friendly City on the map."><GameIcon kind="city" size={13} /> {draft.wonderCityAt ? `(${draft.wonderCityAt.q},${draft.wonderCityAt.r})` : "Pick city"}</span>
+										{#if freeWonderCities.length > 1}
+											<button
+												type="button"
+												class="cnd-seg cnd-payment-city"
+												title="City housing this World Wonder. Click to switch City or click any highlighted City on the map."
+												onclick={() => draft.cycleWonderCity(gameState, player.seat)}
+											>
+												<GameIcon kind="city" size={13} />
+												<span>
+													{selectedWonderCity?.city?.isCapital
+														? "Capital"
+														: draft.wonderCityAt
+															? `City (${draft.wonderCityAt.q},${draft.wonderCityAt.r})`
+															: "Pick city"}
+												</span>
+											</button>
+										{:else if playerCities.length > 1 && selectedWonderCity}
+											<span class="cnd-payment-item" title="Only free friendly City available to house this World Wonder.">
+												<GameIcon kind="city" size={13} />
+												{selectedWonderCity.city?.isCapital
+													? "Capital"
+													: `City (${selectedWonderCity.coord.q},${selectedWonderCity.coord.r})`}
+											</span>
 										{/if}
 									</div>
 								</div>

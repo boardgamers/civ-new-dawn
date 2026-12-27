@@ -847,9 +847,9 @@ export class ActionDraft {
 			const card = getFocusCard(getFocusSlot(player, "industry").cardId);
 			const cityTargets = getLegalCityTargets(state, seat, slotVal, card.tier >= 2);
 			this.industryMode = cityTargets.length > 0 ? "city" : "wonder";
-			const cities = getPlayerCities(state, seat);
-			const wonderless = cities.find((c) => (c.city?.wonders.length ?? 0) === 0) ?? cities[0];
-			this.wonderCityAt = wonderless?.coord ?? null;
+			const freeCities = getPlayerCities(state, seat).filter((c) => (c.city?.wonders.length ?? 0) === 0);
+			const preferred = freeCities.find((c) => !c.city?.isCapital) ?? freeCities[0];
+			this.wonderCityAt = preferred?.coord ?? null;
 		} else if (focus === "economy") {
 			const caravans = getPlayerUnits(state, seat, "caravan");
 			if (caravans.length > 0) {
@@ -1132,6 +1132,9 @@ export class ActionDraft {
 				}
 			} else if (this.wonderCategory) {
 				for (const sp of getPlayerCities(state, seat)) {
+					if ((sp.city?.wonders.length ?? 0) > 0) {
+						continue;
+					}
 					const isSel = this.wonderCityAt && hexKey(this.wonderCityAt) === sp.key;
 					map.set(sp.key, { kind: isSel ? "selected" : "target", label: isSel ? "WONDER" : "HOUSE" });
 				}
@@ -1407,7 +1410,7 @@ export class ActionDraft {
 					return true;
 				}
 				return false;
-			} else if (space.city?.owner === seat) {
+			} else if (space.city?.owner === seat && space.city.wonders.length === 0) {
 				this.wonderCityAt = space.coord;
 				return true;
 			}
@@ -1627,10 +1630,21 @@ export class ActionDraft {
 		this.wonderResources = payment?.spendResources ?? [];
 		this.spendTokens = payment?.spendTokens ?? 0;
 		if (!this.wonderCityAt) {
-			const cities = getPlayerCities(state, seat);
-			const best = cities.find((c) => (c.city?.wonders.length ?? 0) === 0) ?? cities[0];
+			const freeCities = getPlayerCities(state, seat).filter((c) => (c.city?.wonders.length ?? 0) === 0);
+			const best = freeCities.find((c) => !c.city?.isCapital) ?? freeCities[0];
 			this.wonderCityAt = best?.coord ?? null;
 		}
+	}
+
+	cycleWonderCity(state: GameState, seat: number): void {
+		const freeCities = getPlayerCities(state, seat).filter((c) => (c.city?.wonders.length ?? 0) === 0);
+		if (freeCities.length === 0) {
+			this.wonderCityAt = null;
+			return;
+		}
+		const curKey = this.wonderCityAt ? hexKey(this.wonderCityAt) : null;
+		const idx = curKey ? freeCities.findIndex((c) => c.key === curKey) : -1;
+		this.wonderCityAt = freeCities[(idx + 1) % freeCities.length]!.coord;
 	}
 
 	toggleWonderResource(state: GameState, seat: number, res: ResourceType): void {
