@@ -68,6 +68,27 @@
 	const card = $derived(slot ? getFocusCard(slot.cardId) : null);
 	const effSlot = $derived(focus ? draft.getEffectiveSlot(gameState, player.seat) : 1);
 	const canSubmit = $derived(draft.canConfirm(gameState, player.seat));
+	const industryCityOnly = $derived(
+		focus === "industry" && draft.industryMode === "city" && draft.wonderCategory === null
+	);
+	const tokenEffectLabel = $derived.by(() => {
+		if (focus === "industry") {
+			return "+1 Prod";
+		}
+		if (focus === "growth") {
+			return "+1 Reinf";
+		}
+		return "+1 Slot";
+	});
+	const tokenEffectTitle = $derived.by(() => {
+		if (focus === "industry") {
+			return "Spend Industry Trade Tokens for +1 World Wonder Production each (does not boost City terrain difficulty).";
+		}
+		if (focus === "growth") {
+			return "Spend Growth Trade Tokens for +1 extra Control Token reinforcement each (does not boost terrain difficulty).";
+		}
+		return "Spend Trade Tokens on this Focus Card to boost its effective Slot by +1 each.";
+	});
 
 	const ownedResources = $derived(getPlayerControlledResources(gameState, player.seat));
 	const naturalResources = $derived(getPlayerNaturalWonderResources(gameState, player.seat));
@@ -160,31 +181,40 @@
 
 			<!-- Trade Token Spend Control -->
 			{#if slot.tradeTokens > 0}
-				<div
-					class="cnd-token-ctrl"
-					title="Spend Trade Tokens stored on this Focus Card to boost slot strength, Wonder Production, or extra Growth reinforces."
-				>
-					<GameIcon kind="trade" size={14} />
-					<button
-						type="button"
-						class="cnd-btn cnd-btn-sm cnd-btn-icon"
-						disabled={draft.spendTokens <= 0}
-						aria-label="Spend fewer trade tokens"
-						onclick={() => draft.setSpendTokens(gameState, player.seat, draft.spendTokens - 1)}
+				{#if industryCityOnly}
+					<div
+						class="cnd-token-ctrl cnd-token-readonly"
+						title="Industry Trade Tokens add +1 Production for World Wonders only. They do not raise terrain difficulty for founding Cities."
 					>
-						<Minus size={11} />
-					</button>
-					<span class="cnd-num cnd-tok-val">{draft.spendTokens}/{slot.tradeTokens}</span>
-					<button
-						type="button"
-						class="cnd-btn cnd-btn-sm cnd-btn-icon"
-						disabled={draft.spendTokens >= slot.tradeTokens}
-						aria-label="Spend more trade tokens"
-						onclick={() => draft.setSpendTokens(gameState, player.seat, draft.spendTokens + 1)}
-					>
-						<Plus size={11} />
-					</button>
-				</div>
+						<GameIcon kind="trade" size={14} />
+						<span class="cnd-num cnd-tok-val">{slot.tradeTokens}</span>
+						<span class="cnd-tok-hint">Wonders only</span>
+					</div>
+				{:else}
+					<div class="cnd-token-ctrl" title={tokenEffectTitle}>
+						<GameIcon kind="trade" size={14} />
+						<button
+							type="button"
+							class="cnd-btn cnd-btn-sm cnd-btn-icon"
+							disabled={draft.spendTokens <= 0}
+							aria-label="Spend fewer trade tokens"
+							onclick={() => draft.setSpendTokens(gameState, player.seat, draft.spendTokens - 1)}
+						>
+							<Minus size={11} />
+						</button>
+						<span class="cnd-num cnd-tok-val">{draft.spendTokens}/{slot.tradeTokens}</span>
+						<button
+							type="button"
+							class="cnd-btn cnd-btn-sm cnd-btn-icon"
+							disabled={draft.spendTokens >= slot.tradeTokens}
+							aria-label="Spend more trade tokens"
+							onclick={() => draft.setSpendTokens(gameState, player.seat, draft.spendTokens + 1)}
+						>
+							<Plus size={11} />
+						</button>
+						<span class="cnd-tok-hint cnd-hide-xs">{tokenEffectLabel}</span>
+					</div>
+				{/if}
 			{/if}
 
 			<div class="cnd-tray-actions">
@@ -425,7 +455,7 @@
 							type="button"
 							class="cnd-seg"
 							class:active={draft.industryMode === "city"}
-							title={`Found a new City on a highlighted hex (Difficulty ≤ ${effSlot}, dist ≥ 2 from Cities, City-States & Forts; pathing around high terrain/Barbarians).`}
+							title={`Found a new City on a highlighted hex (Difficulty ≤ ${effSlot}, dist ≥ 2 from Cities, City-States & Forts; paths around Water, high terrain & Barbarians).`}
 							onclick={() => (draft.industryMode = "city")}
 						>
 							<GameIcon kind="city" size={14} />
@@ -448,7 +478,7 @@
 							{#if draft.cityTarget}
 								City site at ({draft.cityTarget.q}, {draft.cityTarget.r}).
 							{:else}
-								Pick a glowing hex (≤ <GameIcon kind="difficulty" size={12} /> {effSlot}, dist ≥ 2 from <GameIcon kind="city" size={12} /> Cities, City-States &amp; <GameIcon kind="fort" size={12} /> Forts; paths around high terrain/Barbarians).
+								Pick a glowing hex (≤ <GameIcon kind="difficulty" size={12} /> {effSlot}, dist ≥ 2 from <GameIcon kind="city" size={12} /> Cities, City-States &amp; <GameIcon kind="fort" size={12} /> Forts; paths around Water, high terrain &amp; Barbarians).
 							{/if}
 						</span>
 					{:else}
@@ -785,6 +815,23 @@
 		min-width: 32px;
 		text-align: center;
 		font-weight: 600;
+	}
+
+	.cnd-token-readonly {
+		opacity: 0.82;
+		padding: 4px 9px;
+	}
+
+	.cnd-token-readonly .cnd-tok-val {
+		min-width: auto;
+	}
+
+	.cnd-tok-hint {
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--cnd-text-dim);
+		padding-left: 2px;
+		white-space: nowrap;
 	}
 
 	.cnd-tray-actions {

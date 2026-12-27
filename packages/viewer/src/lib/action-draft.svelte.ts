@@ -1757,9 +1757,9 @@ export class ActionDraft {
 								buildWonderCategory: this.wonderCategory,
 								...(wonderCityAt ? { wonderCityAt } : {}),
 								spendResources,
+								...tok,
 							}
 						: {}),
-					...tok,
 				};
 			}
 			case "military": {
@@ -1870,7 +1870,7 @@ export function explainHexBlocker(
 			if (rawDist > 2) {
 				return "Must be within 2 spaces of friendly territory";
 			}
-			return "Blocked by Barbarian or high terrain along path";
+			return "Blocked by Water, Barbarian, or high terrain along path";
 		}
 
 		// Industry Wonder mode
