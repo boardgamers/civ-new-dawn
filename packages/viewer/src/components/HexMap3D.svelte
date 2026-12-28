@@ -148,7 +148,7 @@
 					kind: sp.city.isCapital ? "capital" : "city",
 					hexKey: sp.key,
 					worldX: x,
-					worldY: topY + (sp.city.isCapital ? 1.12 : 0.72),
+					worldY: topY + (sp.city.isCapital || sp.city.wonders.length > 0 ? 1.12 : 0.72),
 					worldZ: z,
 					leader: owner.leader,
 					name: LEADER_BY_ID[owner.leader].civilization,

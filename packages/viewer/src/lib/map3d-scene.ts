@@ -15,6 +15,7 @@ import {
 import * as THREE from "three";
 import type { ExplorePreviewHex } from "../components/HexMap.svelte";
 import { createCityArchitectureFactory } from "./map3d-city-architecture.js";
+import { createWonderArchitectureFactory } from "./map3d-wonder-architecture.js";
 import { DISTRICT_META, getPlayerColor, type HexHighlight } from "./ui-helpers.js";
 
 export const HEX_R_3D = 1.0;
@@ -608,6 +609,7 @@ export function buildBoard3D(
 	);
 	const grassGeo = tracker.geo(createEdgeGrass());
 	const createCityArchitecture = createCityArchitectureFactory(tracker, marbleMat, goldMat);
+	const createWonderArchitecture = createWonderArchitectureFactory(tracker, marbleMat, goldMat);
 	const resourceTemplates = new Map<ResourceType, THREE.Group>();
 	const waveCurve = new THREE.QuadraticBezierCurve3(
 		new THREE.Vector3(-0.2, 0, 0),
@@ -710,6 +712,7 @@ export function buildBoard3D(
 		}
 
 		const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+		const hasBuiltWonder = (sp.city?.wonders.length ?? 0) > 0;
 		// Use actual silhouettes for camera fit instead of a loose diagonal bounding sphere.
 		for (let edge = 0; edge < 6; edge += 1) {
 			const a = ((edge * 60 - 30) * Math.PI) / 180;
@@ -746,8 +749,9 @@ export function buildBoard3D(
 			group.add(grass);
 		}
 
-		// One coherent sculpted relief, rather than disconnected elliptical mounds.
-		if (sp.terrain === "hills" || sp.terrain === "desert") {
+		// Wonder-bearing cities use the full hex as a flat plaza: side ridges,
+		// trees, and peaks would otherwise intersect the two offset foundations.
+		if ((sp.terrain === "hills" || sp.terrain === "desert") && !hasBuiltWonder) {
 			const relief = new THREE.Mesh(
 				(sp.terrain === "hills" ? hillGeos : duneGeos)[
 					hasCenterPiece || unitsByKey.has(sp.key) || barbKeys.has(sp.key) ? 1 : sp.resource ? 2 : 0
@@ -761,7 +765,7 @@ export function buildBoard3D(
 			relief.receiveShadow = true;
 			relief.castShadow = true;
 			group.add(relief);
-		} else if (sp.terrain === "forest") {
+		} else if (sp.terrain === "forest" && !hasBuiltWonder) {
 			const treeOffsets = landscapeOccupied
 				? [
 						{ ox: -0.52, oz: -0.34, sc: 0.85 },
@@ -810,7 +814,7 @@ export function buildBoard3D(
 				tree.position.set(tx, topY, tz);
 				group.add(tree);
 			}
-		} else if (sp.terrain === "mountain") {
+		} else if (sp.terrain === "mountain" && !hasBuiltWonder) {
 			const rot = hexHash(sp.coord.q, sp.coord.r, 9) * Math.PI * 2;
 			const p1 = new THREE.Mesh(mtnMainGeo, [rockMat, snowMat]);
 			p1.position.set(x - 0.12, topY, z - 0.09);
@@ -1010,18 +1014,24 @@ export function buildBoard3D(
 			const leader = gameState.players[sp.city.owner]?.leader ?? "trajan";
 			cityGroup.add(createCityArchitecture(leader, pMat, sp.city.isCapital));
 
-			// Miniature gilded obelisks for built World Wonders
-			if (sp.city.wonders.length > 0) {
-				const count = Math.min(3, sp.city.wonders.length);
-				for (let w = 0; w < count; w += 1) {
-					const a = -0.6 + w * 0.6;
-					const obelisk = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.08, 0.34, 4)), goldGlowMat);
-					obelisk.position.set(Math.cos(a) * 0.52, 0.24, Math.sin(a) * 0.52);
-					cityGroup.add(obelisk);
+			cityGroup.name = `city:${sp.key}`;
+			cityGroup.userData = { hexKey: sp.key, owner: sp.city.owner };
+			cityGroup.position.set(x, topY, z);
+			if (hasBuiltWonder) {
+				// Share the hex, not the city roof: keep the civilization silhouette and
+				// ownership plinth on the left, with a larger landmark on the right.
+				cityGroup.scale.setScalar(0.6);
+				cityGroup.position.x -= 0.34;
+				cityGroup.position.z -= 0.14;
+				const count = sp.city.wonders.length;
+				for (const [index, wonderId] of sp.city.wonders.entries()) {
+					const wonder = createWonderArchitecture(wonderId);
+					wonder.scale.setScalar(Math.min(0.72, 0.8 / count));
+					wonder.position.set(x + 0.36, topY + 0.015, z - 0.14 + (index - (count - 1) / 2) * (0.8 / count));
+					wonder.userData.hexKey = sp.key;
+					group.add(wonder);
 				}
 			}
-
-			cityGroup.position.set(x, topY, z);
 			group.add(cityGroup);
 		}
 
