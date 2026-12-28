@@ -103,6 +103,14 @@
 	const deployCities = $derived(getLegalDeployCities(gameState, player.seat));
 	const existingCaravans = $derived(getPlayerUnits(gameState, player.seat, "caravan"));
 	const existingArmies = $derived(getPlayerUnits(gameState, player.seat, "army"));
+	const hasQueuedRivalTrade = $derived(
+		focus === "economy" &&
+			draft.caravanActions.some((act) => {
+				const end = act.path[act.path.length - 1];
+				const sp = end ? gameState.map[hexKey(end)] : undefined;
+				return sp?.city !== undefined && sp.city.owner !== player.seat;
+			})
+	);
 
 	const scienceDialPreview = $derived.by(() => {
 		if (focus !== "science" || !card) {
@@ -347,14 +355,6 @@
 							{/each}
 						{/if}
 					</div>
-					<label class="cnd-inline-select" title="Diplomacy card gained when your Caravan trades with a rival City">
-						<span>Rival Trade:</span>
-						<select bind:value={draft.tradeDiplomacyType}>
-							{#each ALL_PLAYER_DIPLOMACY_TYPES as dType (dType)}
-								<option value={dType}>{PLAYER_DIPLOMACY_CARDS[dType].name}</option>
-							{/each}
-						</select>
-					</label>
 					{#if card.tier >= 3 && player.resources.length > 0}
 						<label class="cnd-inline-select" title="Economy III+: optionally swap 1 owned Resource with the supply">
 							<span>Swap:</span>
@@ -389,6 +389,22 @@
 						<span class="cnd-hint">Pick a glowing hex to move, trade, or explore.</span>
 					{/if}
 				</div>
+				{#if hasQueuedRivalTrade}
+					{@const dipDef = PLAYER_DIPLOMACY_CARDS[draft.tradeDiplomacyType]}
+					<div class="cnd-tray-row cnd-rival-dip-row">
+						<label class="cnd-inline-select" title="Choose the Diplomacy Card gained from trading with this rival City.">
+							<span>Rival Diplomacy:</span>
+							<select bind:value={draft.tradeDiplomacyType}>
+								{#each ALL_PLAYER_DIPLOMACY_TYPES as dType (dType)}
+									<option value={dType}>
+										{PLAYER_DIPLOMACY_CARDS[dType].name} · {PLAYER_DIPLOMACY_CARDS[dType].description}
+									</option>
+								{/each}
+							</select>
+						</label>
+						<span class="cnd-hint cnd-rival-dip-desc">{dipDef.description}</span>
+					</div>
+				{/if}
 			{:else if focus === "growth"}
 				{@const caps = draft.getGrowthCaps(gameState, player.seat)}
 				{@const usedTypes = new Set(draft.growthDistricts.map((d) => d.type))}
@@ -883,6 +899,20 @@
 		gap: 12px;
 		flex-wrap: wrap;
 		font-size: 13px;
+	}
+
+	.cnd-rival-dip-row {
+		margin-top: 8px;
+		padding-top: 8px;
+		border-top: 1px solid var(--cnd-border-subtle);
+	}
+
+	.cnd-rival-dip-row select {
+		max-width: 240px;
+	}
+
+	.cnd-rival-dip-desc {
+		color: var(--cnd-text-muted);
 	}
 
 	.cnd-seg-group,

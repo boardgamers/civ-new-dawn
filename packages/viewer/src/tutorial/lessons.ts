@@ -527,7 +527,7 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 				"**Economy** deploys {icon:caravan} Caravans from your **Mature Cities**.",
 				"Reaching a City-State or Rival City earns:",
 				"- {icon:trade} **Trade Tokens** stored on Focus Cards (up to **3** per card)",
-				"- A **Diplomacy Card** with an ongoing empire bonus",
+				"- A **Diplomacy Card**: City-States grant their fixed bonus; Rival Cities let you pick one (Embassy, Open Borders, Peace Treaty, etc.)",
 			].join("\n"),
 			target: "map",
 		},
