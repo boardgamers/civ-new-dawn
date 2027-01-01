@@ -43,6 +43,7 @@
 		X,
 	} from "lucide-svelte";
 	import { canAffordMarketWonder } from "../lib/action-draft.svelte.js";
+	import { BARBARIAN_DIRECTION_KEY, computeBarbarianForecast } from "../lib/barbarian-forecast.js";
 	import {
 		computeAgendaProgress,
 		EVENT_ICON_META,
@@ -74,6 +75,8 @@
 		onMinimize: () => void;
 		onClose: () => void;
 		onBuildWonder?: (category: WonderCategory) => void;
+		onShowBarbarianOverlay?: () => void;
+		onReplayFromLogIndex?: (logIndex: number) => void;
 	}
 
 	let {
@@ -91,7 +94,11 @@
 		onMinimize,
 		onClose,
 		onBuildWonder,
+		onShowBarbarianOverlay,
+		onReplayFromLogIndex,
 	}: Props = $props();
+
+	const dialBarbForecast = $derived(activeDrawer === "eventDial" ? computeBarbarianForecast(gameState) : null);
 
 	let journalFilter = $state<"all" | "move" | "event">("all");
 
@@ -296,6 +303,29 @@
 						</text>
 					</svg>
 				</div>
+
+				{#if dialBarbForecast}
+					<div class="cnd-card-box cnd-framed-card cnd-dial-barb-box" style="--card-tint: var(--cnd-danger);">
+						<div class="cnd-box-head">
+							<strong>Barbarian Forecast</strong>
+							{#if onShowBarbarianOverlay}
+								<button type="button" class="cnd-btn cnd-btn-sm" onclick={onShowBarbarianOverlay}>
+									Show on Map
+								</button>
+							{/if}
+						</div>
+						<div class="cnd-dial-barb-meta">
+							<span>
+								Next spawn:
+								<strong>{dialBarbForecast.nextSpawn ? `Letter ${dialBarbForecast.nextSpawn.letter}` : "None"}</strong>
+								({dialBarbForecast.roundsUntilSpawn === 1 ? "this round" : `in ${dialBarbForecast.roundsUntilSpawn} rds`})
+							</span>
+							<span>
+								1d6 march: {BARBARIAN_DIRECTION_KEY.map((d) => `${d.roll}${d.arrow}${d.short}`).join(" · ")}
+							</span>
+						</div>
+					</div>
+				{/if}
 
 				<div class="cnd-stack">
 					{#each EVENT_DIAL_SECTIONS as sec (sec.index)}
@@ -831,6 +861,16 @@
 							<div class="cnd-log-text">
 								{"summary" in entry ? entry.summary : (entry.simple ?? "Game started")}
 							</div>
+							{#if onReplayFromLogIndex && idx >= 1}
+								<button
+									type="button"
+									class="cnd-log-replay-btn"
+									title="Replay from this entry"
+									onclick={() => onReplayFromLogIndex(idx)}
+								>
+									Replay from here
+								</button>
+							{/if}
 						</div>
 					{/each}
 				</div>
@@ -1492,9 +1532,42 @@
 		letter-spacing: 0.1em;
 	}
 
+	.cnd-dial-barb-box {
+		margin-bottom: 10px;
+	}
+
+	.cnd-dial-barb-meta {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 11.5px;
+		line-height: 1.4;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-dial-barb-meta strong {
+		color: var(--cnd-gold-bright);
+	}
+
 	.cnd-log-text {
 		color: var(--cnd-text-muted);
 		line-height: 1.55;
+	}
+
+	.cnd-log-replay-btn {
+		margin-top: 6px;
+		padding: 2px 7px;
+		border-radius: 4px;
+		border: 1px solid var(--cnd-border);
+		background: var(--cnd-bg-subtle);
+		color: var(--cnd-accent-sea-bright);
+		font-size: 11px;
+		font-weight: 600;
+	}
+
+	.cnd-log-replay-btn:hover {
+		background: var(--cnd-bg-subtle-hover);
+		border-color: var(--cnd-accent-sea-bright);
 	}
 
 	.cnd-dim {

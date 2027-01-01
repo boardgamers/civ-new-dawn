@@ -65,10 +65,11 @@ export class ViewerStore {
 	private unsubscribeChat: (() => void) | null = null;
 	private prevChatUnread = 0;
 
-	// Replay & "Since my last turn" recap support
+	// Replay & "Since my last turn" recap + live paced turn playback
 	replayActive = $state<boolean>(false);
 	replayIndex = $state<number>(0);
 	recapActive = $state<boolean>(false);
+	recapLiveAuto = $state<boolean>(false);
 	recapFrames = $state.raw<RecapFrame[]>([]);
 	recapIndex = $state<number>(0);
 	recapPlaying = $state<boolean>(false);
@@ -174,6 +175,24 @@ export class ViewerStore {
 		}
 	}
 
+	private playFrameCue(frame: RecapFrame): void {
+		const text = frame.summaries.join(" ").toLowerCase();
+		if (
+			text.includes("barbarian") ||
+			text.includes("battle") ||
+			text.includes("attacked") ||
+			text.includes("captured")
+		) {
+			soundEngine.play("combat");
+		} else if (text.includes("built ") && text.includes("wonder")) {
+			soundEngine.play("wonder");
+		} else if (frame.actorSeat === null) {
+			soundEngine.play("event");
+		} else {
+			soundEngine.play("select");
+		}
+	}
+
 	setState(state: GameState): void {
 		const prevLen = this.rawState?.log.length ?? -1;
 		const prevActor = this.rawState ? getExpectedActor(this.rawState) : undefined;
@@ -186,8 +205,42 @@ export class ViewerStore {
 
 		this.recapSeenIndex = readRecapSeenIndex(state, this.playerIndex);
 
-		// Play subtle turn / event audio cues when a fresh state arrives live
-		if (!this.isTutorial && this.lastNotifiedLogLen >= 0 && state.log.length > this.lastNotifiedLogLen) {
+		let startedLivePlayback = false;
+		if (
+			!this.isTutorial &&
+			!this.replayActive &&
+			prevLen >= 1 &&
+			state.log.length > prevLen &&
+			canDeterministicReplay(state)
+		) {
+			const newEntries = state.log.slice(prevLen);
+			const hasNotableEvent = newEntries.some(
+				(e) =>
+					e.type === "event" ||
+					e.type === "roundEnd" ||
+					e.type === "drop" ||
+					(e.type === "move" && e.player !== this.playerIndex)
+			);
+			const reducedMotion =
+				typeof window !== "undefined" &&
+				typeof window.matchMedia === "function" &&
+				window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			if (hasNotableEvent && !reducedMotion && newEntries.length <= 16) {
+				const frames = buildRecapFrames(state, prevLen, state.log.length);
+				if (frames.length >= 1 && frames.length <= 10) {
+					this.startLivePlayback(frames, prevActor);
+					startedLivePlayback = true;
+				}
+			}
+		}
+
+		// Play subtle turn / event audio cues when a fresh state arrives without paced playback
+		if (
+			!startedLivePlayback &&
+			!this.isTutorial &&
+			this.lastNotifiedLogLen >= 0 &&
+			state.log.length > this.lastNotifiedLogLen
+		) {
 			const nextActor = getExpectedActor(state);
 			const latest = state.log[state.log.length - 1];
 			if (this.playerIndex !== undefined && nextActor === this.playerIndex && prevActor !== this.playerIndex) {
@@ -405,6 +458,38 @@ export class ViewerStore {
 		writeRecapSeenIndex(this.rawState, this.playerIndex, target);
 	}
 
+	private startLivePlayback(frames: RecapFrame[], prevActor: number | undefined): void {
+		this.stopRecapTimer();
+		this.recapFrames = frames;
+		this.recapIndex = 0;
+		this.recapActive = true;
+		this.recapLiveAuto = true;
+		this.recapPlaying = true;
+		this.markRecapSeen();
+		if (frames[0]) {
+			this.playFrameCue(frames[0]);
+		}
+		this.recapTimer = setInterval(() => {
+			if (!this.recapActive) {
+				this.stopRecapTimer();
+				return;
+			}
+			if (this.recapIndex >= this.recapFrames.length - 1) {
+				this.endRecap();
+				const nextActor = this.rawState ? getExpectedActor(this.rawState) : undefined;
+				if (this.playerIndex !== undefined && nextActor === this.playerIndex && prevActor !== this.playerIndex) {
+					soundEngine.play("turn");
+				}
+				return;
+			}
+			this.recapIndex += 1;
+			const frame = this.recapFrames[this.recapIndex];
+			if (frame) {
+				this.playFrameCue(frame);
+			}
+		}, 1250);
+	}
+
 	startRecap(): void {
 		if (!this.rawState || this.replayActive || this.isTutorial) {
 			return;
@@ -413,7 +498,15 @@ export class ViewerStore {
 		if (!range) {
 			return;
 		}
-		const frames = buildRecapFrames(this.rawState, range.from, range.to);
+		this.startRecapFrom(range.from);
+	}
+
+	startRecapFrom(fromLogIndex: number): void {
+		if (!this.rawState || this.replayActive || this.isTutorial || !canDeterministicReplay(this.rawState)) {
+			return;
+		}
+		const from = Math.max(1, Math.min(fromLogIndex, this.rawState.log.length - 1));
+		const frames = buildRecapFrames(this.rawState, from, this.rawState.log.length);
 		if (frames.length === 0) {
 			return;
 		}
@@ -421,6 +514,7 @@ export class ViewerStore {
 		this.recapFrames = frames;
 		this.recapIndex = 0;
 		this.recapActive = true;
+		this.recapLiveAuto = false;
 		this.markRecapSeen();
 		soundEngine.play("click");
 	}
@@ -464,6 +558,7 @@ export class ViewerStore {
 	endRecap(): void {
 		this.stopRecapTimer();
 		this.recapActive = false;
+		this.recapLiveAuto = false;
 		this.recapFrames = [];
 		this.recapIndex = 0;
 	}

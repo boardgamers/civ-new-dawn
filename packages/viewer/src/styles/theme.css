@@ -473,10 +473,66 @@ body {
 	outline-offset: 1px;
 }
 
-.cnd-unexplored-pill {
+.cnd-map-top-pills {
 	position: absolute;
 	top: 16px;
 	right: 66px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	z-index: 14;
+}
+
+.cnd-barb-toggle-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--cnd-bg-panel);
+	border: 1px solid var(--cnd-border);
+	box-shadow: var(--cnd-shadow-sm);
+	backdrop-filter: blur(10px);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.025em;
+	color: var(--cnd-text-muted);
+	transition:
+		border-color 140ms ease,
+		background 140ms ease,
+		color 140ms ease;
+}
+
+.cnd-barb-toggle-pill:hover {
+	border-color: var(--cnd-border-strong);
+	color: var(--cnd-text);
+}
+
+.cnd-barb-toggle-pill.active {
+	border-color: var(--cnd-danger);
+	background: color-mix(in srgb, var(--cnd-danger) 18%, var(--cnd-bg-panel));
+	color: var(--cnd-text);
+}
+
+.cnd-barb-toggle-pill svg {
+	color: var(--cnd-danger);
+	flex-shrink: 0;
+}
+
+.cnd-barb-pill-lbl strong {
+	color: var(--cnd-gold-bright);
+	margin-left: 2px;
+}
+
+.cnd-risk-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--cnd-danger);
+	box-shadow: 0 0 6px var(--cnd-danger);
+}
+
+.cnd-unexplored-pill {
 	display: inline-flex;
 	align-items: center;
 	gap: 7px;
@@ -490,7 +546,6 @@ body {
 	font-weight: 500;
 	letter-spacing: 0.03em;
 	color: var(--cnd-text-muted);
-	z-index: 14;
 }
 
 .cnd-unexplored-pill .cnd-num {
@@ -522,6 +577,13 @@ body {
 }
 
 @media (max-width: 640px) {
+	.cnd-map-top-pills {
+		top: 10px;
+		right: 54px;
+	}
+	.cnd-barb-pill-lbl {
+		display: none;
+	}
 	.cnd-unexplored-pill {
 		display: none;
 	}

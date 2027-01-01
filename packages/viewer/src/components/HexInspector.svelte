@@ -36,6 +36,7 @@
 		Waves,
 		X,
 	} from "lucide-svelte";
+	import { computeBarbarianForecast } from "../lib/barbarian-forecast.js";
 	import {
 		canAffordMarketWonder,
 		type HexContextualAction,
@@ -84,6 +85,10 @@
 
 	const spUnits = $derived(gameState.units.filter((u) => hexKey(u.pos) === sp.key));
 	const hasBarb = $derived(gameState.barbarians.some((b) => hexKey(b.pos) === sp.key));
+	const barbForecast = $derived(
+		sp.barbarianSpawnLetter || hasBarb ? computeBarbarianForecast(gameState) : null
+	);
+	const isNextBarbSpawn = $derived(barbForecast?.nextSpawn?.key === sp.key);
 	const isWater = $derived(sp.terrain === "water");
 	const isExploreEdge = $derived(
 		!isWater && gameState.unexploredTileStack.length > 0 && isMapEdge(gameState.map, sp.coord)
@@ -467,9 +472,24 @@
 						<strong>Barbarian</strong>
 						<span class="cnd-def-pill cnd-num">Def +{barbDef}</span>
 					</div>
-					{#if pinned}
-						<div class="cnd-insp-sub">Defeat with an Army for +1 Trade Token on any Focus Card.</div>
-					{/if}
+					<div class="cnd-insp-sub">
+						Marches 1 land hex on Barbarian Move (1d6 direction; skips Water, bounces off map edge).
+						{#if pinned}
+							Defeat with an Army for +1 Trade Token on any Focus Card.
+						{/if}
+					</div>
+				</div>
+			{/if}
+
+			{#if sp.barbarianSpawnLetter}
+				<div class="cnd-insp-row">
+					<Swords size={12} style="color: var(--cnd-danger);" />
+					<span>
+						Barbarian Spawn <strong>{sp.barbarianSpawnLetter}</strong>
+						{#if isNextBarbSpawn}
+							· <strong style="color: var(--cnd-gold-bright);">Next spawn!</strong>
+						{/if}
+					</span>
 				</div>
 			{/if}
 

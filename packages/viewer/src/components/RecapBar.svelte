@@ -12,12 +12,23 @@
 		frames: readonly RecapFrame[];
 		index: number;
 		playing: boolean;
+		liveAuto?: boolean;
 		onStep: (delta: number) => void;
 		onTogglePlay: () => void;
 		onClose: () => void;
 	}
 
-	let { state: gameState, preferences, frames, index, playing, onStep, onTogglePlay, onClose }: Props = $props();
+	let {
+		state: gameState,
+		preferences,
+		frames,
+		index,
+		playing,
+		liveAuto = false,
+		onStep,
+		onTogglePlay,
+		onClose,
+	}: Props = $props();
 
 	const frame = $derived(frames[index] ?? null);
 	const actor = $derived(frame && frame.actorSeat !== null ? (gameState.players[frame.actorSeat] ?? null) : null);
@@ -36,7 +47,9 @@
 				{/if}
 				<strong class="cnd-serif">{frame.title}</strong>
 			</div>
-			<span class="cnd-recap-step cnd-num">{index + 1} / {frames.length}</span>
+			<span class="cnd-recap-step cnd-num">
+				{#if liveAuto}Live · {/if}{index + 1} / {frames.length}
+			</span>
 		</div>
 
 		<ul class="cnd-recap-lines">
@@ -87,7 +100,7 @@
 			</div>
 			<button type="button" class="cnd-btn cnd-btn-sm cnd-btn-primary" onclick={onClose}>
 				<X size={13} />
-				<span>Done</span>
+				<span>{liveAuto ? "Skip" : "Done"}</span>
 			</button>
 		</div>
 	</aside>

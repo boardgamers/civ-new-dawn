@@ -17,7 +17,7 @@
 		type TileSide,
 		type WonderCategory,
 	} from "civ-new-dawn-engine";
-	import { AlertTriangle, Compass, Maximize2, Sparkles, X } from "lucide-svelte";
+	import { AlertTriangle, Compass, Maximize2, Sparkles, Swords, X } from "lucide-svelte";
 	import { tick } from "svelte";
 	import {
 		ActionDraft,
@@ -32,10 +32,12 @@
 		type FocusCoordRequest,
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
+	import { buildBarbarianOverlayHighlights, computeBarbarianForecast } from "../lib/barbarian-forecast.js";
 	import { remainingUndoSeconds } from "../lib/platform-undo.js";
 	import { soundEngine } from "../lib/sound.js";
 	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
 	import ActionTray from "./ActionTray.svelte";
+	import BarbarianGuide from "./BarbarianGuide.svelte";
 	import ChatDrawer from "./ChatDrawer.svelte";
 	import Drawers from "./Drawers.svelte";
 	import FocusRow from "./FocusRow.svelte";
@@ -78,6 +80,7 @@
 	let focusSeq = 0;
 	let exploreIndex = $state<number>(0);
 	let exploreSide = $state<TileSide>("A");
+	let barbarianOverlay = $state<boolean>(false);
 
 	let undoNow = $state(Date.now());
 	$effect(() => {
@@ -211,7 +214,23 @@
 		return previewFocusCardHover(gameState, viewedPlayer.seat, activeHoveredFocus);
 	});
 
-	// Compute live map highlights (recap diff OR main turn draft OR live Focus Card hover preview OR district prompt)
+	const barbarianForecast = $derived.by(() => {
+		if (!gameState) {
+			return null;
+		}
+		return computeBarbarianForecast(gameState);
+	});
+
+	const hasMyBarbarianThreat = $derived.by(() => {
+		if (!barbarianForecast || viewerSeat === undefined) {
+			return false;
+		}
+		return barbarianForecast.threats.some(
+			(t) => t.ownerSeat === viewerSeat && t.impact !== "empty" && t.impact !== "protected"
+		);
+	});
+
+	// Compute live map highlights (recap diff OR main turn draft OR live Focus Card hover preview OR Barbarian Forecast overlay OR district prompt)
 	const highlights = $derived.by((): Map<HexKey, HexHighlight> => {
 		if (!gameState || !viewedPlayer) {
 			return new Map();
@@ -224,6 +243,9 @@
 		}
 		if (focusHoverPreview && focusHoverPreview.highlights.size > 0) {
 			return focusHoverPreview.highlights;
+		}
+		if (barbarianOverlay && barbarianForecast) {
+			return buildBarbarianOverlayHighlights(barbarianForecast, viewerSeat);
 		}
 		if (
 			gameState.pending?.kind === "districtActivation" &&
@@ -342,8 +364,23 @@
 		}
 		pinnedHexKey = null;
 		hoveredFocus = null;
+		barbarianOverlay = false;
 		soundEngine.play("select");
 		draft.selectFocus(gameState, viewedPlayer.seat, focus);
+	}
+
+	function handleToggleBarbarianOverlay(): void {
+		soundEngine.play("click");
+		barbarianOverlay = !barbarianOverlay;
+		if (barbarianOverlay) {
+			draft.reset();
+			pinnedHexKey = null;
+		}
+	}
+
+	function handleFocusHexCoord(coord: { q: number; r: number }): void {
+		focusSeq += 1;
+		focusCoord = { coord, seq: focusSeq };
 	}
 
 	function handleOpenChat(): void {
@@ -362,6 +399,7 @@
 		} else {
 			draft.reset();
 			pinnedHexKey = null;
+			barbarianOverlay = false;
 			store.startRecap();
 		}
 	}
@@ -451,6 +489,8 @@
 		if (e.key === "Escape") {
 			if (store.recapActive) {
 				store.endRecap();
+			} else if (barbarianOverlay) {
+				barbarianOverlay = false;
 			} else if (pinnedHexKey !== null) {
 				pinnedHexKey = null;
 			}
@@ -676,6 +716,7 @@
 					inspectedKey={pinnedHexKey}
 					hoveredPlayer={hoveredPlayerId}
 					{focusCoord}
+					showHighlightLabels={barbarianOverlay || store.recapActive}
 					darkTheme={store.darkTheme}
 					onHexClick={handleHexClick}
 					onHexHover={handleHexHover}
@@ -701,15 +742,51 @@
 			{/if}
 
 
-			<!-- Shared Unexplored Tiles Counter Badge (top-right beside map controls — identical in 2D & 3D) -->
-			<div
-				class="cnd-unexplored-pill"
-				title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
-			>
-				<Compass size={13} />
-				<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
-				<span class="cnd-unexp-lbl">Unexplored</span>
+			<!-- Shared Top-Right Map HUD Pills (Barbarian Forecast overlay toggle + Unexplored counter — identical in 2D & 3D) -->
+			<div class="cnd-map-top-pills">
+				<button
+					type="button"
+					class="cnd-barb-toggle-pill"
+					class:active={barbarianOverlay}
+					class:has-risk={hasMyBarbarianThreat && !barbarianOverlay}
+					data-barbarian-overlay-toggle
+					aria-pressed={barbarianOverlay}
+					title={barbarianForecast?.nextSpawn
+						? `Barbarian Forecast: next spawn at ${barbarianForecast.nextSpawn.letter} (${barbarianForecast.roundsUntilSpawn === 1 ? "this round" : `in ${barbarianForecast.roundsUntilSpawn} rounds`}). Click to toggle spawn & raid threat overlay.`
+						: "Toggle Barbarian spawn & movement threat overlay."}
+					onclick={handleToggleBarbarianOverlay}
+				>
+					<Swords size={13} />
+					<span class="cnd-barb-pill-lbl">
+						Barbarians
+						{#if barbarianForecast?.nextSpawn}
+							<strong class="cnd-num">{barbarianForecast.nextSpawn.letter}</strong>
+						{/if}
+					</span>
+					{#if hasMyBarbarianThreat && !barbarianOverlay}
+						<span class="cnd-risk-dot" aria-label="Friendly hexes threatened by Barbarians"></span>
+					{/if}
+				</button>
+
+				<div
+					class="cnd-unexplored-pill"
+					title={`${gameState.unexploredTileStack.length} face-down Map Tiles remaining. Move a Caravan or Army onto an outer map edge to explore a new tile.`}
+				>
+					<Compass size={13} />
+					<span class="cnd-num">{gameState.unexploredTileStack.length}</span>
+					<span class="cnd-unexp-lbl">Unexplored</span>
+				</div>
 			</div>
+
+			{#if barbarianOverlay && barbarianForecast && !store.recapActive && !store.replayActive}
+				<BarbarianGuide
+					state={gameState}
+					forecast={barbarianForecast}
+					{viewerSeat}
+					onFocusCoord={handleFocusHexCoord}
+					onClose={() => (barbarianOverlay = false)}
+				/>
+			{/if}
 
 			<!-- 1-Click Floating Player Roster & Player Detail Card (top-left) -->
 			<PlayerRoster
@@ -786,6 +863,7 @@
 					frames={store.recapFrames}
 					index={store.recapIndex}
 					playing={store.recapPlaying}
+					liveAuto={store.recapLiveAuto}
 					onStep={(delta) => store.stepRecap(delta)}
 					onTogglePlay={() => store.toggleRecapPlay()}
 					onClose={() => store.endRecap()}
@@ -819,6 +897,22 @@
 						onMinimize={() => minimizeDrawer(drawer)}
 						onClose={() => closeDrawer(drawer)}
 						onBuildWonder={handleDrawerBuildWonder}
+						onShowBarbarianOverlay={() => {
+							closeDrawer(drawer);
+							barbarianOverlay = true;
+							draft.reset();
+							pinnedHexKey = null;
+						}}
+						onReplayFromLogIndex={
+							!store.isTutorial && !store.replayActive
+								? (idx) => {
+										closeDrawer(drawer);
+										barbarianOverlay = false;
+										draft.reset();
+										store.startRecapFrom(idx);
+									}
+								: undefined
+						}
 					/>
 				{/if}
 			{/each}

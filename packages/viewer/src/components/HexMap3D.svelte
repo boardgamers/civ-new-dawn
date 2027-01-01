@@ -48,6 +48,7 @@
 		inspectedKey?: HexKey | null;
 		hoveredPlayer?: number | null;
 		focusCoord?: FocusCoordRequest | null;
+		showHighlightLabels?: boolean;
 		darkTheme?: boolean;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
@@ -66,6 +67,7 @@
 		inspectedKey = null,
 		hoveredPlayer = null,
 		focusCoord = null,
+		showHighlightLabels = false,
 		darkTheme = true,
 		onHexClick,
 		onHexHover,
@@ -150,6 +152,16 @@
 				worldY: number;
 				worldZ: number;
 				color: string;
+		  }
+		| {
+				id: string;
+				kind: "hlTag";
+				hexKey: HexKey;
+				worldX: number;
+				worldY: number;
+				worldZ: number;
+				label: string;
+				hlKind: HexHighlight["kind"];
 		  };
 
 	const mapFlags = $derived.by((): MapFlagAnchor[] => {
@@ -244,6 +256,29 @@
 					worldY: topY + 0.42,
 					worldZ: z,
 					color: getPlayerColor(owner, preferences),
+				});
+			}
+		}
+		if (showHighlightLabels && highlights.size > 0) {
+			for (const [key, hl] of highlights.entries()) {
+				if (!hl.label) {
+					continue;
+				}
+				const sp = gameState.map[key];
+				if (!sp) {
+					continue;
+				}
+				const { x, z } = axialToWorld3D(sp.coord);
+				const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+				out.push({
+					id: `hl:${key}`,
+					kind: "hlTag",
+					hexKey: key,
+					worldX: x,
+					worldY: topY + (sp.city ? 1.55 : 0.45),
+					worldZ: z,
+					label: hl.label,
+					hlKind: hl.kind,
 				});
 			}
 		}
@@ -1056,6 +1091,18 @@
 				>
 					<PlayerSymbolBadge seat={flag.seat} {preferences} color={flag.color} size={16} />
 				</div>
+			{:else if flag.kind === "hlTag"}
+				<div
+					use:registerFlagNode={flag.id}
+					class="cnd-flag-hl-tag"
+					class:is-danger={flag.hlKind === "attack"}
+					class:is-gold={flag.hlKind === "selected"}
+					class:is-explore={flag.hlKind === "explore"}
+					data-map-flag="hlTag"
+					data-map-flag-hex={flag.hexKey}
+				>
+					{flag.label}
+				</div>
 			{/if}
 		{/each}
 	</div>
@@ -1225,6 +1272,42 @@
 		top: 0;
 		visibility: hidden;
 		will-change: transform;
+	}
+
+	.cnd-flag-hl-tag {
+		position: absolute;
+		left: 0;
+		top: 0;
+		padding: 2px 6px;
+		border-radius: 999px;
+		background: rgba(14, 33, 39, 0.92);
+		border: 1px solid var(--cnd-accent-sea-bright);
+		color: #f4f1e6;
+		font-size: 9.5px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		white-space: nowrap;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+		visibility: hidden;
+		will-change: transform;
+	}
+
+	.cnd-flag-hl-tag.is-danger {
+		background: rgba(74, 24, 22, 0.94);
+		border-color: var(--cnd-danger);
+		color: #ffe3de;
+	}
+
+	.cnd-flag-hl-tag.is-gold {
+		background: rgba(54, 42, 16, 0.95);
+		border-color: var(--cnd-gold-bright);
+		color: #fff2cc;
+	}
+
+	.cnd-flag-hl-tag.is-explore {
+		background: rgba(18, 46, 36, 0.92);
+		border-color: var(--cnd-success);
+		color: #dff5e4;
 	}
 
 	.cnd-flag-cs-type {
