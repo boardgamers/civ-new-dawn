@@ -328,7 +328,7 @@ describe("Actual public gains, never nominal summaries", () => {
 		}
 	});
 
-	it("counts a Commercial Hub's real overflow across focus types at its known source", () => {
+	it("counts a Commercial Hub's real split gains across focus types at its known source", () => {
 		const state = fixture();
 		state.map[hexKey(at(1))].district = { owner: 0, type: "commercialHub" };
 		state.map[hexKey(at(1, 1))].terrain = "water";
@@ -338,7 +338,7 @@ describe("Actual public gains, never nominal summaries", () => {
 		};
 		getFocusSlot(state.players[0], "economy").tradeTokens = 2;
 		const tracker = start(state);
-		play(state, { type: "resolveDistrict", targetFocus: "economy" });
+		play(state, { type: "resolveDistrict", targetFocus: "economy", targetFocuses: ["economy", "culture"] });
 		const batch = tracker.observe(state, true, 0);
 		assert.deepEqual(labels(batch, "trade"), ["+2 Trade Tokens"]);
 		assert.deepEqual(batch.callouts[0].coord, at(1));

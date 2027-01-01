@@ -1,6 +1,5 @@
 import {
 	addTradeTokens,
-	distributeTradeTokens,
 	getExpectedActor,
 	hexKey,
 	hexNeighbors,
@@ -95,7 +94,7 @@ export function pickTradeTokenTarget(picker: TradeTokenPicker, focus: FocusType)
 	if (!picker.enabled || !picker.cards.some((card) => card.focus === focus)) {
 		return [...picker.targets];
 	}
-	if (picker.kind === "commercialHub") {
+	if (picker.amount <= 1) {
 		return [focus];
 	}
 	// After both choices, another click edits the second. Undo allows editing the first.
@@ -117,25 +116,21 @@ export function getTradeTokenPicker(
 		return null;
 	}
 	const enabled = !blocked && viewerSeat === reward.player && getExpectedActor(state) === viewerSeat && !player.dropped;
+	const requiredPicks = Math.max(1, reward.amount);
 	const targets = selection
 		.filter((focus) => player.focusRow.some((slot) => slot.focusType === focus))
-		.slice(0, reward.kind === "commercialHub" ? 1 : 2);
-	// Use the very same cap/overflow helpers as resolution, on an isolated copy only.
+		.slice(0, requiredPicks);
+	// Official Terra Incognita rules: each token is placed on a chosen card (max 3 per card, no auto-spill).
 	const previewPlayer = { ...player, focusRow: player.focusRow.map((slot) => ({ ...slot })) };
 	const direct = new Map<FocusType, number>();
 	const allocated = new Map<FocusType, number>();
-	let spill = 0;
 	let lost = 0;
 	for (const target of targets) {
-		const amount = reward.kind === "commercialHub" ? reward.amount : 1;
+		const amount = reward.amount === 0 ? 0 : 1;
 		allocated.set(target, (allocated.get(target) ?? 0) + amount);
 		const added = addTradeTokens(previewPlayer, target, amount);
 		direct.set(target, (direct.get(target) ?? 0) + added);
-		const overflow = amount - added;
-		// Capitalism's two allocations are capped independently; unlike a Hub, they DO NOT spill.
-		const redistributed = reward.kind === "commercialHub" ? distributeTradeTokens(previewPlayer, overflow) : 0;
-		spill += redistributed;
-		lost += overflow - redistributed;
+		lost += amount - added;
 	}
 	const cards = player.focusRow.map((slot, index) => {
 		const after = Math.min(MAX_TRADE_TOKENS_PER_CARD, previewPlayer.focusRow[index]!.tradeTokens);
@@ -146,18 +141,18 @@ export function getTradeTokenPicker(
 			after,
 			incoming,
 			allocated: allocated.get(slot.focusType) ?? 0,
-			spill: incoming - (direct.get(slot.focusType) ?? 0),
+			spill: 0,
 		};
 	});
 	return {
 		...reward,
 		enabled,
 		targets,
-		complete: targets.length === (reward.kind === "commercialHub" ? 1 : 2),
+		complete: targets.length === requiredPicks,
 		cards,
 		received: cards.reduce((sum, card) => sum + card.incoming, 0),
 		lost,
-		spill,
+		spill: 0,
 	};
 }
 
@@ -167,6 +162,13 @@ export function tradeTokenRewardMove(picker: TradeTokenPicker | null): Move | nu
 		return null;
 	}
 	if (picker.kind === "commercialHub") {
+		if (picker.amount >= 2 && picker.targets.length >= 2) {
+			return {
+				type: "resolveDistrict",
+				targetFocus: picker.targets[0]!,
+				targetFocuses: [picker.targets[0]!, picker.targets[1]!],
+			};
+		}
 		return { type: "resolveDistrict", targetFocus: picker.targets[0]! };
 	}
 	return { type: "resolveBonusSlotOne", choice: "tokens", tokenTargets: [picker.targets[0]!, picker.targets[1]!] };

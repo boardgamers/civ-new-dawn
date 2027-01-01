@@ -222,44 +222,36 @@
 		<div class="cnd-reward-controls">
 			<div class="cnd-reward-summary" aria-live="polite" aria-atomic="true" data-token-selection>
 				<p class="cnd-dock-sub">
-					{#if tokenReward.kind === "commercialHub"}
+					{#if tokenReward.amount <= 1}
 						{#if rewardPicker?.targets[0]}
 							<strong>{FOCUS_META[rewardPicker.targets[0]].label} selected.</strong> Click another card to change.
 						{:else}
-							Choose <strong>one Focus card below</strong> for +{tokenReward.amount} Trade Token{tokenReward.amount === 1 ? "" : "s"}.
+							Choose <strong>one Focus card below</strong> for +{tokenReward.amount} Trade Token.
 						{/if}
 					{:else if !rewardPicker?.targets.length}
-						Choose cards below for <strong>2 Trade Tokens</strong>, one at a time. The same card is allowed.
+						Choose cards below for <strong>+{tokenReward.amount} Trade Tokens</strong> (same card allowed).
 					{:else if rewardPicker.targets.length === 1}
-						Token 1: <strong>{FOCUS_META[rewardPicker.targets[0]!].label}</strong>. Choose a card below for token 2 (the same card is allowed).
+						Token 1: <strong>{FOCUS_META[rewardPicker.targets[0]!].label}</strong>. Choose a card below for token 2 (same card allowed).
 					{:else}
-						<strong>{FOCUS_META[rewardPicker.targets[0]!].label} + {FOCUS_META[rewardPicker.targets[1]!].label}</strong> selected. Click a card to change token 2, or Undo to choose again.
+						<strong>{FOCUS_META[rewardPicker.targets[0]!].label} + {FOCUS_META[rewardPicker.targets[1]!].label}</strong> selected. Click a card to change token 2, or Undo pick.
 					{/if}
 				</p>
-				<p class="cnd-reward-note">
-					3 tokens per card.
-					{#if tokenReward.kind === "commercialHub"}
-						{#if rewardPicker?.spill}
-							{rewardPicker.spill} will spill automatically to other cards (shown below).
+				{#if rewardPicker?.lost || rewardPicker?.cards.every((card) => card.before === 3)}
+					<p class="cnd-reward-note">
+						{#if rewardPicker.lost}
+							<strong class="cnd-reward-loss">Max 3 per card: {rewardPicker.lost} token{rewardPicker.lost === 1 ? "" : "s"} will be lost.</strong>
 						{:else}
-							Overflow goes automatically to other cards; tokens that cannot fit are lost.
+							<strong class="cnd-reward-loss">All cards are full (3/3). Choose any card to continue.</strong>
 						{/if}
-					{:else}
-						Tokens that do not fit are lost, not moved to another card.
-					{/if}
-					{#if rewardPicker?.lost}
-						<strong class="cnd-reward-loss">{rewardPicker.lost} token{rewardPicker.lost === 1 ? "" : "s"} will be lost.</strong>
-					{:else if rewardPicker?.cards.every((card) => card.before === 3)}
-						<strong class="cnd-reward-loss">All cards are full: this reward cannot add tokens. Choose any card to continue.</strong>
-					{/if}
-				</p>
+					</p>
+				{/if}
 			</div>
 			<div class="cnd-dock-controls">
 				{#if rewardPicker?.targets.length}
 					<button type="button" class="cnd-btn cnd-btn-sm" data-token-undo disabled={!canPickTokens} onclick={() => undoTradeToken()}>
-						<RotateCcw size={13} /> {tokenReward.kind === "bonusSlotOne" ? "Undo pick" : "Clear pick"}
+						<RotateCcw size={13} /> {tokenReward.amount > 1 ? "Undo pick" : "Clear pick"}
 					</button>
-					{#if tokenReward.kind === "bonusSlotOne" && rewardPicker.targets.length > 1}
+					{#if tokenReward.amount > 1 && rewardPicker.targets.length > 1}
 						<button type="button" class="cnd-btn cnd-btn-sm" data-token-reset disabled={!canPickTokens} onclick={() => undoTradeToken(true)}>Reset picks</button>
 					{/if}
 				{/if}

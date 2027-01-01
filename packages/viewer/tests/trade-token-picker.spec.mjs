@@ -100,15 +100,15 @@ function assertMatchesEngine(state, targets) {
 
 describe("Trade Token reward selection and engine-exact preview", () => {
 	it("reads +1 or +2 from the current Hub's real adjacency, not the generic description", () => {
-		for (const [adjacent, amount] of [
-			[null, 1],
-			["water", 2],
-			["cityState", 2],
-			["forest", 1],
+		for (const [adjacent, amount, targets] of [
+			[null, 1, ["economy"]],
+			["water", 2, ["economy", "culture"]],
+			["cityState", 2, ["economy", "economy"]],
+			["forest", 1, ["economy"]],
 		]) {
 			const state = fixture("commercialHub", adjacent);
 			assert.equal(getTradeTokenReward(state).amount, amount);
-			assertMatchesEngine(state, ["economy"]);
+			assertMatchesEngine(state, targets);
 		}
 		const state = fixture();
 		state.map["90,90"] = {
@@ -121,36 +121,42 @@ describe("Trade Token reward selection and engine-exact preview", () => {
 		assert.equal(getTradeTokenReward(state).amount, 1, "inspect queue[0], not the previous district");
 	});
 
-	it("caps the chosen card and spills in engine preference order, regardless of Focus Row order", () => {
+	it("places each Commercial Hub token on the player's chosen card(s) without arbitrary auto-spill", () => {
 		const state = fixture("commercialHub", "water", { economy: 2, military: 3, industry: 2 });
 		state.players[0].focusRow.reverse();
-		const picker = assertMatchesEngine(state, ["economy"]);
+		const picker = assertMatchesEngine(state, ["economy", "industry"]);
 		assert.equal(card(picker, "economy").incoming, 1);
 		assert.equal(card(picker, "industry").incoming, 1);
-		assert.equal(card(picker, "industry").spill, 1);
-		assert.equal(picker.spill, 1);
+		assert.equal(picker.spill, 0);
 		assert.equal(picker.lost, 0);
-		assert.deepEqual(tradeTokenRewardMove(picker), { type: "resolveDistrict", targetFocus: "economy" });
+		assert.deepEqual(tradeTokenRewardMove(picker), {
+			type: "resolveDistrict",
+			targetFocus: "economy",
+			targetFocuses: ["economy", "industry"],
+		});
 	});
 
-	it("permits full recipients, shows automatic spill, and never requires a non-full card", () => {
-		const picker = assertMatchesEngine(fixture("commercialHub", "water", { economy: 3 }), ["economy"]);
+	it("caps each chosen card at 3 with no auto-spill when over-allocating to a full card", () => {
+		const picker = assertMatchesEngine(fixture("commercialHub", "water", { economy: 3 }), ["economy", "economy"]);
 		assert.equal(card(picker, "economy").incoming, 0);
-		assert.equal(card(picker, "military").incoming, 2);
-		assert.equal(picker.spill, 2);
-		assert.equal(picker.received, 2);
+		assert.equal(card(picker, "military").incoming, 0);
+		assert.equal(picker.spill, 0);
+		assert.equal(picker.received, 0);
+		assert.equal(picker.lost, 2);
 	});
 
 	it("reports partial and total loss honestly while allowing full-row confirmation", () => {
-		for (const room of [0, 1]) {
-			const picker = assertMatchesEngine(fixture("commercialHub", "water", { ...fullRow, culture: 3 - room }), [
-				"economy",
-			]);
-			assert.equal(picker.received, room);
-			assert.equal(picker.lost, 2 - room);
-			assert.equal(picker.complete, true);
-			assert.ok(tradeTokenRewardMove(picker));
-		}
+		const partial = assertMatchesEngine(fixture("commercialHub", "water", { economy: 2 }), ["economy", "economy"]);
+		assert.equal(partial.received, 1);
+		assert.equal(partial.lost, 1);
+		assert.equal(partial.complete, true);
+		assert.ok(tradeTokenRewardMove(partial));
+
+		const total = assertMatchesEngine(fixture("commercialHub", "water", fullRow), ["economy", "economy"]);
+		assert.equal(total.received, 0);
+		assert.equal(total.lost, 2);
+		assert.equal(total.complete, true);
+		assert.ok(tradeTokenRewardMove(total));
 	});
 
 	it("matches Capitalism's distinct/same recipients and loss WITHOUT Hub-style spill", () => {
@@ -173,8 +179,8 @@ describe("Trade Token reward selection and engine-exact preview", () => {
 		}
 	});
 
-	it("selection is immutable, changes only the chosen recipient, and cannot submit before explicit completion", () => {
-		const state = fixture();
+	it("selection is immutable, edits single-token and two-token choices cleanly, and cannot submit before completion", () => {
+		const state = fixture("commercialHub", "forest");
 		const original = structuredClone(state);
 		freeze(state);
 		const empty = getTradeTokenPicker(state, 0);
@@ -237,7 +243,10 @@ describe("Trade Token reward selection and engine-exact preview", () => {
 		next.pending = state.pending;
 		next.log.push({ type: "event", round: 1, summary: "Changed history" });
 		assert.notEqual(tradeTokenPickerKey(next, 0), key);
-		assert.deepEqual(getTradeTokenPicker(state, 0, ["invalid", "economy", "science"]).targets, ["economy"]);
+		assert.deepEqual(getTradeTokenPicker(state, 0, ["invalid", "economy", "science", "culture"]).targets, [
+			"economy",
+			"science",
+		]);
 	});
 
 	it("does not invent tokens when the queued Hub no longer belongs to the player", () => {
@@ -312,7 +321,7 @@ describe("Existing Focus Row token picker and compact prompt SSR", () => {
 
 	it("uses precisely the existing six keyboard buttons, preserving current pips and showing incoming/cap on them", () => {
 		const state = fixture("commercialHub", "water", { economy: 2 });
-		const html = row(state, ["economy"]);
+		const html = row(state, ["economy", "military"]);
 		assert.equal((html.match(/data-focus-card=/g) ?? []).length, 6);
 		const chosen = button(html, 'data-focus-card="economy"');
 		assert.match(chosen, /type="button"/);
@@ -322,7 +331,7 @@ describe("Existing Focus Row token picker and compact prompt SSR", () => {
 		assert.equal((chosen.match(/cnd-token-pip [^"]*filled/g) ?? []).length, 2);
 		assert.equal((chosen.match(/cnd-token-pip [^"]*incoming/g) ?? []).length, 1);
 		assert.match(visible(chosen), /2\/3.*Chosen \+1 → 3\/3/);
-		assert.match(visible(button(html, 'data-focus-card="military"')), /Auto \+1 → 1\/3/);
+		assert.match(visible(button(html, 'data-focus-card="military"')), /Chosen \+1 → 1\/3/);
 		assert.doesNotMatch(html, /<select/);
 	});
 
@@ -342,13 +351,17 @@ describe("Existing Focus Row token picker and compact prompt SSR", () => {
 		assert.match(button(html, 'data-focus-card="science"'), /aria-pressed="false"/);
 	});
 
-	it("has no duplicate card list/dropdown, names the recipient, and enables only explicit confirmation", () => {
+	it("has no duplicate card list/dropdown, omits noisy overflow text when cards have room, and enables only explicit confirmation", () => {
 		const state = fixture();
 		const empty = prompt(state);
-		assert.match(visible(empty), /Choose one Focus card below for \+2 Trade Tokens/);
+		assert.match(visible(empty), /Choose cards below for \+2 Trade Tokens/);
+		assert.doesNotMatch(visible(empty), /Overflow goes automatically/);
 		assert.match(button(empty, "data-token-confirm"), disabled);
-		const chosen = prompt(state, ["economy"]);
-		assert.match(visible(chosen), /Economy selected/);
+		const one = prompt(state, ["economy"]);
+		assert.match(visible(one), /Token 1: Economy/);
+		assert.match(button(one, "data-token-confirm"), disabled);
+		const chosen = prompt(state, ["economy", "culture"]);
+		assert.match(visible(chosen), /Economy \+ Culture selected/);
 		assert.doesNotMatch(button(chosen, "data-token-confirm"), disabled);
 		assert.match(chosen, /aria-live="polite" aria-atomic="true"/);
 		assert.doesNotMatch(chosen, /<select|data-focus-card=|cnd-modal-backdrop/);
@@ -358,11 +371,11 @@ describe("Existing Focus Row token picker and compact prompt SSR", () => {
 	it("keeps full cards selectable and full-row confirmation available with a clear loss warning", () => {
 		const state = fixture("commercialHub", "water", fullRow);
 		assert.match(visible(prompt(state)), /All cards are full/);
-		const html = prompt(state, ["economy"]);
+		const html = prompt(state, ["economy", "economy"]);
 		assert.match(visible(html), /2 tokens will be lost/);
 		assert.equal(visible(button(html, "data-token-confirm")), "Confirm · 0 gained, 2 lost");
 		assert.doesNotMatch(button(html, "data-token-confirm"), disabled);
-		const fullCard = button(row(state, ["economy"]), 'data-focus-card="economy"');
+		const fullCard = button(row(state, ["economy", "economy"]), 'data-focus-card="economy"');
 		assert.doesNotMatch(fullCard, disabled);
 		assert.match(visible(fullCard), /3\/3.*Chosen Full/);
 	});
@@ -374,8 +387,7 @@ describe("Existing Focus Row token picker and compact prompt SSR", () => {
 		assert.match(html, /cnd-dock-prompt/);
 		assert.match(visible(html), /Resolve Slot-1/);
 		assert.match(visible(html), /Culture \+ Culture selected/);
-		assert.match(visible(html), /not moved to another card/);
-		assert.match(visible(html), /1 token will be lost/);
+		assert.match(visible(html), /Max 3 per card: 1 token will be lost/);
 		assert.doesNotMatch(button(html, "data-token-undo"), disabled);
 		assert.doesNotMatch(button(html, "data-token-reset"), disabled);
 		assert.match(button(prompt(state, ["science"]), "data-token-confirm"), disabled);

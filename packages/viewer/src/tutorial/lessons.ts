@@ -1036,9 +1036,9 @@ export const theFiveDistrictsLesson: TutorialOptions<GameState, Move> = {
 			title: "2/5: Activate Commercial Hub (+2 {icon:trade})",
 			text: [
 				"**Commercial Hub** places **+1** {icon:trade} Trade Token on any Focus Card of your choice (or **+2** when adjacent to **Water** or a **City-State**).",
-				"Next: Click a **Focus Card below** to preview its incoming tokens, then click **Collect +2 Trade Tokens**.",
+				"Next: Click **Focus Cards below** (same card twice or two different cards), then click **Collect +2 Trade Tokens**.",
 			].join("\n"),
-			hint: "Click the receiving Focus Card in the bottom row, check its token preview, then collect the tokens.",
+			hint: "Click Focus Cards in the bottom row for both tokens (same card allowed), then click **Collect +2 Trade Tokens**.",
 			target: "focus-row",
 			complete: (s) => s.pending?.kind === "districtActivation" && s.pending.queue[0]?.districtType !== "commercialHub",
 			validateMove: (_s, m) =>

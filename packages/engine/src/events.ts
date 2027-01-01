@@ -435,17 +435,21 @@ export function handleResolveDistrict(
 				break;
 			}
 			case "commercialHub": {
-				const targetFocus: FocusType = move.targetFocus ?? "economy";
 				const adjacentWaterOrCs = hexNeighbors(space.coord).some((n) => {
 					const adj = state.map[hexKey(n)];
 					return adj?.terrain === "water" || adj?.cityState !== undefined;
 				});
 				const tokens = adjacentWaterOrCs ? 2 : 1;
-				const added = addTradeTokens(player, targetFocus, tokens);
-				if (added < tokens) {
-					distributeTradeTokens(player, tokens - added);
+				let placed = 0;
+				if (move.targetFocuses && move.targetFocuses.length > 0) {
+					for (const ft of move.targetFocuses.slice(0, tokens)) {
+						placed += addTradeTokens(player, ft, 1);
+					}
+				} else {
+					const targetFocus: FocusType = move.targetFocus ?? "economy";
+					placed = addTradeTokens(player, targetFocus, tokens);
 				}
-				summary = `${player.name} activated Commercial Hub (+${tokens} Trade Token${tokens > 1 ? "s" : ""})`;
+				summary = `${player.name} activated Commercial Hub (+${placed} Trade Token${placed === 1 ? "" : "s"})`;
 				break;
 			}
 			case "industrialZone": {

@@ -645,6 +645,7 @@ export type Move =
 	| {
 			type: "resolveDistrict";
 			targetFocus?: FocusType;
+			targetFocuses?: FocusType[];
 			targetHex?: HexCoord;
 			reinforceHex?: HexCoord;
 			moveArmyId?: string;
