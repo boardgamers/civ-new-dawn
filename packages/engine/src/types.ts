@@ -575,6 +575,8 @@ export type Move =
 				deployAt?: HexCoord;
 				path: HexCoord[];
 				tradeDiplomacyType?: PlayerDiplomacyType;
+				/** Focus Card(s) chosen to receive Trade Tokens when trading with a Rival City. */
+				tradeTokenTargets?: FocusType[];
 			}[];
 			swapResourceGive?: ResourceType;
 			swapResourceTake?: ResourceType;

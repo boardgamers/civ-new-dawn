@@ -406,12 +406,14 @@
 					{/if}
 				</div>
 				{#if queuedCityStateTrades.length > 0}
+					{@const csTokens =
+						2 + (card.tier >= 2 ? 1 : 0) + (player.leader === "cleopatra" ? 1 : 0) + (player.leader === "tamar" ? 1 : 0)}
 					<div class="cnd-tray-row cnd-rival-dip-row" data-cs-trade-preview>
 						{#each queuedCityStateTrades as cs (cs.id)}
 							<span class="cnd-cs-trade-chip">
 								<strong>{cs.name}</strong>
 								<span class="cnd-cs-trade-focus" style={`--cs-col:${FOCUS_META[cs.focusType].colorVar};`}>
-									{FOCUS_META[cs.focusType].label}
+									+{csTokens} <GameIcon kind="trade" size={11} /> → {FOCUS_META[cs.focusType].label}
 								</span>
 								<span class="cnd-rival-dip-desc">{cs.diplomacyBonus}</span>
 							</span>
@@ -420,6 +422,7 @@
 				{/if}
 				{#if hasQueuedRivalTrade}
 					{@const dipDef = PLAYER_DIPLOMACY_CARDS[draft.tradeDiplomacyType]}
+					{@const rivalTokens = 2 + (card.tier >= 2 ? 1 : 0) + (player.leader === "cleopatra" ? 1 : 0)}
 					<div class="cnd-tray-row cnd-rival-dip-row">
 						<label class="cnd-inline-select" title="Choose the Diplomacy Card gained from trading with this rival City.">
 							<span>Rival Diplomacy:</span>
@@ -432,6 +435,24 @@
 							</select>
 						</label>
 						<span class="cnd-hint cnd-rival-dip-desc">{dipDef.description}</span>
+						<div class="cnd-inline-select" title="Choose which Focus Card(s) receive your earned Trade Tokens (max 3 per card).">
+							<span>Place {rivalTokens} <GameIcon kind="trade" size={12} />:</span>
+							{#each Array.from({ length: rivalTokens }, (_, idx) => idx) as idx (idx)}
+								<select
+									aria-label={`Trade token ${idx + 1} target card`}
+									value={draft.tradeTokenTargets[idx] ?? "military"}
+									onchange={(e) => {
+										const next = [...draft.tradeTokenTargets];
+										next[idx] = (e.currentTarget as HTMLSelectElement).value as typeof next[number];
+										draft.tradeTokenTargets = next;
+									}}
+								>
+									{#each ALL_FOCUS_TYPES as fType (fType)}
+										<option value={fType}>{FOCUS_META[fType].label}</option>
+									{/each}
+								</select>
+							{/each}
+						</div>
 					</div>
 				{/if}
 			{:else if focus === "growth"}

@@ -466,14 +466,8 @@ function caravansInitialState(): GameState {
 	arrangeFocusRow(state, 0, ["growth", "culture", "industry", "science", "economy", "military"]);
 	const cap = getPlayerCapital(state, 0)!;
 
-	// Put Trade Tokens at cap (3) on Military, Industry, Science, Growth so City-State trade tokens flow directly onto Culture!
-	getFocusSlot(state.players[0]!, "military").tradeTokens = 3;
-	getFocusSlot(state.players[0]!, "industry").tradeTokens = 3;
-	getFocusSlot(state.players[0]!, "science").tradeTokens = 3;
-	getFocusSlot(state.players[0]!, "growth").tradeTokens = 3;
-	getFocusSlot(state.players[0]!, "culture").tradeTokens = 0;
-
-	// Place Geneva City-State 2 hexes away from Capital along a clean Grassland path
+	// Place Kumasi (Culture City-State) 2 hexes away from Capital along a clean Grassland path
+	// so trading with Kumasi places +2 Trade Tokens directly onto Culture per the tabletop rule!
 	const adj1 = hexNeighbors(cap.coord)
 		.map((c) => state.map[hexKey(c)])
 		.find((sp): sp is MapSpace => sp !== undefined && !sp.city && !sp.cityState && !sp.fort);
@@ -487,26 +481,25 @@ function caravansInitialState(): GameState {
 					sp !== undefined && hexDistance(sp.coord, cap.coord) === 2 && !sp.city && !sp.fort && !sp.control
 			);
 		if (csTarget) {
-			// Clear any existing Geneva elsewhere on the map so Geneva is unique
 			for (const sp of Object.values(state.map)) {
-				if (sp.cityState?.id === "geneva") {
+				if (sp.cityState?.id === "kumasi") {
 					delete sp.cityState;
 				}
 			}
 			csTarget.terrain = "grassland";
 			delete csTarget.control;
 			delete csTarget.district;
-			csTarget.cityState = { id: "geneva", conqueredBy: null };
+			csTarget.cityState = { id: "kumasi", conqueredBy: null };
 			state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== csTarget.key);
 		}
 	}
 
-	// Ensure a Hills (Difficulty 2) or Forest (Difficulty 3) adjacent hex exists so boosting Culture feels meaningful
+	// Ensure a Forest (Difficulty 3) adjacent hex exists so boosting Culture feels meaningful
 	const adjCulture = hexNeighbors(cap.coord)
 		.map((c) => state.map[hexKey(c)])
 		.find((sp): sp is MapSpace => sp !== undefined && !sp.city && !sp.cityState && !sp.fort && !sp.control);
 	if (adjCulture) {
-		adjCulture.terrain = "hills";
+		adjCulture.terrain = "forest";
 		state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== adjCulture.key);
 	}
 
@@ -525,20 +518,20 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 			title: "{icon:caravan} Caravans & Diplomacy",
 			text: [
 				"**Economy** deploys {icon:caravan} Caravans from your **Mature Cities**.",
-				"Reaching a City-State or Rival City earns:",
-				"- {icon:trade} **Trade Tokens** (max **3** per card; auto-placed across cards with room, Military → Industry → Science → Growth → Culture → Economy)",
-				"- A **Diplomacy Card**: hover/click any City-State on the map to preview its fixed bonus; Rival Cities let you pick one",
+				"Completing a trade earns **+2** {icon:trade} Trade Tokens (max **3** per card) + a **Diplomacy Card**:",
+				"- **City-State:** Tokens go onto the Focus Card matching its specialty; you take its fixed Diplomacy Card (hover/click to preview).",
+				"- **Rival City:** You choose which Focus Card(s) get the tokens and pick a Rival Diplomacy Card.",
 			].join("\n"),
 			target: "map",
 		},
 		{
 			id: "trade-city-state",
-			title: "Trade with Geneva",
+			title: "Trade with Kumasi",
 			text: [
-				"Next: Click **Economy (Slot 4)** → click the golden **TRADE** hex on **Geneva** (2 hexes away) → press **Confirm**.",
+				"Next: Click **Economy (Slot 4)** → click the golden **TRADE** hex on **Kumasi (CUL)** → press **Confirm**.",
 				"- Your {icon:caravan} Caravan deploys from your Capital and completes the route immediately.",
 			].join("\n"),
-			hint: "Click **Economy**, select the **TRADE**-labeled Geneva hex, then press **Confirm**.",
+			hint: "Click **Economy**, select the **TRADE**-labeled Kumasi hex, then press **Confirm**.",
 			target: "focus-card-economy",
 			complete: (s) => s.players[0]!.diplomacy.some((d) => d.kind === "cityState"),
 			validateMove: (_s, m) =>
@@ -546,15 +539,15 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 					? undefined
 					: "Select Economy and route your {icon:caravan} Caravan to the glowing TRADE City-State hex.",
 			success:
-				"Trade complete! Your {icon:caravan} Caravan returned to supply with {icon:trade} Trade Tokens and Geneva's Diplomacy Card.",
+				"Trade complete! Your {icon:caravan} Caravan returned to supply with +2 {icon:trade} Trade Tokens on Culture and Kumasi's Diplomacy Card.",
 		},
 		{
 			id: "trade-rewards",
 			title: "Diplomacy & {icon:trade} Trade Tokens",
 			text: [
-				"Your trade route paid off immediately:",
-				"- **Geneva's Diplomacy Card** adds +1 {icon:tech} Tech Dial step on Science (click **Diplomacy** in the top bar or **Rome** in the roster anytime to inspect).",
-				"- {icon:trade} **Trade Tokens** overflowed onto **Culture** because your other cards were already at the **3-token cap**.",
+				"Trading with **Kumasi (Culture)** paid off immediately:",
+				"- **+2** {icon:trade} **Trade Tokens** went onto **Culture** (matching Kumasi's specialty).",
+				"- **Kumasi's Diplomacy Card** grants **+1** effective slot on Culture (click **Diplomacy** in the top bar anytime to inspect).",
 				"Spend tokens from the Action Tray to boost a card's effective slot by **+1 per token**.",
 			].join("\n"),
 			target: "player-roster",

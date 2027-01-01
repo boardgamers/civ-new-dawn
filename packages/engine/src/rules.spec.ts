@@ -143,11 +143,41 @@ describe("Terra Incognita Focus Row & Core Actions", () => {
 			},
 			0
 		);
-		// Caravan traded and returned to supply, player gained Geneva diplomacy card + Trade Tokens
+		// Caravan traded and returned to supply, player gained Geneva diplomacy card + Trade Tokens on Science (Geneva's type)
 		assert.equal(getPlayerUnits(state, 0, "caravan").length, 0);
 		assert.ok(state.players[0]!.diplomacy.some((d) => d.kind === "cityState" && d.type === "geneva"));
+		assert.equal(getFocusSlot(state.players[0]!, "science").tradeTokens, 2);
 		const tokensAfter = state.players[0]!.focusRow.reduce((s, x) => s + x.tradeTokens, 0);
 		assert.ok(tokensAfter >= tokensBefore + 2);
+
+		// Rival City trade places Trade Tokens on player-chosen Focus Cards
+		const rivalState = initGame(2, {}, "rival-trade-tokens");
+		const rp0 = rivalState.players[0]!;
+		const rEcon = getFocusSlot(rp0, "economy");
+		rp0.focusRow = [...rp0.focusRow.filter((s) => s.focusType !== "economy"), rEcon];
+		const rCap0 = getPlayerCapital(rivalState, 0)!;
+		const rAdj = hexNeighbors(rCap0.coord)
+			.map((c) => rivalState.map[hexKey(c)])
+			.find((sp) => sp && sp.terrain !== "water" && !sp.city && !sp.control)!;
+		rAdj.city = { owner: 1, isCapital: false, wonders: [] };
+		const afterRival = applyMove(
+			rivalState,
+			{
+				type: "playEconomy",
+				caravanActions: [
+					{
+						deployAt: rCap0.coord,
+						path: [rAdj.coord],
+						tradeDiplomacyType: "openBorders",
+						tradeTokenTargets: ["economy", "culture"],
+					},
+				],
+			},
+			0
+		);
+		assert.equal(getFocusSlot(afterRival.players[0]!, "economy").tradeTokens, 1);
+		assert.equal(getFocusSlot(afterRival.players[0]!, "culture").tradeTokens, 1);
+		assert.ok(afterRival.players[0]!.diplomacy.some((d) => d.kind === "player" && d.type === "openBorders"));
 
 		// Now test Exploration at map edge!
 		state.activePlayer = 0;

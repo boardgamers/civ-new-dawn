@@ -751,6 +751,7 @@ export class ActionDraft {
 	caravanActions = $state<DraftUnitAction[]>([]);
 	activeCaravanSource = $state<{ kind: "unit"; id: string } | { kind: "deploy"; coord: HexCoord } | null>(null);
 	tradeDiplomacyType = $state<PlayerDiplomacyType>("embassy");
+	tradeTokenTargets = $state<FocusType[]>(["military", "industry", "science", "culture"]);
 	swapGive = $state<ResourceType | "">("");
 	swapTake = $state<ResourceType | "">("");
 
@@ -796,6 +797,7 @@ export class ActionDraft {
 		this.caravanActions = [];
 		this.activeCaravanSource = null;
 		this.tradeDiplomacyType = "embassy";
+		this.tradeTokenTargets = ["military", "industry", "science", "culture"];
 		this.swapGive = "";
 		this.swapTake = "";
 
@@ -1733,14 +1735,20 @@ export class ActionDraft {
 			case "economy": {
 				const actions = $state.snapshot(this.caravanActions);
 				const dipType = this.tradeDiplomacyType;
+				const tokenTargets = [...$state.snapshot(this.tradeTokenTargets)];
 				return {
 					type: "playEconomy",
-					caravanActions: actions.map((a) => ({
-						...(a.unitId ? { caravanId: a.unitId } : {}),
-						...(a.deployAt ? { deployAt: cloneCoord(a.deployAt) } : {}),
-						path: clonePath(a.path),
-						tradeDiplomacyType: dipType,
-					})),
+					caravanActions: actions.map((a) => {
+						const end = a.path[a.path.length - 1];
+						const endSp = end ? state.map[hexKey(end)] : undefined;
+						const isRival = endSp?.city !== undefined && endSp.city.owner !== seat;
+						return {
+							...(a.unitId ? { caravanId: a.unitId } : {}),
+							...(a.deployAt ? { deployAt: cloneCoord(a.deployAt) } : {}),
+							path: clonePath(a.path),
+							...(isRival ? { tradeDiplomacyType: dipType, tradeTokenTargets: tokenTargets } : {}),
+						};
+					}),
 					...(card.tier >= 3 && this.swapGive && this.swapTake
 						? { swapResourceGive: this.swapGive, swapResourceTake: this.swapTake }
 						: {}),

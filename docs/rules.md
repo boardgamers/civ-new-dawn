@@ -60,7 +60,7 @@ Place **Control Tokens** adjacent to friendly spaces (range 2 at Tier III+) on u
 
 Deploy (from a **Mature City**) or move **1 Caravan** (2 Caravans at Tier II+) up to `Slot + 1` spaces (`Slot + 2` at Tier III+), crossing terrain with `Difficulty ≤ Slot` (friendly spaces ignore difficulty; Tier III+ crosses Water).
 
-- **Trade at a City-State or Rival City:** Caravan returns to supply, earning **+2 Trade Tokens** (`+3` at Tier II+) distributed across your Focus Cards plus a **Diplomacy Card** (ongoing bonus).
+- **Trade at a City-State or Rival City:** Caravan returns to supply, earning **+2 Trade Tokens** (`+3` at Tier II+) plus a **Diplomacy Card** (ongoing bonus). City-State Trade Tokens go onto the Focus Card matching that City-State's specialty (max 3 per card); Rival City Trade Tokens go onto Focus Card(s) of your choice.
 - **Explore at Map Edge:** Stopping on an outer map edge with unexplored tiles remaining lets you draw and attach a new Map Tile.
 - **Tier III (_Steam Power_):** optionally swap 1 owned Resource with the supply.
 - **Tier IV (_Capitalism_):** trigger a bonus Slot-1 action or gain +2 Trade Tokens.

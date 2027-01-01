@@ -425,12 +425,31 @@ function handlePlayEconomy(state: GameState, seat: number, move: Extract<Move, {
 			cursor = { ...stepCoord };
 			caravan.pos = { ...cursor };
 
-			// Trade at Rival City!
+			// Trade at Rival City! (FFG rule: player chooses which Focus Card(s) receive the earned Trade Tokens.)
 			if (isRivalCity) {
 				const rivalSeat = sp.city!.owner;
 				const rival = state.players[rivalSeat]!;
 				const tokensEarned = 2 + (card.tier >= 2 ? 1 : 0) + (player.leader === "cleopatra" ? 1 : 0);
-				distributeTradeTokens(player, tokensEarned, ["military", "industry", "science", "growth", "culture"]);
+				if (act.tradeTokenTargets && act.tradeTokenTargets.length > 0) {
+					let remaining = tokensEarned;
+					for (const targetFocus of act.tradeTokenTargets) {
+						if (remaining <= 0) {
+							break;
+						}
+						if (!ALL_FOCUS_TYPES.includes(targetFocus)) {
+							throw new InvalidMoveError(`Invalid tradeTokenTargets focus: ${String(targetFocus)}`);
+						}
+						const added = addTradeTokens(player, targetFocus, 1);
+						if (added > 0) {
+							remaining -= added;
+						}
+					}
+					if (remaining > 0) {
+						distributeTradeTokens(player, remaining);
+					}
+				} else {
+					distributeTradeTokens(player, tokensEarned, ["military", "industry", "science", "growth", "culture"]);
+				}
 				if (rival.leader === "cleopatra") {
 					distributeTradeTokens(rival, 1, ["economy", "industry"]);
 				}
@@ -452,13 +471,13 @@ function handlePlayEconomy(state: GameState, seat: number, move: Extract<Move, {
 				break;
 			}
 
-			// Trade at City-State!
+			// Trade at City-State! (FFG rule: earned Trade Tokens go onto the Focus Card matching the City-State's type.)
 			if (isOpenCityState) {
 				const csId = sp.cityState!.id;
 				const csDef = CITY_STATE_BY_ID[csId];
 				const tokensEarned =
 					2 + (card.tier >= 2 ? 1 : 0) + (player.leader === "cleopatra" ? 1 : 0) + (player.leader === "tamar" ? 1 : 0);
-				distributeTradeTokens(player, tokensEarned, ["military", "industry", "science", "growth", "culture"]);
+				addTradeTokens(player, csDef.focusType, tokensEarned);
 				// Transfer City-State Diplomacy Card to trading player
 				for (const p of state.players) {
 					p.diplomacy = p.diplomacy.filter((d) => !(d.kind === "cityState" && d.type === csId));
