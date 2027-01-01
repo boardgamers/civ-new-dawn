@@ -467,7 +467,17 @@ export type LogEntry =
 			player: number;
 			/** Engine/bot-generated move, never eligible for a human undo window. */
 			automatic?: boolean;
+			/** True when this non-final move revealed no hidden info and can be undone within the same turn. */
+			undoable?: boolean;
 			move: Move;
+			summary: string;
+			simple?: string;
+	  }
+	| {
+			type: "undo";
+			round: number;
+			player: number;
+			undoneIndex: number;
 			summary: string;
 			simple?: string;
 	  }
@@ -647,4 +657,7 @@ export type Move =
 			type: "resolveBonusSlotOne";
 			choice: "tokens" | FocusType;
 			tokenTargets?: [FocusType, FocusType];
+	  }
+	| {
+			type: "undo";
 	  };

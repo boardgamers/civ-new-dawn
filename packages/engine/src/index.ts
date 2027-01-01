@@ -13,6 +13,7 @@ export * from "./setup.js";
 export * from "./events.js";
 export * from "./combat.js";
 export * from "./legal-moves.js";
+export * from "./same-turn-undo.js";
 export * from "./rules.js";
 export * from "./ai.js";
 export * as wrapper from "./wrapper.js";

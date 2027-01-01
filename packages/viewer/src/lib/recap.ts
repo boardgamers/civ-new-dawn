@@ -1,4 +1,5 @@
 import {
+	collectUndoneIndices,
 	hexKey,
 	LEADER_BY_ID,
 	type GameState,
@@ -179,10 +180,15 @@ export function buildRecapFrames(state: GameState, from: number, to: number): Re
 		summaries: string[];
 	}
 
+	const undone = collectUndoneIndices(state.log, to);
 	const groups: RawGroup[] = [];
 	let i = from;
 	while (i < to) {
 		const entry = state.log[i]!;
+		if (entry.type === "undo" || undone.has(i)) {
+			i += 1;
+			continue;
+		}
 		if (entry.type === "move" || entry.type === "drop") {
 			groups.push({
 				start: i,
@@ -198,7 +204,13 @@ export function buildRecapFrames(state: GameState, from: number, to: number): Re
 		const start = i;
 		const summaries: string[] = [];
 		const round = entryRound(entry, state.round);
-		while (i < to && state.log[i]!.type !== "move" && state.log[i]!.type !== "drop") {
+		while (
+			i < to &&
+			state.log[i]!.type !== "move" &&
+			state.log[i]!.type !== "drop" &&
+			state.log[i]!.type !== "undo" &&
+			!undone.has(i)
+		) {
 			summaries.push(entrySummary(state.log[i]!));
 			i += 1;
 		}

@@ -86,6 +86,9 @@ export function canUndoHandoff(
 		}
 
 		const entries = after.log.slice(before.log.length);
+		if (entries.some((entry) => entry.type === "undo")) {
+			return false;
+		}
 		const moves = entries.filter((entry) => entry.type === "move");
 		if (!moves.length || moves.some((entry) => entry.player !== player || entry.automatic === true)) {
 			return false;

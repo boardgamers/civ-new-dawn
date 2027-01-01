@@ -48,6 +48,8 @@
 		exploreIndex: number;
 		exploreSide: TileSide;
 		minimized?: boolean;
+		canUndoStep?: boolean;
+		onUndoStep?: () => void;
 		onActivate: () => void;
 		onMinimize: () => void;
 		onExploreChange: (nextIndex: number, nextSide: TileSide) => void;
@@ -61,6 +63,8 @@
 		exploreIndex,
 		exploreSide,
 		minimized = false,
+		canUndoStep = false,
+		onUndoStep,
 		onActivate,
 		onMinimize,
 		onExploreChange,
@@ -164,6 +168,19 @@
 </script>
 
 {#snippet minimizeControl()}
+	{#if canUndoStep && onUndoStep && isMyPrompt && pending?.kind !== "combat"}
+		<button
+			type="button"
+			class="cnd-btn cnd-btn-sm cnd-ml-auto cnd-prompt-undo"
+			data-same-turn-undo
+			aria-label="Undo previous action"
+			title="Undo previous non-final action"
+			onclick={onUndoStep}
+		>
+			<RotateCcw size={13} />
+			<span>Undo</span>
+		</button>
+	{/if}
 	<button
 		type="button"
 		class="cnd-btn cnd-btn-sm cnd-btn-icon cnd-ml-auto"
@@ -266,6 +283,18 @@
 						Military <GameIcon kind="trade" size={13} /> Trade Tokens available: <strong class="cnd-num">{actorMilTokens}</strong>
 					</span>
 					<div class="cnd-foot-btns">
+						{#if canUndoStep && onUndoStep}
+							<button
+								type="button"
+								class="cnd-btn"
+								data-same-turn-undo
+								aria-label="Undo +1 Combat"
+								title="Undo the last +1 Combat token boost (not available after Reroll Die)"
+								onclick={onUndoStep}
+							>
+								<RotateCcw size={14} /> Undo +1
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="cnd-btn"
@@ -856,6 +885,14 @@
 
 	.cnd-ml-auto {
 		margin-left: auto;
+	}
+
+	.cnd-prompt-undo {
+		flex-shrink: 0;
+	}
+
+	.cnd-prompt-undo + .cnd-ml-auto {
+		margin-left: 0;
 	}
 
 	.cnd-modal-sub {

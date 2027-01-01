@@ -64,6 +64,8 @@
 		hostUndoLocked: boolean;
 		hostUndoSeconds: number | null;
 		onHostUndo: () => void;
+		sameTurnUndoVisible?: boolean;
+		onSameTurnUndo?: () => void;
 		mapView: "3d" | "2d";
 		replayActive: boolean;
 		canAct?: boolean;
@@ -96,6 +98,8 @@
 		hostUndoLocked,
 		hostUndoSeconds,
 		onHostUndo,
+		sameTurnUndoVisible = false,
+		onSameTurnUndo,
 		mapView,
 		replayActive,
 		canAct = false,
@@ -481,6 +485,18 @@
 					<RotateCcw size={14} />
 					<span>Undo</span>
 					{#if hostUndoSeconds !== null}<span class="cnd-undo-countdown cnd-num" data-platform-undo-countdown aria-hidden="true">{hostUndoSeconds}s</span>{/if}
+				</button>
+			{:else if sameTurnUndoVisible && onSameTurnUndo}
+				<button
+					type="button"
+					class="cnd-pill cnd-host-undo"
+					data-same-turn-undo
+					aria-label="Undo previous action"
+					title="Undo your last non-final action"
+					onclick={onSameTurnUndo}
+				>
+					<RotateCcw size={14} />
+					<span>Undo</span>
 				</button>
 			{/if}
 

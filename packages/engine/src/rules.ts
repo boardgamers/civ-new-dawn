@@ -32,7 +32,15 @@ import {
 	spendTradeTokens,
 } from "./helpers.js";
 import { hexDistance, hexKey, hexNeighbors, isMapEdge, validateTilePlacement } from "./hex.js";
-import { drawPublicUnexploredTile, drawPublicWonder, returnPublicUnexploredTile } from "./rng.js";
+import {
+	createEmptyPublicReveals,
+	drawPublicUnexploredTile,
+	drawPublicWonder,
+	returnPublicUnexploredTile,
+	withReplayReveals,
+} from "./rng.js";
+import { collectUndoneIndices, findUndoableMoveIndex, isMoveEligibleForSameTurnUndo } from "./same-turn-undo.js";
+import { initGame } from "./setup.js";
 import {
 	computeWonderProduction,
 	getExpectedActor,
@@ -78,9 +86,116 @@ export function applyMove(state: GameState, move: Move, playerSeat: number): Gam
 		throw new InvalidMoveError(`Not player ${playerSeat}'s turn (waiting on player ${expected})`);
 	}
 
+	if (move.type === "undo") {
+		const targetIdx = findUndoableMoveIndex(state, playerSeat);
+		if (targetIdx === null) {
+			throw new InvalidMoveError("No non-final deterministic action available to undo");
+		}
+		const skip = collectUndoneIndices(state.log, state.log.length);
+		skip.add(targetIdx);
+		const restored = replayState(state, { to: state.log.length, extraSkipIndices: skip });
+		const playerName = restored.players[playerSeat]?.name ?? `Player ${playerSeat + 1}`;
+		const summary = `${playerName} undid previous action`;
+		restored.log = [
+			...structuredClone(state.log),
+			{
+				type: "undo",
+				round: restored.round,
+				player: playerSeat,
+				undoneIndex: targetIdx,
+				summary,
+				simple: summary,
+			},
+		];
+		return restored;
+	}
+
 	const working = structuredClone(state);
 	executeValidatedMove(working, move, playerSeat);
+	if (isMoveEligibleForSameTurnUndo(state, working, playerSeat, move)) {
+		const last = working.log[working.log.length - 1];
+		if (last && last.type === "move") {
+			last.undoable = true;
+		}
+	}
 	return working;
+}
+
+export function replayState(
+	data: GameState,
+	options?: { to?: number; extraSkipIndices?: ReadonlySet<number> }
+): GameState {
+	const first = data.log[0];
+	if (!first || first.type !== "init") {
+		throw new Error("Cannot replay state without init log entry");
+	}
+	const limit = options?.to !== undefined ? Math.max(0, Math.min(options.to, data.log.length)) : data.log.length;
+	const skipped = collectUndoneIndices(data.log, limit);
+	if (options?.extraSkipIndices) {
+		for (const idx of options.extraSkipIndices) {
+			skipped.add(idx);
+		}
+	}
+
+	const runReplayLoop = (initial: GameState): GameState => {
+		let reconstructed = initial;
+		for (let seat = 0; seat < reconstructed.players.length; seat += 1) {
+			const origName = data.players[seat]?.name;
+			if (origName) {
+				reconstructed.players[seat]!.name = origName;
+			}
+		}
+
+		for (let i = 1; i < limit; i += 1) {
+			if (skipped.has(i)) {
+				continue;
+			}
+			const entry = data.log[i]!;
+			if (entry.type === "move") {
+				const start = reconstructed.log.length;
+				reconstructed = applyMove(reconstructed, entry.move, entry.player);
+				// Provenance is not a game rule, but must survive replay/save boundaries.
+				if (entry.automatic !== undefined) {
+					for (const generated of reconstructed.log.slice(start)) {
+						if (generated.type === "move") {
+							generated.automatic = entry.automatic;
+						}
+					}
+				}
+			} else if (entry.type === "drop") {
+				reconstructed = dropPlayerCore(reconstructed, entry.player);
+				// A drop may automatically resolve a prompt or finish a round, appending
+				// several records. Consume that whole transition instead of replaying its
+				// automatic moves a second time; trim it if the prefix ends inside it.
+				const transitionEnd = reconstructed.log.length;
+				if (transitionEnd > limit) {
+					reconstructed.log.length = limit;
+					break;
+				}
+				i = transitionEnd - 1;
+			}
+		}
+		if (skipped.size > 0) {
+			reconstructed.log = structuredClone(data.log.slice(0, limit));
+		}
+		return reconstructed;
+	};
+
+	if (first.seed) {
+		return runReplayLoop(initGame(first.players, first.options, first.seed));
+	}
+
+	if (!data.replayBase) {
+		throw new Error("Cannot replay stripped state without replayBase");
+	}
+
+	const base: GameState = {
+		...structuredClone(data.replayBase),
+		replayBase: structuredClone(data.replayBase),
+		publicReveals: createEmptyPublicReveals(),
+	};
+	const reveals = data.publicReveals ?? createEmptyPublicReveals();
+	return withReplayReveals(reveals, () => runReplayLoop(base));
 }
 
 function executeValidatedMove(state: GameState, move: Move, seat: number): void {

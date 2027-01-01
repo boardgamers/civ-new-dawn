@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		canUndoSameTurn,
 		countPlayerControlTokens,
 		getExpectedActor,
 		getLegalExplorePlacements,
@@ -102,6 +103,14 @@
 
 	const gameState = $derived(store.displayState);
 	const viewerSeat = $derived(store.playerIndex);
+	const canUndoSameTurnStep = $derived(
+		!store.isTutorial &&
+			!store.replayActive &&
+			!store.recapActive &&
+			!store.movePending &&
+			gameState !== null &&
+			canUndoSameTurn(gameState, viewerSeat)
+	);
 	const expectedSeat = $derived(gameState ? getExpectedActor(gameState) : undefined);
 	const promptLabel = $derived.by(() => {
 		switch (gameState?.pending?.kind) {
@@ -684,6 +693,8 @@
 			hostUndoLocked={store.platformUndoLocked}
 			{hostUndoSeconds}
 			onHostUndo={() => store.requestHostUndo()}
+			sameTurnUndoVisible={canUndoSameTurnStep}
+			onSameTurnUndo={() => submitMove({ type: "undo" })}
 			mapView={store.mapView}
 			replayActive={store.replayActive}
 			canAct={canPlayFocusCard}
@@ -924,6 +935,8 @@
 					{viewerSeat}
 					preferences={store.preferences}
 					minimized={promptMinimized}
+					canUndoStep={canUndoSameTurnStep}
+					onUndoStep={() => submitMove({ type: "undo" })}
 					onMinimize={minimizePrompt}
 					onActivate={() => (foregroundPanel = "prompt")}
 					{exploreIndex}
