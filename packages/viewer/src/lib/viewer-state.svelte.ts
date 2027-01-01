@@ -523,6 +523,9 @@ export class ViewerStore {
 		if (!this.recapActive || this.recapFrames.length === 0) {
 			return;
 		}
+		// Once the viewer navigates, this is historical recap, not a fresh live gain.
+		this.recapLiveAuto = false;
+		this.stopRecapTimer();
 		const next = Math.max(0, Math.min(this.recapFrames.length - 1, this.recapIndex + delta));
 		if (next !== this.recapIndex) {
 			this.recapIndex = next;
@@ -537,6 +540,7 @@ export class ViewerStore {
 		if (!this.recapActive || this.recapFrames.length === 0) {
 			return;
 		}
+		this.recapLiveAuto = false;
 		if (this.recapPlaying) {
 			this.stopRecapTimer();
 			return;

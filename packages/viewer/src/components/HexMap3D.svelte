@@ -11,9 +11,20 @@
 		type MapSpace,
 	} from "civ-new-dawn-engine";
 	import { Flag, LocateFixed, Minus, Plus, RotateCw, SlidersHorizontal } from "lucide-svelte";
-	import { onDestroy, onMount } from "svelte";
+	import { onDestroy, onMount, untrack } from "svelte";
 	import * as THREE from "three";
 	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
+	import type { LiveFeedbackBatch } from "../lib/live-feedback-types.js";
+	import LiveMapLabels from "../lib/LiveMapLabels.svelte";
+	import { MapLiveLabelQueue, type MapLiveLabel } from "../lib/map-live-labels.js";
+	import {
+		LivePieceAnimator,
+		MapFeedbackGate,
+		snapshotPiecePlacements,
+		type MapPiecePlacement,
+		type MapPieceTarget,
+	} from "../lib/map-live-motion.js";
+	import { map3dPieceTargets } from "../lib/map3d-live-motion.js";
 	import { buildActionPiecePreviews3D } from "../lib/map3d-action-preview.js";
 	import { animateTargetHighlights } from "../lib/map3d-target-highlight.js";
 	import {
@@ -52,6 +63,7 @@
 		showHighlightLabels?: boolean;
 		darkTheme?: boolean;
 		paused?: boolean;
+		feedback?: LiveFeedbackBatch | null;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
 		onBackgroundClick?: () => void;
@@ -72,6 +84,7 @@
 		showHighlightLabels = false,
 		darkTheme = true,
 		paused = false,
+		feedback = null,
 		onHexClick,
 		onHexHover,
 		onBackgroundClick,
@@ -112,7 +125,84 @@
 	let pickMeshes: THREE.Mesh[] = [];
 	let pulsingMeshes: THREE.Mesh[] = [];
 	let targetMaterials: THREE.ShaderMaterial[] = [];
-	let reducedMotion = false;
+	let reducedMotion = $state(false);
+	const pieceAnimator = new LivePieceAnimator();
+	const feedbackGate = new MapFeedbackGate();
+	let pieceTargets = new Map<string, MapPieceTarget>();
+	let previousPiecePositions = new Map<string, MapPiecePlacement>();
+	let liveMovementCount = $state(0);
+	let liveLabels = $state.raw<MapLiveLabel[]>([]);
+	let liveLabelView = $state<{ refresh: () => void } | undefined>(undefined);
+	const labelQueue = new MapLiveLabelQueue((labels) => {
+		liveLabels = labels;
+	});
+
+	function settleLiveMotion(): void {
+		if (pieceAnimator.active) {
+			pieceAnimator.settle();
+			liveMovementCount = 0;
+			if (renderer) {
+				renderer.shadowMap.needsUpdate = true;
+			}
+			markRenderDirty();
+		}
+	}
+
+	function clearLiveFeedback(): void {
+		settleLiveMotion();
+		labelQueue.clear();
+	}
+
+	function syncLiveFeedback(batch: LiveFeedbackBatch | null, st: GameState, motionReduced: boolean): void {
+		if (!batch || batch.afterLogLength !== st.log.length) {
+			clearLiveFeedback();
+			return;
+		}
+		const fresh = feedbackGate.claim(batch, st.log.length);
+		if (document.hidden) {
+			clearLiveFeedback();
+			return;
+		}
+		if (motionReduced) {
+			settleLiveMotion();
+		}
+		if (!fresh) {
+			return;
+		}
+		labelQueue.add(batch);
+		pieceAnimator.start(
+			batch,
+			pieceTargets,
+			previousPiecePositions,
+			(coord) => {
+				const sp = st.map[`${coord.q},${coord.r}`];
+				return sp ? { ...axialToWorld3D(coord), y: TERRAIN_HEIGHT_3D[sp.terrain] } : null;
+			},
+			Date.now(),
+			{ reducedMotion: motionReduced, popOffset: { x: 0, y: -0.14, z: 0 } }
+		);
+		liveMovementCount = pieceAnimator.count;
+		if (renderer) {
+			renderer.shadowMap.needsUpdate = true;
+		}
+		markRenderDirty();
+	}
+
+	function projectLiveLabel(coord: HexCoord): { x: number; y: number } | null {
+		if (!camera || lastRenderW <= 0 || lastRenderH <= 0) {
+			return null;
+		}
+		const sp = gameState.map[`${coord.q},${coord.r}`];
+		if (!sp) {
+			return null;
+		}
+		const point = axialToWorld3D(coord);
+		projVec.set(point.x, TERRAIN_HEIGHT_3D[sp.terrain] + 0.6, point.z).project(camera);
+		if (projVec.z < -1 || projVec.z > 1) {
+			return null;
+		}
+		return { x: (projVec.x * 0.5 + 0.5) * lastRenderW, y: (-projVec.y * 0.5 + 0.5) * lastRenderH };
+	}
 	let boardBounds: BoardBuildResult["bounds"] = { cx: 0, cz: 0, radius: 7, fitPoints: [] };
 	let cameraIsFitted = true;
 	let fitViewOffsetX = 0;
@@ -615,6 +705,9 @@
 			return;
 		}
 		lastBoardVisualKey = visualKey;
+		settleLiveMotion();
+		previousPiecePositions = snapshotPiecePlacements(pieceTargets);
+		pieceTargets.clear();
 		if (boardGroup) {
 			scene.remove(boardGroup);
 			boardTracker.disposeAll();
@@ -622,6 +715,7 @@
 		}
 		const built = buildBoard3D(st, prefs, isDark, selUnit, boardTracker);
 		boardGroup = built.group;
+		pieceTargets = map3dPieceTargets(st, built.pieces);
 		pickMeshes = built.pickMeshes;
 		boardBounds = built.bounds;
 		boardRebuilds += 1;
@@ -930,7 +1024,17 @@
 		const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 		const syncMotionPreference = () => {
 			reducedMotion = motionPreference.matches;
+			if (reducedMotion) {
+				settleLiveMotion();
+			}
+			markRenderDirty();
 		};
+		const onVisibilityChange = () => {
+			if (document.hidden) {
+				clearLiveFeedback();
+			}
+		};
+		document.addEventListener("visibilitychange", onVisibilityChange);
 		syncMotionPreference();
 		motionPreference.addEventListener("change", syncMotionPreference);
 		ready = true;
@@ -948,6 +1052,20 @@
 				Math.abs(curPolar - dstPolar) > 1e-5;
 			const hasAnimation =
 				!paused && !reducedMotion && !document.hidden && (targetMaterials.length > 0 || pulsingMeshes.length > 0);
+			// Essential committed feedback continues behind prompts; `paused` only quiets idle halos.
+			// Piece travel uses the existing RAF rate; idle boards still render on demand.
+			if (pieceAnimator.active) {
+				if (reducedMotion || document.hidden) {
+					settleLiveMotion();
+				} else if (pieceAnimator.update(Date.now())) {
+					liveMovementCount = pieceAnimator.count;
+					if (renderer) {
+						renderer.shadowMap.needsUpdate = true;
+					}
+					markRenderDirty();
+				}
+			}
+
 
 			if (!needsRender && !cameraMoving) {
 				if (!hasAnimation || timeMs - lastPulseRenderMs < 55) {
@@ -986,11 +1104,15 @@
 			if (renderer && scene && camera) {
 				renderer.render(scene, camera);
 				updateProjectedFlags();
+				liveLabelView?.refresh();
 			}
 		};
 
 		rafId = requestAnimationFrame(animate);
-		return () => motionPreference.removeEventListener("change", syncMotionPreference);
+		return () => {
+			motionPreference.removeEventListener("change", syncMotionPreference);
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+		};
 	});
 
 	// Reactive Theme & Lighting Sync
@@ -1006,7 +1128,17 @@
 		if (!ready) {
 			return;
 		}
-		rebuildBoard(gameState, preferences, darkTheme, selectedUnitId);
+		const st = gameState;
+		const prefs = preferences;
+		const isDark = darkTheme;
+		const selected = selectedUnitId;
+		const batch = feedback;
+		const motionReduced = reducedMotion;
+		// Effects never subscribe to per-frame transforms, label timers, or diagnostic counters.
+		untrack(() => {
+			rebuildBoard(st, prefs, isDark, selected);
+			syncLiveFeedback(batch, st, motionReduced);
+		});
 	});
 
 	// Reactive Overlay Sync (cheap rebuild on hover/highlights/path/ghosts)
@@ -1064,6 +1196,9 @@
 
 	onDestroy(() => {
 		disposed = true;
+		clearLiveFeedback();
+		pieceTargets.clear();
+		previousPiecePositions.clear();
 		if (rafId !== 0) {
 			cancelAnimationFrame(rafId);
 			rafId = 0;
@@ -1117,6 +1252,7 @@
 	data-map-view-active="3d"
 	data-action-preview-count={piecePreviews.length}
 	data-board-rebuild-count={boardRebuildCount}
+	data-live-animation-count={liveMovementCount}
 	data-preview-highlight-count={[...highlights.values()].filter((h) => h.kind.startsWith("preview")).length}
 	role="application"
 	aria-label="Terra Incognita 3D interactive tabletop hex map"
@@ -1129,6 +1265,7 @@
 	oncontextmenu={handleContextMenu}
 >
 	<div bind:this={canvasHostEl} class="cnd-canvas-host"></div>
+	<LiveMapLabels bind:this={liveLabelView} labels={liveLabels} {reducedMotion} project={projectLiveLabel} />
 
 	<!-- Screen-Space Projected HTML Flags (fixed crisp pixel size at every zoom level!) -->
 	<div class="cnd-map-flags" aria-hidden="true">

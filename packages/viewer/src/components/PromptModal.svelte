@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 	import {
-		ALL_FOCUS_TYPES,
 		compareRankingTuples,
 		countPlayerControlTokens,
 		DISTRICTS,
@@ -19,7 +18,6 @@
 		hexKey,
 		hexNeighbors,
 		LEADER_BY_ID,
-		type FocusType,
 		type GameState,
 		type Move,
 		type TileSide,
@@ -41,6 +39,7 @@
 	} from "lucide-svelte";
 	import { FOCUS_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import { getExplorationControls, type ExplorationSelection } from "../lib/exploration-controls.js";
+	import { getTradeTokenReward, type TradeTokenPicker } from "../lib/trade-token-picker.js";
 	import DistrictIcon from "./DistrictIcon.svelte";
 	import GameIcon from "./GameIcon.svelte";
 
@@ -57,6 +56,10 @@
 		onMinimize: () => void;
 		onExploreChange: (nextIndex: number, nextSide: TileSide) => void;
 		onSubmit: (move: Move) => void;
+		tokenPicker?: TradeTokenPicker | null;
+		onConfirmTradeTokens?: () => void;
+		onUndoTradeToken?: () => void;
+		onResetTradeTokens?: () => void;
 	}
 
 	let {
@@ -72,15 +75,34 @@
 		onMinimize,
 		onExploreChange,
 		onSubmit,
+		tokenPicker = null,
+		onConfirmTradeTokens,
+		onUndoTradeToken,
+		onResetTradeTokens,
 	}: Props = $props();
-
-	let bonusTokA = $state<FocusType>("military");
-	let bonusTokB = $state<FocusType>("industry");
-	let commercialFocus = $state<FocusType>("economy");
 
 	const expectedSeat = $derived(getExpectedActor(gameState));
 	const isMyPrompt = $derived(viewerSeat !== undefined && expectedSeat === viewerSeat);
 	const pending = $derived(gameState.pending);
+	const tokenReward = $derived(getTradeTokenReward(gameState));
+	const rewardPicker = $derived(tokenPicker?.kind === tokenReward?.kind && tokenPicker?.player === tokenReward?.player ? tokenPicker : null);
+	const canPickTokens = $derived(isMyPrompt && !minimized && rewardPicker?.enabled === true);
+
+	function confirmTradeTokens(): void {
+		if (canPickTokens && rewardPicker?.complete) {
+			onConfirmTradeTokens?.();
+		}
+	}
+
+	function undoTradeToken(reset = false): void {
+		if (canPickTokens) {
+			if (reset) {
+				onResetTradeTokens?.();
+			} else {
+				onUndoTradeToken?.();
+			}
+		}
+	}
 
 	const allExplorePlacements = $derived(
 		pending?.kind === "exploreTile" ? getLegalExplorePlacements(gameState) : []
@@ -193,6 +215,65 @@
 	>
 		<Minus size={16} />
 	</button>
+{/snippet}
+
+{#snippet tradeTokenControls()}
+	{#if tokenReward}
+		<div class="cnd-reward-controls">
+			<div class="cnd-reward-summary" aria-live="polite" aria-atomic="true" data-token-selection>
+				<p class="cnd-dock-sub">
+					{#if tokenReward.kind === "commercialHub"}
+						{#if rewardPicker?.targets[0]}
+							<strong>{FOCUS_META[rewardPicker.targets[0]].label} selected.</strong> Click another card to change.
+						{:else}
+							Choose <strong>one Focus card below</strong> for +{tokenReward.amount} Trade Token{tokenReward.amount === 1 ? "" : "s"}.
+						{/if}
+					{:else if !rewardPicker?.targets.length}
+						Choose cards below for <strong>2 Trade Tokens</strong>, one at a time. The same card is allowed.
+					{:else if rewardPicker.targets.length === 1}
+						Token 1: <strong>{FOCUS_META[rewardPicker.targets[0]!].label}</strong>. Choose a card below for token 2 (the same card is allowed).
+					{:else}
+						<strong>{FOCUS_META[rewardPicker.targets[0]!].label} + {FOCUS_META[rewardPicker.targets[1]!].label}</strong> selected. Click a card to change token 2, or Undo to choose again.
+					{/if}
+				</p>
+				<p class="cnd-reward-note">
+					3 tokens per card.
+					{#if tokenReward.kind === "commercialHub"}
+						{#if rewardPicker?.spill}
+							{rewardPicker.spill} will spill automatically to other cards (shown below).
+						{:else}
+							Overflow goes automatically to other cards; tokens that cannot fit are lost.
+						{/if}
+					{:else}
+						Tokens that do not fit are lost, not moved to another card.
+					{/if}
+					{#if rewardPicker?.lost}
+						<strong class="cnd-reward-loss">{rewardPicker.lost} token{rewardPicker.lost === 1 ? "" : "s"} will be lost.</strong>
+					{:else if rewardPicker?.cards.every((card) => card.before === 3)}
+						<strong class="cnd-reward-loss">All cards are full: this reward cannot add tokens. Choose any card to continue.</strong>
+					{/if}
+				</p>
+			</div>
+			<div class="cnd-dock-controls">
+				{#if rewardPicker?.targets.length}
+					<button type="button" class="cnd-btn cnd-btn-sm" data-token-undo disabled={!canPickTokens} onclick={() => undoTradeToken()}>
+						<RotateCcw size={13} /> {tokenReward.kind === "bonusSlotOne" ? "Undo pick" : "Clear pick"}
+					</button>
+					{#if tokenReward.kind === "bonusSlotOne" && rewardPicker.targets.length > 1}
+						<button type="button" class="cnd-btn cnd-btn-sm" data-token-reset disabled={!canPickTokens} onclick={() => undoTradeToken(true)}>Reset picks</button>
+					{/if}
+				{/if}
+				<button type="button" class="cnd-btn cnd-btn-sm cnd-btn-primary cnd-reward-confirm" data-token-confirm disabled={!canPickTokens || !rewardPicker?.complete} onclick={confirmTradeTokens}>
+					<Check size={14} />
+					{#if rewardPicker?.complete && rewardPicker.lost > 0}
+						Confirm · {rewardPicker.received} gained, {rewardPicker.lost} lost
+					{:else}
+						Collect +{tokenReward.amount} Trade Token{tokenReward.amount === 1 ? "" : "s"}
+					{/if}
+				</button>
+			</div>
+		</div>
+	{/if}
 {/snippet}
 
 <!-- Keep the prompt DOM mounted: minimizing must not discard a choice, form
@@ -498,12 +579,16 @@
 <!-- 4. DISTRICT ACTIVATION PANEL (Non-blocking docked panel so map hexes stay visible!) -->
 {:else if pending?.kind === "districtActivation" && districtContext}
 	{@const ctx = districtContext}
-	<div class="cnd-dock-prompt" data-prompt-modal="districtActivation">
+	<div class="cnd-dock-prompt" class:cnd-reward-prompt={ctx.item.districtType === "commercialHub"} data-prompt-modal="districtActivation">
 		<div class="cnd-dock-head">
 			<DistrictIcon district={ctx.item.districtType} size={15} />
 			<strong class="cnd-serif">Activate {ctx.def.name} ({ctx.item.districtKey})</strong>
 			{@render minimizeControl()}
-			<span class="cnd-dock-sub">{ctx.player.name}: {ctx.def.description}</span>
+			{#if ctx.item.districtType === "commercialHub" && tokenReward}
+				<span class="cnd-dock-sub">+{tokenReward.amount} Trade Token{tokenReward.amount === 1 ? "" : "s"}{tokenReward.adjacencyBonus ? " · adjacent to water or a City-State" : ""}</span>
+			{:else}
+				<span class="cnd-dock-sub">{ctx.player.name}: {ctx.def.description}</span>
+			{/if}
 		</div>
 
 		{#if isMyPrompt}
@@ -517,21 +602,7 @@
 						Activate {ctx.def.name}
 					</button>
 				{:else if ctx.item.districtType === "commercialHub"}
-					<label class="cnd-inline-lbl">
-						Place Trade Token(s) on:
-						<select bind:value={commercialFocus}>
-							{#each ALL_FOCUS_TYPES as ft (ft)}
-								<option value={ft}>{FOCUS_META[ft].label}</option>
-							{/each}
-						</select>
-					</label>
-					<button
-						type="button"
-						class="cnd-btn cnd-btn-sm cnd-btn-primary"
-						onclick={() => onSubmit({ type: "resolveDistrict", targetFocus: commercialFocus })}
-					>
-						Collect Trade Tokens
-					</button>
+					{@render tradeTokenControls()}
 				{:else if ctx.item.districtType === "encampment"}
 					<button
 						type="button"
@@ -649,64 +720,40 @@
 		</div>
 	</div>
 
-<!-- 6. CAPITALISM BONUS SLOT-1 MODAL -->
+<!-- 6. CAPITALISM BONUS: the existing Focus Row remains available for token picks. -->
 {:else if pending?.kind === "bonusSlotOne"}
 	{@const p = gameState.players[pending.player]!}
-	<div class="cnd-modal-backdrop" data-prompt-modal="bonusSlotOne">
-		<div class="cnd-modal">
-			<div class="cnd-modal-head">
-				<Sparkles size={18} class="cnd-ico-gold" />
-				<h2 class="cnd-serif">Capitalism: Bonus Slot-1 Action</h2>
-				{@render minimizeControl()}
-			</div>
-			<p class="cnd-modal-sub">
-				{#if isMyPrompt}
-					Trigger a bonus Slot-1 Focus effect without resetting the card, or gain +2 Trade Tokens.
-				{:else}
-					Waiting on {p.name} to resolve Capitalism bonus...
-				{/if}
-			</p>
-
+	<div class="cnd-dock-prompt cnd-reward-prompt" data-prompt-modal="bonusSlotOne">
+		<div class="cnd-dock-head">
+			<Sparkles size={16} class="cnd-ico-gold" />
+			<strong class="cnd-serif">Capitalism: Bonus Slot-1 Action</strong>
+			{@render minimizeControl()}
+		</div>
+		{#if isMyPrompt}
 			<div class="cnd-bonus-opts">
 				{#each [0, 1] as idx (idx)}
 					{@const s = p.focusRow[idx]}
 					{#if s && s.focusType !== "economy"}
 						<button
 							type="button"
-							class="cnd-btn cnd-btn-primary"
-							disabled={!isMyPrompt}
-							onclick={() => onSubmit({ type: "resolveBonusSlotOne", choice: s.focusType })}
+							class="cnd-btn cnd-btn-sm"
+							disabled={!canPickTokens}
+							onclick={() => {
+								if (canPickTokens) {
+									onSubmit({ type: "resolveBonusSlotOne", choice: s.focusType });
+								}
+							}}
 						>
 							Resolve Slot-1 {FOCUS_META[s.focusType].label} ({getFocusCard(s.cardId).name})
 						</button>
 					{/if}
 				{/each}
 			</div>
-
-			<div class="cnd-bonus-tokens">
-				<span>Or gain +2 Trade Tokens on:</span>
-				<select bind:value={bonusTokA}>
-					{#each ALL_FOCUS_TYPES as ft (ft)}
-						<option value={ft}>{FOCUS_META[ft].label}</option>
-					{/each}
-				</select>
-				<span>+</span>
-				<select bind:value={bonusTokB}>
-					{#each ALL_FOCUS_TYPES as ft (ft)}
-						<option value={ft}>{FOCUS_META[ft].label}</option>
-					{/each}
-				</select>
-				<button
-					type="button"
-					class="cnd-btn"
-					disabled={!isMyPrompt}
-					onclick={() =>
-						onSubmit({ type: "resolveBonusSlotOne", choice: "tokens", tokenTargets: [bonusTokA, bonusTokB] })}
-				>
-					Take +2 Tokens
-				</button>
-			</div>
-		</div>
+			<p class="cnd-reward-note">Resolve a bonus effect above without resetting its card, or take Trade Tokens below.</p>
+			{@render tradeTokenControls()}
+		{:else}
+			<p class="cnd-dock-sub">Waiting on {p.name} to resolve Capitalism bonus...</p>
+		{/if}
 	</div>
 
 <!-- 7. LEADER DRAFT MODAL -->
@@ -1238,23 +1285,42 @@
 		margin-left: auto;
 	}
 
-	.cnd-inline-lbl {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		font-size: 13.5px;
-		color: var(--cnd-text-muted);
-		flex-wrap: wrap;
+	.cnd-reward-prompt {
+		width: min(660px, calc(100% - 24px));
+		min-width: 0;
+		gap: 10px;
+		padding: 12px 16px;
 	}
 
-	.cnd-inline-lbl select,
-	.cnd-bonus-tokens select {
-		background: var(--cnd-bg-panel-solid);
-		border: 1px solid var(--cnd-border);
-		border-radius: 6px;
-		padding: 8px 10px;
-		font-size: 13.5px;
-		color: var(--cnd-text);
+	.cnd-reward-prompt .cnd-dock-head {
+		padding-bottom: 8px;
+		font-size: 16px;
+	}
+
+	.cnd-reward-prompt .cnd-dock-sub {
+		margin: 0;
+	}
+
+	.cnd-reward-controls {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		width: 100%;
+	}
+
+	.cnd-reward-note {
+		margin: 4px 0 0;
+		font-size: 12px;
+		line-height: 1.4;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-reward-loss {
+		color: var(--cnd-danger);
+	}
+
+	.cnd-reward-confirm {
+		margin-left: auto;
 	}
 
 	.cnd-gov-choices {
@@ -1303,17 +1369,6 @@
 		display: flex;
 		gap: 8px;
 		flex-wrap: wrap;
-	}
-
-	.cnd-bonus-tokens {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		flex-wrap: wrap;
-		font-size: 13.5px;
-		color: var(--cnd-text-muted);
-		padding-top: 18px;
-		border-top: 1px solid var(--cnd-border-subtle);
 	}
 
 	.cnd-leader-grid {

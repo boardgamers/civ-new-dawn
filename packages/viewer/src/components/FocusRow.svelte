@@ -22,6 +22,7 @@
 		Trees,
 	} from "lucide-svelte";
 	import type { FocusHoverPreview } from "../lib/action-draft.svelte.js";
+	import type { TradeTokenPicker } from "../lib/trade-token-picker.js";
 	import { FOCUS_META, getFocusCardPreview, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import FocusCardArt from "./FocusCardArt.svelte";
 	import GameIcon from "./GameIcon.svelte";
@@ -36,6 +37,8 @@
 		hoverPreview?: FocusHoverPreview | null;
 		onSelectFocus: (focus: FocusType) => void;
 		onHoverFocus?: (focus: FocusType | null) => void;
+		tokenPicker?: TradeTokenPicker | null;
+		onPickTradeToken?: (focus: FocusType) => void;
 	}
 
 	let {
@@ -48,7 +51,24 @@
 		hoverPreview = null,
 		onSelectFocus,
 		onHoverFocus,
+		tokenPicker = null,
+		onPickTradeToken,
 	}: Props = $props();
+
+	const rewardPicker = $derived(tokenPicker?.player === player.seat ? tokenPicker : null);
+	const pickingTokens = $derived(rewardPicker !== null);
+
+	function selectCard(focus: FocusType): void {
+		if (pickingTokens) {
+			if (rewardPicker?.enabled) {
+				onPickTradeToken?.(focus);
+			}
+			return;
+		}
+		if (canAct) {
+			onSelectFocus(focus);
+		}
+	}
 
 	const deployedArmies = $derived(getPlayerUnits(gameState, player.seat, "army").length);
 	const restingArmies = $derived(Math.max(0, player.maxArmies - deployedArmies));
@@ -78,26 +98,28 @@
 	const activeGov = $derived(player.government ? GOVERNMENTS[player.government] : null);
 
 	const hoveredIdx = $derived.by(() => {
-		if (!hoveredFocus || !canAct || selectedFocus !== null) {
+		if (pickingTokens || !hoveredFocus || !canAct || selectedFocus !== null) {
 			return -1;
 		}
 		return player.focusRow.findIndex((s) => s.focusType === hoveredFocus);
 	});
 </script>
 
-<section class="cnd-focus-dock" data-tutorial="focus-row" aria-label="6-Slot Focus Row">
+<section class="cnd-focus-dock" class:token-picking={pickingTokens} data-token-picker={pickingTokens || undefined} data-tutorial="focus-row" aria-label={pickingTokens ? "Choose Trade Token recipients in the Focus Row" : "6-Slot Focus Row"}>
 
 	<div class="cnd-focus-scroll cnd-scroll">
 		<div class="cnd-focus-grid">
 			{#each player.focusRow as slot, idx (slot.focusType)}
 				{@const rawSlotVal = FOCUS_BAR_SLOT_VALUES[idx] ?? 1}
-				{@const cardPreview = getFocusCardPreview(gameState, player, slot, selectedFocus, spendTokens)}
+				{@const cardPreview = getFocusCardPreview(gameState, player, slot, pickingTokens ? null : selectedFocus, pickingTokens ? 0 : spendTokens)}
 				{@const effSlotVal = cardPreview.effectiveSlot}
 				{@const terrainSlot = SLOT_TERRAIN_LABELS[idx]!}
 				{@const card = getFocusCard(slot.cardId)}
 				{@const meta = FOCUS_META[slot.focusType]}
-				{@const isSelected = selectedFocus === slot.focusType}
-				{@const isHovered = hoveredFocus === slot.focusType && canAct && selectedFocus === null}
+				{@const tokenPreview = rewardPicker?.cards.find((preview) => preview.focus === slot.focusType)}
+				{@const tokenSelected = rewardPicker?.targets.includes(slot.focusType) ?? false}
+				{@const isSelected = pickingTokens ? tokenSelected : selectedFocus === slot.focusType}
+				{@const isHovered = !pickingTokens && hoveredFocus === slot.focusType && canAct && selectedFocus === null}
 				{@const willShiftRight = hoveredIdx > 0 && idx < hoveredIdx}
 				{@const hasGov = activeGov?.focusType === slot.focusType}
 				{@const conqueredCs = conqueredCityStatesByFocus[slot.focusType]}
@@ -108,29 +130,32 @@
 					class:selected={isSelected}
 					class:hovered={isHovered}
 					class:will-shift={willShiftRight}
-					class:playable={canAct}
+					class:playable={canAct && !pickingTokens}
+					class:token-recipient={pickingTokens}
 					data-focus-card={slot.focusType}
 					data-tutorial={`focus-card-${slot.focusType}`}
 					style={`--card-accent: ${meta.colorVar};`}
-					disabled={!canAct}
-					onclick={() => onSelectFocus(slot.focusType)}
+					disabled={pickingTokens ? !rewardPicker?.enabled : !canAct}
+					aria-pressed={pickingTokens ? tokenSelected : undefined}
+					aria-label={pickingTokens ? `${meta.label}: ${slot.tradeTokens}/3 Trade Tokens${tokenPreview?.incoming ? `, incoming +${tokenPreview.incoming}, becomes ${tokenPreview.after}/3` : ""}${tokenSelected ? ", selected recipient" : ""}. Choose for this reward, not a Focus action.` : undefined}
+					onclick={() => selectCard(slot.focusType)}
 					onmouseenter={() => {
-						if (canAct && selectedFocus === null) {
+						if (!pickingTokens && canAct && selectedFocus === null) {
 							onHoverFocus?.(slot.focusType);
 						}
 					}}
 					onmouseleave={() => {
-						if (hoveredFocus === slot.focusType) {
+						if (!pickingTokens && hoveredFocus === slot.focusType) {
 							onHoverFocus?.(null);
 						}
 					}}
 					onfocus={() => {
-						if (canAct && selectedFocus === null) {
+						if (!pickingTokens && canAct && selectedFocus === null) {
 							onHoverFocus?.(slot.focusType);
 						}
 					}}
 					onblur={() => {
-						if (hoveredFocus === slot.focusType) {
+						if (!pickingTokens && hoveredFocus === slot.focusType) {
 							onHoverFocus?.(null);
 						}
 					}}
@@ -229,10 +254,15 @@
 							title={`${slot.tradeTokens} / 3 Trade Tokens on ${meta.label}. Each token shifts Culture, Economy, Military, or Science one slot right (maximum strength 5); Economy/Military movement follows that strength. Industry gains +1 Wonder Production and Growth gains +1 reinforcement instead, without raising terrain strength.`}
 						>
 							{#each [0, 1, 2] as pipIdx (pipIdx)}
-								<span class="cnd-token-pip" class:filled={pipIdx < slot.tradeTokens}></span>
+								<span
+									class="cnd-token-pip"
+									class:filled={pipIdx < slot.tradeTokens}
+									class:incoming={!!tokenPreview && pipIdx >= slot.tradeTokens && pipIdx < tokenPreview.after}
+									aria-hidden="true"
+								></span>
 							{/each}
-							{#if slot.tradeTokens > 0}
-								<span class="cnd-token-num cnd-num">{slot.tradeTokens}</span>
+							{#if pickingTokens || slot.tradeTokens > 0}
+								<span class="cnd-token-num cnd-num">{slot.tradeTokens}{pickingTokens ? "/3" : ""}</span>
 							{/if}
 						</div>
 
@@ -281,6 +311,18 @@
 							</span>
 						{/if}
 					</div>
+					{#if tokenPreview}
+						<div class="cnd-token-preview" data-token-preview={slot.focusType}>
+							{#if tokenSelected}<strong>Chosen</strong>{/if}
+							{#if tokenPreview.incoming > 0}
+								<span>{tokenPreview.spill > 0 ? "Auto " : ""}+{tokenPreview.incoming} → {tokenPreview.after}/3</span>
+							{:else if slot.tradeTokens === 3}
+								<span>Full</span>
+							{:else if !tokenSelected}
+								<span>Choose recipient</span>
+							{/if}
+						</div>
+					{/if}
 				</button>
 			{/each}
 		</div>
@@ -367,6 +409,42 @@
 	.cnd-focus-card:disabled {
 		opacity: 0.78;
 		cursor: default;
+	}
+
+	.cnd-focus-card.token-recipient.selected {
+		transform: none;
+		border-color: #9c7435;
+		box-shadow: 0 0 0 2px #9c7435, 0 5px 12px #00000028;
+	}
+
+	.cnd-focus-card.token-recipient:not(:disabled):hover {
+		border-color: #9c7435;
+	}
+
+	.cnd-focus-card:focus-visible {
+		outline: 3px solid var(--card-accent);
+		outline-offset: 3px;
+	}
+
+	.cnd-token-preview {
+		display: flex;
+		gap: 6px;
+		align-items: center;
+		flex-wrap: wrap;
+		min-height: 23px;
+		padding-top: 4px;
+		border-top: 1px solid var(--cnd-border-subtle);
+		font-size: 11px;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-token-preview strong {
+		color: #72531e;
+	}
+
+	.cnd-token-pip.incoming {
+		border: 2px dashed #87611f;
+		background: #f7e2a455;
 	}
 
 	.cnd-slot-rail {

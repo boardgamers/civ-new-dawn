@@ -11,6 +11,7 @@ import {
 	type Terrain,
 } from "civ-new-dawn-engine";
 import * as THREE from "three";
+import { livePieceKey } from "./map-live-motion.js";
 import type { ExplorePreviewHex } from "../components/HexMap.svelte";
 import { createCityArchitectureFactory } from "./map3d-city-architecture.js";
 import { createWonderArchitectureFactory } from "./map3d-wonder-architecture.js";
@@ -735,6 +736,8 @@ function createFortFactory3D(tracker: ResourceTracker, stoneWallMat: THREE.Mater
 
 export interface BoardBuildResult {
 	group: THREE.Group;
+	/** Actual board models indexed independently of their current hex/stack position. */
+	pieces: Map<string, THREE.Group>;
 	pickMeshes: THREE.Mesh[];
 	bounds: { cx: number; cz: number; radius: number; fitPoints: THREE.Vector3[] };
 }
@@ -748,6 +751,7 @@ export function buildBoard3D(
 	tracker: ResourceTracker
 ): BoardBuildResult {
 	const group = new THREE.Group();
+	const pieces = new Map<string, THREE.Group>();
 	const pickMeshes: THREE.Mesh[] = [];
 	const spaces = Object.values(gameState.map);
 
@@ -865,7 +869,13 @@ export function buildBoard3D(
 			unitsByKey.set(k, [u]);
 		}
 	}
-	const barbKeys = new Set<HexKey>(gameState.barbarians.map((b) => hexKey(b.pos)));
+	const barbsByKey = new Map<HexKey, typeof gameState.barbarians>();
+	for (const barbarian of gameState.barbarians) {
+		const key = hexKey(barbarian.pos);
+		const list = barbsByKey.get(key) ?? [];
+		list.push(barbarian);
+		barbsByKey.set(key, list);
+	}
 
 	const fitPoints: THREE.Vector3[] = [];
 	let minX = Infinity;
@@ -921,7 +931,7 @@ export function buildBoard3D(
 		terrainAssets.addLandscape(group, sp.coord, sp.terrain, {
 			hasCenterPiece,
 			resource: !!sp.resource,
-			hasUnits: unitsByKey.has(sp.key) || barbKeys.has(sp.key),
+			hasUnits: unitsByKey.has(sp.key) || barbsByKey.has(sp.key),
 			hasBuiltWonder,
 		});
 		// Sculpted Resources
@@ -1052,8 +1062,8 @@ export function buildBoard3D(
 			group.add(cityGroup);
 		}
 
-		// Barbarian Pawn
-		if (barbKeys.has(sp.key)) {
+		// Barbarian pawns keep individual identities even when sharing a hex.
+		for (const barbarian of barbsByKey.get(sp.key) ?? []) {
 			const bGroup = new THREE.Group();
 			const base = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 8)), barbBodyMat);
 			base.position.y = 0.06;
@@ -1071,6 +1081,8 @@ export function buildBoard3D(
 			hornR.rotation.z = -0.55;
 			bGroup.add(hornR);
 			bGroup.position.set(x, topY, z);
+			bGroup.userData.livePieceKey = livePieceKey({ id: barbarian.id, kind: "barbarian" });
+			pieces.set(bGroup.userData.livePieceKey, bGroup);
 			group.add(bGroup);
 		}
 
@@ -1096,6 +1108,8 @@ export function buildBoard3D(
 				uGroup.add(createUnitPiece3D(unit.kind, pMat, goldMat, terrainAssets.woodMat, tracker));
 
 				uGroup.position.set(x + ox, topY, z + oz);
+				uGroup.userData.livePieceKey = livePieceKey(unit);
+				pieces.set(uGroup.userData.livePieceKey, uGroup);
 				group.add(uGroup);
 			}
 		}
@@ -1105,7 +1119,7 @@ export function buildBoard3D(
 	// lines: full-hex outlines belong exclusively to the action overlay layer.
 
 	if (!Number.isFinite(minX)) {
-		return { group, pickMeshes, bounds: { cx: 0, cz: 0, radius: 6, fitPoints } };
+		return { group, pieces, pickMeshes, bounds: { cx: 0, cz: 0, radius: 6, fitPoints } };
 	}
 
 	const cx = (minX + maxX) / 2;
@@ -1114,7 +1128,7 @@ export function buildBoard3D(
 	const spanZ = maxZ - minZ + 2.5;
 	const radius = Math.max(4.5, Math.hypot(spanX, spanZ) * 0.5);
 
-	return { group, pickMeshes, bounds: { cx, cz, radius, fitPoints } };
+	return { group, pieces, pickMeshes, bounds: { cx, cz, radius, fitPoints } };
 }
 
 function addResourcePiece3D(

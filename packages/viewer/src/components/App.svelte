@@ -36,7 +36,16 @@
 	import { buildBarbarianOverlayHighlights, computeBarbarianForecast } from "../lib/barbarian-forecast.js";
 	import { remainingUndoSeconds } from "../lib/platform-undo.js";
 	import { getSelectedExplorationPlacement } from "../lib/exploration-controls.js";
+	import {
+		getTradeTokenPicker,
+		pickTradeTokenTarget,
+		tradeTokenPickerKey,
+		tradeTokenRewardMove,
+	} from "../lib/trade-token-picker.js";
 	import { soundEngine } from "../lib/sound.js";
+	import { LiveFeedbackTracker } from "../lib/live-feedback.js";
+	import type { LiveFeedbackBatch } from "../lib/live-feedback-types.js";
+	import LiveFeedback from "./LiveFeedback.svelte";
 	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
 	import ActionTray from "./ActionTray.svelte";
 	import BarbarianGuide from "./BarbarianGuide.svelte";
@@ -104,6 +113,23 @@
 
 	const gameState = $derived(store.displayState);
 	const viewerSeat = $derived(store.playerIndex);
+	const feedbackTracker = new LiveFeedbackTracker();
+	let feedback = $state.raw<LiveFeedbackBatch | null>(null);
+	// Compare presented states, not raw arrivals: paced live recap frames must not
+	// animate a future destination over an older board. Navigation only rebases.
+	$effect(() => {
+		const batch = feedbackTracker.observe(
+			gameState,
+			!store.replayActive && (!store.recapActive || store.recapLiveAuto) && !store.isAnalysis,
+			viewerSeat
+		);
+		const remaining = batch ? 4400 - (Date.now() - batch.createdAt) : 0;
+		feedback = remaining > 0 ? batch : null;
+		if (remaining > 0) {
+			const timer = setTimeout(() => { feedback = null; }, remaining);
+			return () => clearTimeout(timer);
+		}
+	});
 	const canUndoSameTurnStep = $derived(
 		!store.replayActive &&
 			!store.recapActive &&
@@ -138,6 +164,46 @@
 		!store.movePending && !store.tutorialBlocked && !gameState.ended &&
 		viewerSeat !== undefined && expectedSeat === viewerSeat
 	);
+
+	// Reward picks are a local draft, independent of Focus actions and scoped to this exact prompt/history.
+	const tokenPickerIdentity = $derived(tradeTokenPickerKey(
+		gameState,
+		viewerSeat,
+		`${store.replayActive}:${store.replayIndex}:${store.recapActive}:${store.recapIndex}`
+	));
+	let tokenSelection = $state<{ key: string; targets: FocusType[] }>({ key: "", targets: [] });
+	const tokenPicker = $derived(store.replayActive || store.recapActive ? null : getTradeTokenPicker(
+		gameState,
+		viewerSeat,
+		tokenSelection.key === tokenPickerIdentity ? tokenSelection.targets : [],
+		!canResolvePrompt
+	));
+	$effect(() => {
+		if (tokenSelection.key !== tokenPickerIdentity) {
+			tokenSelection = { key: tokenPickerIdentity, targets: [] };
+		}
+	});
+
+	function handlePickTradeToken(focus: FocusType): void {
+		if (!tokenPicker?.enabled) {
+			return;
+		}
+		tokenSelection = { key: tokenPickerIdentity, targets: pickTradeTokenTarget(tokenPicker, focus) };
+		hoveredFocus = null;
+	}
+
+	function handleUndoTradeToken(reset = false): void {
+		if (tokenPicker?.enabled) {
+			tokenSelection = { key: tokenPickerIdentity, targets: reset ? [] : tokenPicker.targets.slice(0, -1) };
+		}
+	}
+
+	function handleConfirmTradeTokens(): void {
+		const move = tradeTokenRewardMove(tokenPicker);
+		if (move) {
+			submitPrompt(move);
+		}
+	}
 
 	// Only a genuinely new/changed choice comes forward automatically. Viewer-only
 	// changes (theme, map view, drawer state) must not restore a minimized prompt.
@@ -714,6 +780,7 @@
 			{#if store.mapView === "3d"}
 				<HexMap3D
 					state={gameState}
+					{feedback}
 					preferences={store.preferences}
 					{highlights}
 					{previewPath}
@@ -742,6 +809,7 @@
 			{:else}
 				<HexMap
 					state={gameState}
+					{feedback}
 					preferences={store.preferences}
 					{highlights}
 					{previewPath}
@@ -818,6 +886,8 @@
 				onSelectPlayer={(seat) => (selectedPlayerId = seat)}
 				onFocusPlayer={handleFocusPlayer}
 			/>
+
+			<LiveFeedback {feedback} players={gameState.players} preferences={store.preferences} />
 
 			<!-- Shared Floating Hex Inspector: Hover Preview & Click-to-Pin Detail Card (bottom-left — 3D & 2D) -->
 			{#if activeInspectSpace}
@@ -951,6 +1021,10 @@
 						exploreSide = nextSide;
 					}}
 					onSubmit={submitPrompt}
+					{tokenPicker}
+					onConfirmTradeTokens={handleConfirmTradeTokens}
+					onUndoTradeToken={() => handleUndoTradeToken()}
+					onResetTradeTokens={() => handleUndoTradeToken(true)}
 				/>
 			{/if}
 
@@ -1006,6 +1080,8 @@
 			hoveredFocus={activeHoveredFocus}
 			hoverPreview={focusHoverPreview}
 			onSelectFocus={handleSelectFocus}
+			{tokenPicker}
+			onPickTradeToken={handlePickTradeToken}
 			onHoverFocus={(focus) => {
 				if (focus !== null && focus !== hoveredFocus && canPlayFocusCard && draft.selectedFocus === null) {
 					soundEngine.play("hover");

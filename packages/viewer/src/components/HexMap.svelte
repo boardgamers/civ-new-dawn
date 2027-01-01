@@ -13,7 +13,19 @@
 		type Terrain,
 	} from "civ-new-dawn-engine";
 	import { Columns3, Droplet, Flame, Gem, LocateFixed, Minus, Plus } from "lucide-svelte";
+	import { onMount, untrack } from "svelte";
 	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
+	import type { LiveFeedbackBatch } from "../lib/live-feedback-types.js";
+	import LiveMapLabels from "../lib/LiveMapLabels.svelte";
+	import { MapLiveLabelQueue, type MapLiveLabel } from "../lib/map-live-labels.js";
+	import {
+		LivePieceAnimator,
+		MapFeedbackGate,
+		livePieceKey,
+		map2dPiecePlacements,
+		type MapPiecePlacement,
+		type MapPieceTarget,
+	} from "../lib/map-live-motion.js";
 	import {
 		DISTRICT_META,
 		FOCUS_META,
@@ -51,6 +63,7 @@
 		inspectedKey?: HexKey | null;
 		hoveredPlayer?: number | null;
 		focusCoord?: FocusCoordRequest | null;
+		feedback?: LiveFeedbackBatch | null;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
 		onBackgroundClick?: () => void;
@@ -67,6 +80,7 @@
 		inspectedKey = null,
 		hoveredPlayer = null,
 		focusCoord = null,
+		feedback = null,
 		onHexClick,
 		onHexHover,
 		onBackgroundClick,
@@ -91,6 +105,161 @@
 
 	const colorBlind = $derived(isColorBlindMode(preferences));
 	const spaces = $derived(Object.values(gameState.map));
+	const piecePlacements = $derived(map2dPiecePlacements(gameState));
+	const pieceElements = new Map<string, SVGGElement>();
+	const pieceAnimator = new LivePieceAnimator();
+	const feedbackGate = new MapFeedbackGate();
+	let lastPlacements: Map<string, MapPiecePlacement> | null = null;
+	let previousPiecePositions = new Map<string, MapPiecePlacement>();
+	let lastPreferences: ViewerPreferences | null = null;
+	let reducedMotion = $state(false);
+	let motionReady = $state(false);
+	let liveMovementCount = $state(0);
+	let liveLabels = $state.raw<MapLiveLabel[]>([]);
+	const labelQueue = new MapLiveLabelQueue((labels) => {
+		liveLabels = labels;
+	});
+	let movementRaf = 0;
+
+	function registerLivePiece(node: SVGGElement, key: string) {
+		pieceElements.set(key, node);
+		return {
+			destroy: () => {
+				if (pieceElements.get(key) === node) {
+					pieceElements.delete(key);
+				}
+			},
+		};
+	}
+
+	function settleLiveMotion(): void {
+		if (movementRaf) {
+			cancelAnimationFrame(movementRaf);
+		}
+		movementRaf = 0;
+		pieceAnimator.settle();
+		liveMovementCount = 0;
+	}
+
+	function clearLiveFeedback(): void {
+		settleLiveMotion();
+		labelQueue.clear();
+	}
+
+	function tickLiveMovement(): void {
+		movementRaf = 0;
+		if (document.hidden || reducedMotion) {
+			settleLiveMotion();
+			return;
+		}
+		pieceAnimator.update(Date.now());
+		liveMovementCount = pieceAnimator.count;
+		if (pieceAnimator.active) {
+			movementRaf = requestAnimationFrame(tickLiveMovement);
+		}
+	}
+
+	$effect(() => {
+		if (!motionReady) {
+			return;
+		}
+		const st = gameState;
+		const placements = piecePlacements;
+		const prefs = preferences;
+		const batch = feedback;
+		const reduced = reducedMotion;
+		untrack(() => {
+			if (lastPlacements !== placements || lastPreferences !== prefs) {
+				settleLiveMotion();
+				previousPiecePositions = lastPlacements ?? new Map();
+				lastPlacements = placements;
+				lastPreferences = prefs;
+			}
+			if (!batch || batch.afterLogLength !== st.log.length) {
+				clearLiveFeedback();
+				return;
+			}
+			const fresh = feedbackGate.claim(batch, st.log.length);
+			if (document.hidden) {
+				clearLiveFeedback();
+				return;
+			}
+			if (reduced) {
+				settleLiveMotion();
+			}
+			if (!fresh) {
+				return;
+			}
+			labelQueue.add(batch);
+			const targets = new Map<string, MapPieceTarget>();
+			for (const [key, placement] of placements) {
+				targets.set(key, {
+					...placement,
+					apply(position, scale) {
+						const node = pieceElements.get(key);
+						if (!node) {
+							return;
+						}
+						if (scale === 1 && position.x === placement.position.x && position.y === placement.position.y) {
+							node.removeAttribute("transform");
+							return;
+						}
+						node.setAttribute(
+							"transform",
+							`translate(${position.x},${position.y}) scale(${scale}) translate(${-placement.position.x},${-placement.position.y})`
+						);
+					},
+				});
+			}
+			pieceAnimator.start(
+				batch,
+				targets,
+				previousPiecePositions,
+				(coord) => {
+					return st.map[hexKey(coord)] ? { ...hexToPixel(coord), z: 0 } : null;
+				},
+				Date.now(),
+				{ reducedMotion: reduced, popOffset: { x: 0, y: 7, z: 0 } }
+			);
+			liveMovementCount = pieceAnimator.count;
+			if (pieceAnimator.active && !movementRaf) {
+				movementRaf = requestAnimationFrame(tickLiveMovement);
+			}
+		});
+	});
+
+	onMount(() => {
+		const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const syncPreference = () => {
+			reducedMotion = preference.matches;
+			if (reducedMotion) {
+				settleLiveMotion();
+			}
+		};
+		const onVisibilityChange = () => {
+			if (document.hidden) {
+				clearLiveFeedback();
+			}
+		};
+		syncPreference();
+		motionReady = true;
+		preference.addEventListener("change", syncPreference);
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		return () => {
+			preference.removeEventListener("change", syncPreference);
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			clearLiveFeedback();
+			pieceElements.clear();
+		};
+	});
+
+	function projectLiveLabel(coord: HexCoord): { x: number; y: number } | null {
+		if (!gameState.map[hexKey(coord)]) {
+			return null;
+		}
+		const point = hexToPixel(coord);
+		return { x: panX + point.x * zoom, y: panY + point.y * zoom };
+	}
 
 	// Compute SVG bounds for all existing + preview hexes
 	const boardBounds = $derived.by(() => {
@@ -165,12 +334,15 @@
 		return map;
 	});
 
-	const barbByKey = $derived.by(() => {
-		const set = new Set<HexKey>();
-		for (const b of gameState.barbarians) {
-			set.add(hexKey(b.pos));
+	const barbsByKey = $derived.by(() => {
+		const map = new Map<HexKey, typeof gameState.barbarians>();
+		for (const barbarian of gameState.barbarians) {
+			const key = hexKey(barbarian.pos);
+			const list = map.get(key) ?? [];
+			list.push(barbarian);
+			map.set(key, list);
 		}
-		return set;
+		return map;
 	});
 
 	// Compute outer seams between different map tiles for authentic tabletop tile definition
@@ -465,6 +637,7 @@
 	bind:this={containerEl}
 	class="cnd-map-stage"
 	data-map-view-active="2d"
+	data-live-animation-count={liveMovementCount}
 	data-action-preview-count={piecePreviews.length}
 	class:dragging
 	role="application"
@@ -921,9 +1094,9 @@
 						</g>
 					{/if}
 
-					<!-- Barbarians -->
-					{#if barbByKey.has(sp.key)}
-						<g filter="url(#cnd-piece-shadow)">
+					<!-- Actual barbarian pieces retain their public IDs for live movement. -->
+					{#each barbsByKey.get(sp.key) ?? [] as barbarian (barbarian.id)}
+						<g filter="url(#cnd-piece-shadow)" use:registerLivePiece={livePieceKey({ id: barbarian.id, kind: "barbarian" })} data-live-entity={`barbarian:${barbarian.id}`} data-barbarian-id={barbarian.id}>
 							<circle cx={pt.x} cy={pt.y} r="13" fill="#2b0c0e" stroke="#f05252" stroke-width="2.2" />
 							<path
 								d={`M ${pt.x - 6} ${pt.y - 6} L ${pt.x + 6} ${pt.y + 6} M ${pt.x + 6} ${pt.y - 6} L ${pt.x - 6} ${pt.y + 6}`}
@@ -933,18 +1106,18 @@
 							/>
 							<circle cx={pt.x} cy={pt.y} r="3" fill="#ffe2e2" />
 						</g>
-					{/if}
+					{/each}
 
 					<!-- Armies & Caravans -->
 					{#if unitsByKey.has(sp.key)}
 						{@const hexUnits = unitsByKey.get(sp.key) ?? []}
-						{@const hasCenter = sp.city !== undefined || sp.district !== undefined || sp.fort !== undefined || sp.cityState !== undefined}
-						{#each hexUnits as unit, uIdx (unit.id)}
+						{#each hexUnits as unit (unit.id)}
 							{@const uCol = seatColor(unit.owner)}
 							{@const isSel = selectedUnitId === unit.id}
-							{@const ox = hasCenter ? (uIdx % 2 === 0 ? 15 : -15) : (hexUnits.length > 1 ? (uIdx === 0 ? -11 : 11) : 0)}
-							{@const oy = hasCenter ? (uIdx < 2 ? 12 : -12) : 0}
-							<g filter="url(#cnd-piece-shadow)">
+							{@const placement = piecePlacements.get(livePieceKey(unit))!}
+							{@const ox = placement.position.x - pt.x}
+							{@const oy = placement.position.y - pt.y}
+							<g filter="url(#cnd-piece-shadow)" use:registerLivePiece={livePieceKey(unit)} data-live-entity={`unit:${unit.id}`} data-unit-id={unit.id}>
 								{#if isSel}
 									<circle cx={pt.x + ox} cy={pt.y + oy} r="15" fill="none" stroke="#f0cd78" stroke-width="2.6" />
 								{/if}
@@ -1090,6 +1263,8 @@
 	{#if piecePreviews.length > 0}
 		<div class="cnd-piece-preview-note" role="status">Translucent pieces · unconfirmed</div>
 	{/if}
+
+	<LiveMapLabels labels={liveLabels} {reducedMotion} project={projectLiveLabel} />
 
 	<!-- Map Zoom & Fit Controls (top-right, shared theme styling with 3D) -->
 	<div class="cnd-map-controls">
