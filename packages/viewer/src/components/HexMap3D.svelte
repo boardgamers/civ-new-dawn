@@ -29,6 +29,7 @@
 		FOCUS_META,
 		getPlayerColor,
 		getPlayerOwnedHexKeys,
+		getPlayerSymbol,
 		isColorBlindMode,
 		type FocusCoordRequest,
 		type HexHighlight,
@@ -50,6 +51,7 @@
 		focusCoord?: FocusCoordRequest | null;
 		showHighlightLabels?: boolean;
 		darkTheme?: boolean;
+		paused?: boolean;
 		onHexClick: (space: MapSpace) => void;
 		onHexHover?: (space: MapSpace | null) => void;
 		onBackgroundClick?: () => void;
@@ -69,6 +71,7 @@
 		focusCoord = null,
 		showHighlightLabels = false,
 		darkTheme = true,
+		paused = false,
 		onHexClick,
 		onHexHover,
 		onBackgroundClick,
@@ -82,6 +85,11 @@
 	let ready = $state(false);
 	let boardRebuilds = 0;
 	let boardRebuildCount = $state(0);
+	let lastBoardVisualKey = "";
+	let lastOverlayKey = "";
+	let lastPiecePreviewKey = "";
+	let lastPulseRenderMs = 0;
+	let needsRender = true;
 
 	// Three.js persistent core objects (non-reactive for zero Svelte proxy overhead)
 	let renderer: THREE.WebGLRenderer | null = null;
@@ -331,11 +339,43 @@
 		updateProjectedFlags();
 	});
 
-	function renderNow(): void {
-		if (renderer && scene && camera) {
-			renderer.render(scene, camera);
-			updateProjectedFlags();
+	function markRenderDirty(): void {
+		needsRender = true;
+	}
+
+	function computeBoardVisualKey(
+		st: GameState,
+		prefs: ViewerPreferences | null,
+		isDark: boolean,
+		selUnit: string | null
+	): string {
+		const parts: string[] = [isDark ? "1" : "0", selUnit ?? "", isColorBlindMode(prefs) ? "1" : "0"];
+		for (const p of st.players) {
+			parts.push(
+				`${p.seat}:${p.leader}:${p.dropped ? 1 : 0}:${getPlayerColor(p, prefs)}:${getPlayerSymbol(p.seat, prefs)}`
+			);
 		}
+		for (const t of st.placedTiles) {
+			parts.push(`T:${t.tileId}:${t.side}:${t.rotation}:${t.anchor.q},${t.anchor.r}`);
+		}
+		for (const sp of Object.values(st.map)) {
+			parts.push(
+				`H:${sp.key}:${sp.terrain}:${sp.tileId}:${sp.resource ?? ""}:${sp.naturalWonder ?? ""}:${
+					sp.control ? `${sp.control.owner}${sp.control.reinforced ? "R" : ""}` : ""
+				}:${sp.city ? `${sp.city.owner}${sp.city.isCapital ? "C" : ""}${sp.city.wonders.join(",")}` : ""}:${
+					sp.district ? `${sp.district.owner}:${sp.district.type}` : ""
+				}:${sp.fort ? String(sp.fort.owner) : ""}:${
+					sp.cityState ? `${sp.cityState.id}:${String(sp.cityState.conqueredBy ?? "")}` : ""
+				}`
+			);
+		}
+		for (const u of st.units) {
+			parts.push(`U:${u.id}:${u.owner}:${u.kind}:${u.pos.q},${u.pos.r}`);
+		}
+		for (const b of st.barbarians) {
+			parts.push(`B:${b.id}:${b.pos.q},${b.pos.r}`);
+		}
+		return parts.join("|");
 	}
 
 	// Smooth damped spherical camera state
@@ -506,21 +546,25 @@
 			curPolar = dstPolar;
 			updateCameraTransform();
 		}
+		markRenderDirty();
 	}
 
 	function zoomBy(factor: number): void {
 		cameraIsFitted = false;
 		dstDist = Math.max(MIN_DIST, Math.min(MAX_DIST, dstDist * factor));
+		markRenderDirty();
 	}
 
 	function rotateStep(): void {
 		cameraIsFitted = false;
 		dstAzimuth += Math.PI / 4;
+		markRenderDirty();
 	}
 
 	function toggleTilt(): void {
 		cameraIsFitted = false;
 		dstPolar = dstPolar > 0.56 ? 0.36 : DEFAULT_POLAR;
+		markRenderDirty();
 	}
 
 	function applyThemeToScene(isDark: boolean): void {
@@ -556,13 +600,21 @@
 		}
 		groundGroup = buildTabletopGround(isDark, groundTracker);
 		scene.add(groundGroup);
-		renderNow();
+		if (renderer) {
+			renderer.shadowMap.needsUpdate = true;
+		}
+		markRenderDirty();
 	}
 
 	function rebuildBoard(st: GameState, prefs: ViewerPreferences | null, isDark: boolean, selUnit: string | null): void {
 		if (!scene) {
 			return;
 		}
+		const visualKey = computeBoardVisualKey(st, prefs, isDark, selUnit);
+		if (boardGroup && visualKey === lastBoardVisualKey) {
+			return;
+		}
+		lastBoardVisualKey = visualKey;
 		if (boardGroup) {
 			scene.remove(boardGroup);
 			boardTracker.disposeAll();
@@ -594,7 +646,10 @@
 			initializedMapSig = sig;
 			fitToBoard(true);
 		}
-		renderNow();
+		if (renderer) {
+			renderer.shadowMap.needsUpdate = true;
+		}
+		markRenderDirty();
 	}
 
 	function rebuildOverlays(
@@ -611,6 +666,24 @@
 		if (!scene) {
 			return;
 		}
+		const overlayParts: string[] = [isDark ? "1" : "0", hovKey ?? "", inspKey ?? "", hovPlayerCol];
+		for (const [k, v] of hl) {
+			overlayParts.push(`H:${k}:${v.kind}:${v.label ?? ""}`);
+		}
+		for (const c of path) {
+			overlayParts.push(`P:${c.q},${c.r}`);
+		}
+		for (const g of ghosts) {
+			overlayParts.push(`G:${g.coord.q},${g.coord.r}:${g.terrain}`);
+		}
+		for (const k of hovPlayerHexes) {
+			overlayParts.push(`O:${k}`);
+		}
+		const overlayKey = overlayParts.join("|");
+		if (overlayGroup && overlayKey === lastOverlayKey) {
+			return;
+		}
+		lastOverlayKey = overlayKey;
 		if (overlayGroup) {
 			scene.remove(overlayGroup);
 			overlayTracker.disposeAll();
@@ -633,7 +706,7 @@
 		targetMaterials = built.targetMaterials;
 		animateTargetHighlights(targetMaterials, performance.now(), reducedMotion);
 		scene.add(overlayGroup);
-		renderNow();
+		markRenderDirty();
 	}
 
 	function resizeRenderer(): void {
@@ -655,7 +728,7 @@
 		if (cameraIsFitted && boardBounds.fitPoints.length > 0) {
 			fitToBoard(true);
 		}
-		renderNow();
+		markRenderDirty();
 	}
 
 	function pickHexAtClientPos(clientX: number, clientY: number): HexKey | null {
@@ -808,6 +881,8 @@
 			});
 			r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 			r.shadowMap.enabled = true;
+			r.shadowMap.autoUpdate = false;
+			r.shadowMap.needsUpdate = true;
 			r.shadowMap.type = THREE.PCFShadowMap;
 			r.toneMapping = THREE.ACESFilmicToneMapping;
 			r.toneMappingExposure = 1.04;
@@ -866,16 +941,38 @@
 			}
 			rafId = requestAnimationFrame(animate);
 
-			// Smooth exponential damping
-			const damp = 0.16;
-			curTarget.lerp(dstTarget, damp);
-			curDist += (dstDist - curDist) * damp;
-			curAzimuth += (dstAzimuth - curAzimuth) * damp;
-			curPolar += (dstPolar - curPolar) * damp;
-			updateCameraTransform();
+			const cameraMoving =
+				curTarget.distanceToSquared(dstTarget) > 1e-6 ||
+				Math.abs(curDist - dstDist) > 1e-4 ||
+				Math.abs(curAzimuth - dstAzimuth) > 1e-5 ||
+				Math.abs(curPolar - dstPolar) > 1e-5;
+			const hasAnimation =
+				!paused && !reducedMotion && !document.hidden && (targetMaterials.length > 0 || pulsingMeshes.length > 0);
+
+			if (!needsRender && !cameraMoving) {
+				if (!hasAnimation || timeMs - lastPulseRenderMs < 55) {
+					return;
+				}
+			}
+			needsRender = false;
+			if (hasAnimation) {
+				lastPulseRenderMs = timeMs;
+			}
+
+			if (cameraMoving) {
+				// Smooth exponential damping
+				const damp = 0.16;
+				curTarget.lerp(dstTarget, damp);
+				curDist += (dstDist - curDist) * damp;
+				curAzimuth += (dstAzimuth - curAzimuth) * damp;
+				curPolar += (dstPolar - curPolar) * damp;
+				updateCameraTransform();
+			}
 
 			// Only action halos breathe gently; the perimeter itself remains steady.
-			animateTargetHighlights(targetMaterials, timeMs, reducedMotion);
+			if (targetMaterials.length > 0) {
+				animateTargetHighlights(targetMaterials, timeMs, reducedMotion);
+			}
 			if (pulsingMeshes.length > 0) {
 				const pulse = reducedMotion ? 1 : 0.68 + 0.32 * Math.sin(timeMs * 0.0042);
 				for (const mesh of pulsingMeshes) {
@@ -935,13 +1032,18 @@
 		if (!ready || !scene) {
 			return;
 		}
+		const ppKey = piecePreviews.length === 0 ? "" : JSON.stringify(piecePreviews);
+		if (piecePreviewGroup && ppKey === lastPiecePreviewKey) {
+			return;
+		}
+		lastPiecePreviewKey = ppKey;
 		if (piecePreviewGroup) {
 			scene.remove(piecePreviewGroup);
 		}
 		piecePreviewTracker.disposeAll();
 		piecePreviewGroup = buildActionPiecePreviews3D(gameState, preferences, piecePreviews, piecePreviewTracker);
 		scene.add(piecePreviewGroup);
-		renderNow();
+		markRenderDirty();
 	});
 
 	// Smooth camera focus flight when clicking a player in PlayerRoster
@@ -957,6 +1059,7 @@
 		const { x, z } = axialToWorld3D(focusCoord.coord);
 		dstTarget.set(x, 0, z);
 		dstDist = Math.min(dstDist, 12.5);
+		markRenderDirty();
 	});
 
 	onDestroy(() => {

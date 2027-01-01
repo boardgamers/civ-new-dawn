@@ -19,7 +19,7 @@
 	"engine": {
 		"package": {
 			"name": "civ-new-dawn-engine",
-			"version": "0.1.8"
+			"version": "0.1.9"
 		},
 		"entryPoint": "dist/wrapper.js"
 	},

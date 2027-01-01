@@ -728,6 +728,15 @@
 					{focusCoord}
 					showHighlightLabels={barbarianOverlay || store.recapActive}
 					darkTheme={store.darkTheme}
+					paused={
+						!promptMinimized &&
+						!store.replayActive &&
+						!store.recapActive &&
+						(gameState.ended ||
+							(gameState.pending !== null &&
+								gameState.pending.kind !== "exploreTile" &&
+								gameState.pending.kind !== "districtActivation"))
+					}
 					onHexClick={handleHexClick}
 					onHexHover={handleHexHover}
 					onBackgroundClick={handleBackgroundClick}

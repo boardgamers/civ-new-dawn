@@ -110,7 +110,12 @@ export function applyMove(state: GameState, move: Move, playerSeat: number): Gam
 		return restored;
 	}
 
-	const working = structuredClone(state);
+	// `replayBase` is an immutable initial snapshot; share its reference instead of deep-cloning the whole initial map on every move.
+	const { replayBase, ...mutablePart } = state;
+	const working: GameState = structuredClone(mutablePart);
+	if (replayBase) {
+		working.replayBase = replayBase;
+	}
 	executeValidatedMove(working, move, playerSeat);
 	if (isMoveEligibleForSameTurnUndo(state, working, playerSeat, move)) {
 		const last = working.log[working.log.length - 1];

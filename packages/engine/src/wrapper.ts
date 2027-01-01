@@ -142,8 +142,10 @@ export function stripSecret(data: GameState, _player?: number, _context?: Engine
 		ALL_WONDER_CATEGORIES.map((cat: WonderCategory) => [cat, data.wonderDecks[cat].map(() => "hidden")])
 	) as Record<WonderCategory, string[]>;
 
+	const { replayBase, ...mutablePart } = data;
 	return {
-		...structuredClone(data),
+		...structuredClone(mutablePart),
+		...(replayBase ? { replayBase } : {}),
 		seed: "",
 		rngCounter: 0,
 		unexploredTileStack: data.unexploredTileStack.map(() => "hidden"),

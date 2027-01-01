@@ -55,8 +55,12 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 		},
 	});
 
+	let lastRawState: typeof controller.snapshot.state | null = null;
 	const unsubscribe = controller.subscribe(({ state, busy, canContinue, completed }) => {
-		store.setState(wrapper.stripSecret(state, 0));
+		if (state !== lastRawState) {
+			lastRawState = state;
+			store.setState(wrapper.stripSecret(state, 0));
+		}
 		store.tutorialBlocked = busy || canContinue || completed;
 		store.clearError();
 	});
