@@ -35,9 +35,10 @@
 		type IndustryHoverPreview,
 		type ScienceHoverPreview,
 	} from "../lib/action-draft.svelte.js";
-	import { EVENT_ICON_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import { EVENT_ICON_META, getPlayerColor, isColorBlindMode, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
+	import PlayerSymbolBadge from "./PlayerSymbolBadge.svelte";
 	import ResourceStock from "./ResourceStock.svelte";
 
 	export type DrawerKind = "eventDial" | "victory" | "wonders" | "players" | "journal" | "chat" | null;
@@ -217,6 +218,9 @@
 		<div class="cnd-turn-badge" class:my-turn={isMyTurn}>
 			{#if expectedPlayer}
 				<CivEmblem leader={expectedPlayer.leader} color={activeColor} size={20} />
+				{#if isColorBlindMode(preferences)}
+					<PlayerSymbolBadge seat={expectedPlayer.seat} {preferences} color={activeColor} size={15} />
+				{/if}
 			{:else}
 				<span class="cnd-turn-dot" style={`background:${activeColor};`}></span>
 			{/if}

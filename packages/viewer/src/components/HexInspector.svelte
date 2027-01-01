@@ -49,9 +49,11 @@
 		TERRAIN_LABELS,
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
+	import { isColorBlindMode } from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
 	import DistrictIcon from "./DistrictIcon.svelte";
 	import GameIcon from "./GameIcon.svelte";
+	import PlayerSymbolBadge from "./PlayerSymbolBadge.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import WonderArt from "./WonderArt.svelte";
 
@@ -84,6 +86,7 @@
 	}: Props = $props();
 
 	const spUnits = $derived(gameState.units.filter((u) => hexKey(u.pos) === sp.key));
+	const colorBlind = $derived(isColorBlindMode(preferences));
 	const hasBarb = $derived(gameState.barbarians.some((b) => hexKey(b.pos) === sp.key));
 	const barbForecast = $derived(
 		sp.barbarianSpawnLetter || hasBarb ? computeBarbarianForecast(gameState) : null
@@ -313,6 +316,9 @@
 					<div class="cnd-insp-row">
 						{#if owner}
 							<CivEmblem leader={owner.leader} color={seatColor(sp.city.owner)} size={16} />
+							{#if colorBlind}
+								<PlayerSymbolBadge seat={sp.city.owner} {preferences} color={seatColor(sp.city.owner)} size={14} />
+							{/if}
 						{/if}
 						{#if sp.city.isCapital}
 							<Crown size={13} class="cnd-insp-gold" />
@@ -369,6 +375,9 @@
 					<div class="cnd-insp-row">
 						{#if owner}
 							<CivEmblem leader={owner.leader} color={seatColor(sp.district.owner)} size={16} />
+							{#if colorBlind}
+								<PlayerSymbolBadge seat={sp.district.owner} {preferences} color={seatColor(sp.district.owner)} size={14} />
+							{/if}
 						{/if}
 						<DistrictIcon district={sp.district.type} size={13} />
 						<span>{owner?.name}</span>
@@ -389,6 +398,9 @@
 				<div class="cnd-insp-row">
 					{#if owner}
 						<CivEmblem leader={owner.leader} color={seatColor(sp.control.owner)} size={16} />
+						{#if colorBlind}
+							<PlayerSymbolBadge seat={sp.control.owner} {preferences} color={seatColor(sp.control.owner)} size={14} />
+						{/if}
 					{/if}
 					<GameIcon kind="control" size={14} />
 					<span>{owner?.name} Control</span>
@@ -408,6 +420,9 @@
 					<div class="cnd-insp-row">
 						{#if fortOwner}
 							<CivEmblem leader={fortOwner.leader} color={seatColor(fortOwner.seat)} size={16} />
+							{#if colorBlind}
+								<PlayerSymbolBadge seat={fortOwner.seat} {preferences} color={seatColor(fortOwner.seat)} size={14} />
+							{/if}
 						{/if}
 						<GameIcon kind="fort" size={15} />
 						<strong>Fort</strong>
@@ -498,6 +513,9 @@
 				<div class="cnd-insp-row">
 					{#if owner}
 						<CivEmblem leader={owner.leader} color={seatColor(u.owner)} size={16} />
+						{#if colorBlind}
+							<PlayerSymbolBadge seat={u.owner} {preferences} color={seatColor(u.owner)} size={14} />
+						{/if}
 					{/if}
 					<GameIcon kind={u.kind} size={15} />
 					<span>{owner ? LEADER_BY_ID[owner.leader].civilization : `P${u.owner + 1}`}</span>

@@ -48,14 +48,16 @@
 		computeAgendaProgress,
 		EVENT_ICON_META,
 		getPlayerColor,
+		isColorBlindMode,
 		RESOURCE_META,
 		TIER_ROMAN,
 		WONDER_CATEGORY_META,
 	} from "../lib/ui-helpers.js";
 	import type { PlayerProfiles } from "../lib/viewer-state.svelte.js";
-	import PlayerIdentity from "./PlayerIdentity.svelte";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
+	import PlayerIdentity from "./PlayerIdentity.svelte";
+	import PlayerSymbolBadge from "./PlayerSymbolBadge.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import type { DrawerKind } from "./TopBar.svelte";
 	import WonderArt from "./WonderArt.svelte";
@@ -98,6 +100,7 @@
 		onReplayFromLogIndex,
 	}: Props = $props();
 
+	const colorBlind = $derived(isColorBlindMode(preferences));
 	const dialBarbForecast = $derived(activeDrawer === "eventDial" ? computeBarbarianForecast(gameState) : null);
 
 	let journalFilter = $state<"all" | "move" | "event">("all");
@@ -667,6 +670,9 @@
 										size={28}
 										active={p.seat === gameState.activePlayer && !gameState.ended}
 									/>
+									{#if colorBlind}
+										<PlayerSymbolBadge seat={p.seat} {preferences} color={pCol} size={16} />
+									{/if}
 									<div class="cnd-p-names">
 										<strong class="cnd-serif" title={lDef.name}>{lDef.civilization}</strong>
 										{#if showPlayerAccounts}
@@ -852,6 +858,9 @@
 									{@const pl = gameState.players[entry.player]}
 									{#if pl}
 										<CivEmblem leader={pl.leader} color={getPlayerColor(pl, preferences)} size={16} />
+										{#if colorBlind}
+											<PlayerSymbolBadge seat={pl.seat} {preferences} color={getPlayerColor(pl, preferences)} size={14} />
+										{/if}
 										<strong>{pl.name}</strong>
 									{/if}
 								{:else}

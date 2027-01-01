@@ -971,6 +971,15 @@
 										C
 									</text>
 								{/if}
+								{#if colorBlind}
+									{@const uSym = getPlayerSymbol(unit.owner, preferences)}
+									<g transform={`translate(${pt.x + ox + 10}, ${pt.y + oy - 10})`} data-cb-unit-symbol={uSym.id}>
+										<rect x="-5.5" y="-5.5" width="11" height="11" rx="2.5" fill="rgba(10, 24, 28, 0.92)" stroke={uCol} stroke-width="1.2" />
+										<svg x="-4" y="-4" width="8" height="8" viewBox="0 0 16 16">
+											<path d={uSym.path} fill="#fffdf5" />
+										</svg>
+									</g>
+								{/if}
 							</g>
 						{/each}
 					{/if}

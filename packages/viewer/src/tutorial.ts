@@ -89,12 +89,15 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 		label.textContent = "Continue";
 		continueBtn.prepend(label);
 	}
+	const restartBtn = guide.querySelector<HTMLButtonElement>('button[aria-label="Back to start"]');
 
 	const renderGuideContent = ({
+		step,
 		busy,
 		canContinue,
 		completed,
 	}: {
+		step: number;
 		busy: boolean;
 		canContinue: boolean;
 		completed: boolean;
@@ -118,6 +121,9 @@ export const mountTutorial: TutorialMount = async (target, { chapter, onProgress
 		}
 		if (continueBtn) {
 			continueBtn.classList.toggle("cnd-continue-cta", canContinue && !completed && !busy);
+		}
+		if (restartBtn) {
+			restartBtn.disabled = busy || (step === 0 && !completed);
 		}
 	};
 	const unsubscribeIcons = controller.subscribe(renderGuideContent);
