@@ -17,7 +17,14 @@ registerHooks({
 
 const { appendFormattedInline, hydrateTutorialHeading, renderStructuredTutorialText } =
 	await import("../src/tutorial/format-guide.ts");
-import { getFocusSlot, getPlayerCapital, hexDistance, hexKey, hexNeighbors } from "civ-new-dawn-engine";
+import {
+	getFocusSlot,
+	getPlayerCapital,
+	getTerrainDifficulty,
+	hexDistance,
+	hexKey,
+	hexNeighbors,
+} from "civ-new-dawn-engine";
 const { caravansLesson, combatLesson, lessons } = await import("../src/tutorial/lessons.ts");
 
 function makeFakeDoc() {
@@ -184,7 +191,14 @@ describe("Tutorial guide formatter & lesson copy", () => {
 		});
 		assert.equal(battle.pending?.kind, "combat");
 		const c = battle.pending.combat;
-		assert.equal(c.attackerDie + c.attackerBaseBonus, c.defenderDie + c.defenderBaseBonus);
+		const nearForts = Object.values(initial.map).filter(
+			(sp) => sp.fort?.owner === null && hexDistance(sp.coord, cap.coord) <= 6
+		);
+		for (const f of nearForts) {
+			const atk = c.attackerDie + c.attackerBaseBonus;
+			const def = c.defenderDie + getTerrainDifficulty(initial.players[0], f.terrain) + 3;
+			assert.ok(atk <= def && atk + 2 > def, `Expected fort ${f.key} to require 1-2 tokens (${atk} vs ${def})`);
+		}
 
 		const boosted = combatLesson.move(battle, { type: "combatBoost", mode: "addStrength" });
 		const resolved = combatLesson.move(boosted, { type: "combatBoost", mode: "confirm" });

@@ -594,9 +594,10 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 // ============================================================================
 
 function combatInitialState(): GameState {
-	// Deterministic seed "tutorial-combat-tie-4" rolls Attacker 5 + 6 = 11 vs Defender 5 + 6 = 11
-	// on a Forest Fort (exact tie!), so spending +1 Combat genuinely breaks the defender-wins-ties rule.
-	const state = createBaseTutorialState("tutorial-combat-tie-4", "shaka", "cleopatra");
+	// Deterministic seed "tutorial-combat-tactical-5" rolls Attacker 1 vs Defender 1,
+	// so every reachable neutral Fort (Forest 7 vs 7, Desert 7 vs 8) starts tied or behind by 1
+	// and genuinely needs 1-2 Military Trade Tokens (+1 Combat or Reroll Die) to win.
+	const state = createBaseTutorialState("tutorial-combat-tactical-5", "shaka", "cleopatra");
 	arrangeFocusRow(state, 0, ["culture", "economy", "growth", "science", "industry", "military"]);
 	// Give Military 2 Trade Tokens so interactive Combat Boost/Reroll modal opens!
 	getFocusSlot(state.players[0]!, "military").tradeTokens = 2;
@@ -667,12 +668,12 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 		},
 		{
 			id: "boost-combat",
-			title: "Break the tie with a {icon:trade} Token",
+			title: "Turn the tide with a {icon:trade} Token",
 			text: [
-				"You're **tied 11 vs 11**, and **defenders win ties**! Without a boost, your attack will fail.",
-				"Next: Click {icon:combat} **+1 Combat (1 {icon:trade})** (or **Reroll Die**) to pull ahead before resolving.",
+				"You're **tied or behind**, and **defenders win ties**! Without a boost, your attack will fail.",
+				"Next: Click {icon:combat} **+1 Combat (1 {icon:trade})** or **Reroll Die (1 {icon:trade})** to pull ahead before resolving.",
 			].join("\n"),
-			hint: "Click **+1 Combat (1 {icon:trade})** in the Battle window to beat Defense 11 with Attack 12.",
+			hint: "Click **+1 Combat (1 {icon:trade})** (twice if behind by 1) or **Reroll Die** until your Attack exceeds Defense.",
 			target: "map",
 			complete: (s) =>
 				s.pending?.kind !== "combat" ||
