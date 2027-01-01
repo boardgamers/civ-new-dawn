@@ -31,7 +31,7 @@
 	max-height: calc(100% - var(--tutorial-topbar-height) - var(--tutorial-focus-height) - 72px);
 	box-sizing: border-box;
 	display: flex;
-	z-index: 27;
+	z-index: 80;
 	padding: 12px;
 	overflow: hidden;
 	background: var(--cnd-bg-panel-solid);
@@ -419,7 +419,7 @@
 		display: flex;
 	}
 	.cnd-tutorial-session .cnd-roster-dock:has(.mobile-open) {
-		z-index: 28;
+		z-index: 81;
 	}
 	.cnd-tutorial-session .cnd-root .cnd-card-banner,
 	.cnd-tutorial-session .cnd-root .cnd-card-banner .cnd-focus-art {
