@@ -119,7 +119,7 @@ describe("Tutorial guide formatter & lesson copy", () => {
 		assert.equal(heading.textContent.includes("{icon:"), false);
 	});
 
-	it("hydrates every step and completion across all 6 tutorial chapters cleanly", () => {
+	it("hydrates every step and completion across all 7 tutorial chapters cleanly", () => {
 		const doc = makeFakeDoc();
 		for (const lesson of lessons) {
 			const state = lesson.initialState();

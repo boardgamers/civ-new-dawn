@@ -138,7 +138,7 @@ async function main() {
 		"docs/rules.md must begin with H1 '# New Dawn: Terra Incognita'"
 	);
 	assert(manifest.tutorial?.sections?.length === 2, "Expected 2 tutorial sections in bgs-gameinfo.json");
-	assert(manifest.tutorial?.chapters?.length === 6, "Expected 6 tutorial chapters in bgs-gameinfo.json");
+	assert(manifest.tutorial?.chapters?.length === 7, "Expected 7 tutorial chapters in bgs-gameinfo.json");
 
 	const viewerSummary = await collectViewerFiles(VIEWER_DIR, VIEWER_ENTRY, VIEWER_STYLES);
 	const tarball = packEngineTarball(manifest.engine.package.name, manifest.engine.package.version);
