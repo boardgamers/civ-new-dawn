@@ -10,6 +10,8 @@ import {
 	LEADER_BY_ID,
 	WONDER_BY_ID,
 	getFocusCard,
+	getEffectiveSlotValue,
+	getMovementBonus,
 	type DistrictType,
 	type EventIcon,
 	type FocusType,
@@ -339,6 +341,23 @@ function parseDynamicCardTemplate(template: string): InlineCardSegment[] {
 	return segments;
 }
 
+/** Preview only the selected card's token spend; Growth and Industry never shift terrain strength. */
+export function getFocusCardPreview(
+	state: GameState,
+	player: PlayerState,
+	slot: PlayerState["focusRow"][number],
+	selectedFocus: FocusType | null = null,
+	spendTokens = 0
+): { effectiveSlot: number; segments: InlineCardSegment[] } {
+	const tokens = selectedFocus === slot.focusType ? spendTokens : 0;
+	const shift = slot.focusType === "growth" || slot.focusType === "industry" ? 0 : tokens;
+	const effectiveSlot = getEffectiveSlotValue(state, player.seat, slot.focusType, shift);
+	return {
+		effectiveSlot,
+		segments: getDynamicFocusCardSegments(state, player, slot, effectiveSlot, tokens),
+	};
+}
+
 /**
  * Formats a concise, slot-aware summary for a Focus Card using the player's current effective slot value
  * and inline GameIcons (fitting cleanly in 2 lines without truncation).
@@ -347,7 +366,8 @@ export function getDynamicFocusCardSegments(
 	state: GameState,
 	player: PlayerState,
 	slot: PlayerState["focusRow"][number],
-	effSlot: number
+	effSlot: number,
+	spendTokens = 0
 ): InlineCardSegment[] {
 	const card = getFocusCard(slot.cardId);
 	const tier = slot.tier;
@@ -379,7 +399,7 @@ export function getDynamicFocusCardSegments(
 		case "economy": {
 			const count = tier === 1 ? 1 : 2;
 			const water = tier >= 3 || player.leader === "gitarja" || cid === "unique_gitarja";
-			const move = effSlot + (tier >= 3 ? 2 : 1) + (cid === "unique_wilhelmina" ? 1 : 0);
+			const move = effSlot + (tier >= 3 ? 2 : 1) + getMovementBonus(state, player.seat, "caravan", cid);
 			template = `Move {num:${count}} {icon:caravan} up to {num:${move}} ({icon:difficulty} ≤ {num:${effSlot}}${water ? ", Water" : ""})`;
 			if (tier === 1) {
 				template += " to trade or explore";
@@ -417,10 +437,13 @@ export function getDynamicFocusCardSegments(
 			} else {
 				template = `Build 2 {icon:district} ${distRange} ({icon:difficulty} ≤ {num:${effSlot}}) + reinforce 2 {icon:control} ({icon:difficulty} ≤ {num:${effSlot + 1}}).`;
 			}
+			if (spendTokens > 0) {
+				template = `${template.slice(0, -1)}; +{num:${spendTokens}} extra reinforce.`;
+			}
 			break;
 		}
 		case "industry": {
-			let baseProd = effSlot + (tier === 2 ? 1 : tier === 3 ? 2 : tier === 4 ? 3 : 0);
+			let baseProd = effSlot + spendTokens + (tier === 2 ? 1 : tier === 3 ? 2 : tier === 4 ? 3 : 0);
 			if (cid === "unique_cleopatra") {
 				baseProd += 2;
 			} else if (cid === "unique_gilgamesh") {
@@ -440,7 +463,7 @@ export function getDynamicFocusCardSegments(
 		}
 		case "military": {
 			const count = tier === 1 ? 1 : 2;
-			const move = effSlot + (tier >= 3 ? 2 : 1);
+			const move = effSlot + (tier >= 3 ? 2 : 1) + getMovementBonus(state, player.seat, "army", cid);
 			let cv = effSlot + (tier === 2 ? 1 : tier === 3 ? 2 : tier === 4 ? 3 : 0);
 			if (cid === "unique_trajan") {
 				cv += 1;

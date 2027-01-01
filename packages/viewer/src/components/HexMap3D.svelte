@@ -15,6 +15,7 @@
 	import * as THREE from "three";
 	import type { ActionPiecePreview } from "../lib/action-piece-preview.js";
 	import { buildActionPiecePreviews3D } from "../lib/map3d-action-preview.js";
+	import { animateTargetHighlights } from "../lib/map3d-target-highlight.js";
 	import {
 		axialToWorld3D,
 		buildBoard3D,
@@ -98,6 +99,8 @@
 
 	let pickMeshes: THREE.Mesh[] = [];
 	let pulsingMeshes: THREE.Mesh[] = [];
+	let targetMaterials: THREE.ShaderMaterial[] = [];
+	let reducedMotion = false;
 	let boardBounds: BoardBuildResult["bounds"] = { cx: 0, cz: 0, radius: 7, fitPoints: [] };
 	let cameraIsFitted = true;
 	let fitViewOffsetX = 0;
@@ -523,6 +526,8 @@
 		);
 		overlayGroup = built.group;
 		pulsingMeshes = built.pulsingMeshes;
+		targetMaterials = built.targetMaterials;
+		animateTargetHighlights(targetMaterials, performance.now(), reducedMotion);
 		scene.add(overlayGroup);
 		renderNow();
 	}
@@ -743,6 +748,12 @@
 			resizeObserver.observe(containerEl);
 		}
 
+		const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const syncMotionPreference = () => {
+			reducedMotion = motionPreference.matches;
+		};
+		syncMotionPreference();
+		motionPreference.addEventListener("change", syncMotionPreference);
 		ready = true;
 
 		const animate = (timeMs: number): void => {
@@ -759,9 +770,10 @@
 			curPolar += (dstPolar - curPolar) * damp;
 			updateCameraTransform();
 
-			// Gentle pulse animation on legal targets / hovered player territory / exploration ghosts
+			// Only action halos breathe gently; the perimeter itself remains steady.
+			animateTargetHighlights(targetMaterials, timeMs, reducedMotion);
 			if (pulsingMeshes.length > 0) {
-				const pulse = 0.68 + 0.32 * Math.sin(timeMs * 0.0042);
+				const pulse = reducedMotion ? 1 : 0.68 + 0.32 * Math.sin(timeMs * 0.0042);
 				for (const mesh of pulsingMeshes) {
 					const mat = mesh.material;
 					if (mat instanceof THREE.MeshBasicMaterial) {
@@ -777,6 +789,7 @@
 		};
 
 		rafId = requestAnimationFrame(animate);
+		return () => motionPreference.removeEventListener("change", syncMotionPreference);
 	});
 
 	// Reactive Theme & Lighting Sync
@@ -871,6 +884,7 @@
 		piecePreviewTracker.disposeAll();
 		pickMeshes = [];
 		pulsingMeshes = [];
+		targetMaterials = [];
 
 		if (renderer) {
 			const dom = renderer.domElement;

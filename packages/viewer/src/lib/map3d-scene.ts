@@ -3,7 +3,6 @@ import {
 	CITY_STATE_BY_ID,
 	hexKey,
 	hexNeighbors,
-	isMatureCity,
 	type DistrictType,
 	type FocusType,
 	type GameState,
@@ -16,6 +15,7 @@ import * as THREE from "three";
 import type { ExplorePreviewHex } from "../components/HexMap.svelte";
 import { createCityArchitectureFactory } from "./map3d-city-architecture.js";
 import { createWonderArchitectureFactory } from "./map3d-wonder-architecture.js";
+import { createTargetHighlightMaterial, createTargetRibbonGeometry } from "./map3d-target-highlight.js";
 import { DISTRICT_META, getPlayerColor, type HexHighlight } from "./ui-helpers.js";
 
 export const HEX_R_3D = 1.0;
@@ -527,15 +527,7 @@ export function buildBoard3D(
 			metalness: 0.66,
 		})
 	);
-	const goldGlowMat = tracker.mat(
-		new THREE.MeshStandardMaterial({
-			color: 0xebc974,
-			emissive: 0xb8842a,
-			emissiveIntensity: 0.12,
-			roughness: 0.38,
-			metalness: 0.42,
-		})
-	);
+
 	const crystalTealMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
 			color: 0x5d9d8e,
@@ -617,8 +609,7 @@ export function buildBoard3D(
 		new THREE.Vector3(0.2, 0, 0)
 	);
 	const waveGeo = tracker.geo(new THREE.TubeGeometry(waveCurve, 10, 0.009, 4, false));
-	const matureHaloGeo = tracker.geo(createHexRingGeometry(0.82, 0.87));
-	const controlHexRingGeo = tracker.geo(createHexRingGeometry(0.68, 0.84));
+
 	const cityStateRingGeo = tracker.geo(new THREE.TorusGeometry(0.5, 0.055, 8, 24));
 	cityStateRingGeo.rotateX(Math.PI / 2);
 
@@ -862,10 +853,6 @@ export function buildBoard3D(
 			c3.rotation.z = -0.2;
 			c3.castShadow = true;
 			group.add(c3);
-
-			const nwHalo = new THREE.Mesh(matureHaloGeo, crystalTealMat);
-			nwHalo.position.set(x, topY + 0.015, z);
-			group.add(nwHalo);
 		}
 
 		// Sculpted Resources
@@ -889,9 +876,7 @@ export function buildBoard3D(
 				getPlayerMat(sp.control.owner),
 				marbleMat,
 				goldMat,
-				tracker,
-				false,
-				controlHexRingGeo
+				tracker
 			);
 			control.position.set(x, topY, z);
 			group.add(control);
@@ -923,12 +908,6 @@ export function buildBoard3D(
 				merlon.rotation.y = -angle;
 				merlon.castShadow = true;
 				fortGroup.add(merlon);
-			}
-
-			if (sp.fort.owner !== null) {
-				const fRing = new THREE.Mesh(controlHexRingGeo, capMat);
-				fRing.position.y = 0.02;
-				fortGroup.add(fRing);
 			}
 
 			fortGroup.position.set(x, topY, z);
@@ -992,14 +971,8 @@ export function buildBoard3D(
 		// City & Capital City
 		if (sp.city) {
 			const pMat = getPlayerMat(sp.city.owner);
-			const mature = isMatureCity(gameState, sp, sp.city.owner);
+			// Ownership stays on the miniature; maturity is reported by the inspector.
 			const cityGroup = new THREE.Group();
-
-			if (mature) {
-				const halo = new THREE.Mesh(matureHaloGeo, goldGlowMat);
-				halo.position.y = 0.022;
-				cityGroup.add(halo);
-			}
 
 			// Layered porcelain foundation with a narrow enamel ownership band.
 			const baseRing = new THREE.Mesh(tracker.geo(createBeveledHex(0.61, 0.075)), pMat);
@@ -1258,15 +1231,10 @@ export function createControlPiece3D(
 	marbleMat: THREE.Material,
 	goldMat: THREE.Material,
 	tracker: ResourceTracker,
-	reinforcementOnly = false,
-	ringGeometry?: THREE.BufferGeometry
+	reinforcementOnly = false
 ): THREE.Group {
 	const g = new THREE.Group();
 	if (!reinforcementOnly) {
-		const ring = new THREE.Mesh(ringGeometry ?? tracker.geo(createHexRingGeometry(0.68, 0.84)), pMat);
-		ring.position.set(0, 0.018, 0);
-		g.add(ring);
-
 		const disc = new THREE.Mesh(
 			tracker.geo(new THREE.CylinderGeometry(0.28, 0.32, reinforced ? 0.14 : 0.08, 12)),
 			pMat
@@ -1470,9 +1438,10 @@ export function addDistrictPiece3D(
 export interface OverlayBuildResult {
 	group: THREE.Group;
 	pulsingMeshes: THREE.Mesh[];
+	targetMaterials: THREE.ShaderMaterial[];
 }
 
-/** Build the dynamic interactive overlays: legal target rings, hovered player aura rings, path arcs, and explore ghosts. */
+/** Build action-only perimeters, subtle inspection washes, path arcs, and exploration ghosts. */
 export function buildOverlays3D(
 	gameState: GameState,
 	highlights: Map<HexKey, HexHighlight>,
@@ -1487,13 +1456,12 @@ export function buildOverlays3D(
 ): OverlayBuildResult {
 	const group = new THREE.Group();
 	const pulsingMeshes: THREE.Mesh[] = [];
+	const targetMaterials: THREE.ShaderMaterial[] = [];
+	const targetMaterialCache = new Map<string, THREE.ShaderMaterial>();
 
 	const targetRingGeo = tracker.geo(createHexRingGeometry(0.83, 0.96));
-	const previewRingGeo = tracker.geo(createHexRingGeometry(0.85, 0.96));
-	const previewInnerGeo = tracker.geo(createHexRingGeometry(0.64, 0.69));
-	const playerAuraOuterGeo = tracker.geo(createHexRingGeometry(0.8, 0.96));
-	const playerAuraInnerGeo = tracker.geo(createHexRingGeometry(0.68, 0.74));
-	const cursorRingGeo = tracker.geo(createHexRingGeometry(0.86, 0.96));
+	const targetRibbonGeo = tracker.geo(createTargetRibbonGeometry());
+
 	const fillDiscGeo = tracker.geo(new THREE.CircleGeometry(0.84, 6));
 
 	// 1. Legal Target & Live Hover Preview Highlight Rings
@@ -1507,38 +1475,29 @@ export function buildOverlays3D(
 		const y = TERRAIN_HEIGHT_3D[sp.terrain] + (isPreview ? 0.044 : 0.05);
 		const col = highlightHexColor3D(hl.kind);
 
-		const ringMat = tracker.mat(
-			new THREE.MeshBasicMaterial({
-				color: col,
-				transparent: true,
-				opacity: isPreview ? 0.88 : 0.94,
-				side: THREE.DoubleSide,
-			})
-		);
-		const ring = new THREE.Mesh(isPreview ? previewRingGeo : targetRingGeo, ringMat);
-		ring.position.set(x, y, z);
-		group.add(ring);
-		pulsingMeshes.push(ring);
-
-		if (isPreview) {
-			const innerMat = tracker.mat(
-				new THREE.MeshBasicMaterial({
-					color: 0xf7e7be,
-					transparent: true,
-					opacity: 0.68,
-					side: THREE.DoubleSide,
-				})
-			);
-			const inner = new THREE.Mesh(previewInnerGeo, innerMat);
-			inner.position.set(x, y + 0.004, z);
-			group.add(inner);
+		const emphasized = k === hoveredKey || k === inspectedKey || hl.kind === "selected";
+		const materialKey = `${col}:${isPreview}:${emphasized}`;
+		let ringMat = targetMaterialCache.get(materialKey);
+		if (!ringMat) {
+			ringMat = createTargetHighlightMaterial(col, isPreview, emphasized, tracker);
+			targetMaterialCache.set(materialKey, ringMat);
+			targetMaterials.push(ringMat);
 		}
+		const ring = new THREE.Mesh(targetRibbonGeo, ringMat);
+		ring.name = `action-target:${k}`;
+		ring.userData = { hexKey: k, highlightKind: hl.kind };
+		ring.position.set(x, y, z);
+		ring.renderOrder = 40;
+		// These are visual annotations, never additional interaction targets.
+		ring.raycast = () => {};
+		group.add(ring);
 
 		const fillMat = tracker.mat(
 			new THREE.MeshBasicMaterial({
 				color: col,
 				transparent: true,
-				opacity: isPreview ? 0.14 : 0.16,
+				opacity: isPreview ? 0.05 : 0.07,
+				depthWrite: false,
 				side: THREE.DoubleSide,
 			})
 		);
@@ -1549,62 +1508,50 @@ export function buildOverlays3D(
 		group.add(fill);
 	}
 
-	// 2. Hovered Player Territory Highlight Rings
+	// 2. Ownership inspection uses a quiet wash, never an action-like perimeter.
+	const addWash = (key: HexKey, material: THREE.Material): void => {
+		const sp = gameState.map[key];
+		if (!sp) {
+			return;
+		}
+		const { x, z } = axialToWorld3D(sp.coord);
+		const wash = new THREE.Mesh(fillDiscGeo, material);
+		wash.name = `inspection-wash:${key}`;
+		wash.rotation.set(-Math.PI / 2, 0, Math.PI / 6);
+		wash.position.set(x, TERRAIN_HEIGHT_3D[sp.terrain] + 0.035, z);
+		wash.raycast = () => {};
+		group.add(wash);
+	};
 	if (hoveredPlayerHexes.size > 0) {
-		const pCol = new THREE.Color(hoveredPlayerColor);
-		const outerMat = tracker.mat(
+		const material = tracker.mat(
 			new THREE.MeshBasicMaterial({
-				color: pCol,
+				color: hoveredPlayerColor,
 				transparent: true,
-				opacity: 0.92,
+				opacity: 0.16,
+				depthWrite: false,
 				side: THREE.DoubleSide,
 			})
 		);
-		const innerMat = tracker.mat(
-			new THREE.MeshBasicMaterial({
-				color: 0xfff3cb,
-				transparent: true,
-				opacity: 0.78,
-				side: THREE.DoubleSide,
-			})
-		);
-		for (const k of hoveredPlayerHexes) {
-			const sp = gameState.map[k];
-			if (!sp) {
-				continue;
-			}
-			const { x, z } = axialToWorld3D(sp.coord);
-			const y = TERRAIN_HEIGHT_3D[sp.terrain] + 0.06;
-			const outer = new THREE.Mesh(playerAuraOuterGeo, outerMat);
-			outer.position.set(x, y, z);
-			group.add(outer);
-			pulsingMeshes.push(outer);
-
-			const inner = new THREE.Mesh(playerAuraInnerGeo, innerMat);
-			inner.position.set(x, y + 0.005, z);
-			group.add(inner);
+		for (const key of hoveredPlayerHexes) {
+			addWash(key, material);
 		}
 	}
 
-	// 3. Hovered / Inspected Hex Cursor Outline
+	// 3. A non-actionable inspected hex gets a faint fill, not a target border.
 	const cursorKey = hoveredKey ?? inspectedKey;
 	if (cursorKey && !highlights.has(cursorKey)) {
-		const sp = gameState.map[cursorKey];
-		if (sp) {
-			const { x, z } = axialToWorld3D(sp.coord);
-			const y = TERRAIN_HEIGHT_3D[sp.terrain] + 0.038;
-			const mat = tracker.mat(
+		addWash(
+			cursorKey,
+			tracker.mat(
 				new THREE.MeshBasicMaterial({
-					color: 0xf5d68a,
+					color: 0xfff3cb,
 					transparent: true,
-					opacity: 0.85,
+					opacity: 0.08,
+					depthWrite: false,
 					side: THREE.DoubleSide,
 				})
-			);
-			const mesh = new THREE.Mesh(cursorRingGeo, mat);
-			mesh.position.set(x, y, z);
-			group.add(mesh);
-		}
+			)
+		);
 	}
 
 	// 4. 3D Arched Path Ribbon for Caravan / Army Routes
@@ -1686,5 +1633,5 @@ export function buildOverlays3D(
 		}
 	}
 
-	return { group, pulsingMeshes };
+	return { group, pulsingMeshes, targetMaterials };
 }

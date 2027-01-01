@@ -785,6 +785,7 @@
 			player={viewedPlayer}
 			canAct={canPlayFocusCard}
 			selectedFocus={draft.selectedFocus}
+			spendTokens={draft.spendTokens}
 			hoveredFocus={activeHoveredFocus}
 			hoverPreview={focusHoverPreview}
 			onSelectFocus={handleSelectFocus}

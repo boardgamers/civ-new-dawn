@@ -2,7 +2,6 @@
 	import {
 		CITY_STATE_BY_ID,
 		FOCUS_BAR_SLOT_VALUES,
-		getEffectiveSlotValue,
 		getFocusCard,
 		getPlayerUnits,
 		GOVERNMENTS,
@@ -23,7 +22,7 @@
 		Trees,
 	} from "lucide-svelte";
 	import type { FocusHoverPreview } from "../lib/action-draft.svelte.js";
-	import { FOCUS_META, getDynamicFocusCardSegments, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import { FOCUS_META, getFocusCardPreview, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
 	import FocusCardArt from "./FocusCardArt.svelte";
 	import GameIcon from "./GameIcon.svelte";
 
@@ -32,6 +31,7 @@
 		player: PlayerState;
 		canAct: boolean;
 		selectedFocus: FocusType | null;
+		spendTokens?: number;
 		hoveredFocus?: FocusType | null;
 		hoverPreview?: FocusHoverPreview | null;
 		onSelectFocus: (focus: FocusType) => void;
@@ -43,6 +43,7 @@
 		player,
 		canAct,
 		selectedFocus,
+		spendTokens = 0,
 		hoveredFocus = null,
 		hoverPreview = null,
 		onSelectFocus,
@@ -90,7 +91,8 @@
 		<div class="cnd-focus-grid">
 			{#each player.focusRow as slot, idx (slot.focusType)}
 				{@const rawSlotVal = FOCUS_BAR_SLOT_VALUES[idx] ?? 1}
-				{@const effSlotVal = getEffectiveSlotValue(gameState, player.seat, slot.focusType)}
+				{@const cardPreview = getFocusCardPreview(gameState, player, slot, selectedFocus, spendTokens)}
+				{@const effSlotVal = cardPreview.effectiveSlot}
 				{@const terrainSlot = SLOT_TERRAIN_LABELS[idx]!}
 				{@const card = getFocusCard(slot.cardId)}
 				{@const meta = FOCUS_META[slot.focusType]}
@@ -99,7 +101,7 @@
 				{@const willShiftRight = hoveredIdx > 0 && idx < hoveredIdx}
 				{@const hasGov = activeGov?.focusType === slot.focusType}
 				{@const conqueredCs = conqueredCityStatesByFocus[slot.focusType]}
-				{@const descSegments = getDynamicFocusCardSegments(gameState, player, slot, effSlotVal)}
+				{@const descSegments = cardPreview.segments}
 				<button
 					type="button"
 					class="cnd-focus-card cnd-atlas-frame"
@@ -172,7 +174,7 @@
 						{:else if effSlotVal > rawSlotVal}
 							<span
 								class="cnd-eff-badge cnd-num"
-								title={`Effective Slot ${effSlotVal}: shifted right from Slot ${rawSlotVal} by Government, Wonder, Diplomacy, or Leader bonuses.`}
+								title={`Effective Slot ${effSlotVal}: shifted right from Slot ${rawSlotVal} by Government, Wonder, Diplomacy, Leader bonuses, or selected Trade Tokens.`}
 							>
 								→ {effSlotVal}
 							</span>
@@ -224,7 +226,7 @@
 					<div class="cnd-card-foot">
 						<div
 							class="cnd-token-stack"
-							title={`${slot.tradeTokens} / 3 Trade Tokens on ${meta.label}. Spend tokens when resolving this card for +1 effective slot, +1 Wonder Production, extra Reinforce, or +1 Combat / die reroll.`}
+							title={`${slot.tradeTokens} / 3 Trade Tokens on ${meta.label}. Each token shifts Culture, Economy, Military, or Science one slot right (maximum strength 5); Economy/Military movement follows that strength. Industry gains +1 Wonder Production and Growth gains +1 reinforcement instead, without raising terrain strength.`}
 						>
 							{#each [0, 1, 2] as pipIdx (pipIdx)}
 								<span class="cnd-token-pip" class:filled={pipIdx < slot.tradeTokens}></span>
