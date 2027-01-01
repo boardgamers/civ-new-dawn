@@ -398,26 +398,6 @@ export function handleCombatBoost(
 		} else {
 			resolveCombat(state);
 		}
-	} else {
-		// If the player just spent their last Military token, auto-advance stage if desired?
-		// Keep explicit confirm or auto-advance only when 0 tokens left so UI never gets stuck.
-		const tokensLeft = getFocusSlot(player, "military").tradeTokens;
-		if (tokensLeft === 0) {
-			if (combat.stage === "attacker_boost") {
-				const defSeat = combat.defender;
-				if (
-					defSeat !== null &&
-					!state.players[defSeat]!.dropped &&
-					getFocusSlot(state.players[defSeat]!, "military").tradeTokens > 0
-				) {
-					combat.stage = "defender_boost";
-					return;
-				}
-				resolveCombat(state);
-			} else {
-				resolveCombat(state);
-			}
-		}
 	}
 }
 

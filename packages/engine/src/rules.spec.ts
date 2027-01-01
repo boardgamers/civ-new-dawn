@@ -331,12 +331,16 @@ describe("Terra Incognita Focus Row & Core Actions", () => {
 
 		// Attacker has 2 Military tokens -> interactive combat prompt!
 		assert.equal(state.pending?.kind, "combat");
-		// Spend 1 token to reroll, then 1 token for +1 CV -> resolves automatically when 0 tokens remain!
+		// Spend 1 token to reroll, then 1 token for +1 CV -> stays open at 0 tokens until explicit confirm!
 		state = applyMove(state, { type: "combatBoost", mode: "reroll" }, 0);
 		assert.equal(state.pending?.kind, "combat");
 		assert.equal(state.pending.combat.attackerRerolls, 1);
 
 		state = applyMove(state, { type: "combatBoost", mode: "addStrength" }, 0);
+		assert.equal(state.pending?.kind, "combat");
+		assert.equal(getFocusSlot(state.players[0]!, "military").tradeTokens, 0);
+
+		state = applyMove(state, { type: "combatBoost", mode: "confirm" }, 0);
 		assert.equal(state.pending, null);
 
 		// Verify Fort Victory Card synced if P0 won the battle
