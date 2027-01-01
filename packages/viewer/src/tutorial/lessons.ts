@@ -830,6 +830,28 @@ export const explorationAndDistrictsLesson: TutorialOptions<GameState, Move> = {
 					? undefined
 					: "Select Growth, choose a {icon:district} District, click a glowing hex adjacent to your Capital, and press Confirm.",
 		},
+		{
+			id: "activate-district",
+			title: "Activate your {icon:district} District",
+			text: (s) =>
+				s.pending?.kind === "techUpgrade"
+					? "Your **Campus** reached a {icon:tech} Tech milestone! Next: Choose a Focus Card to upgrade before finishing the chapter."
+					: [
+							"The {icon:event} Event Dial has reached a **District** wedge. Your new District now produces its benefit.",
+							"Next: Use the **district activation panel** to collect its reward or choose its action. A **Campus** advances your {icon:tech} Tech Dial.",
+						].join("\n"),
+			hint: (s) =>
+				s.pending?.kind === "techUpgrade"
+					? "Choose a Focus Card in the Tech upgrade window."
+					: "Resolve your District’s action in the panel. For a Campus, click **Activate Campus**.",
+			target: "map",
+			complete: (s) => countPlayerDistricts(s, 0) >= 1 && s.pending === null,
+			validateMove: (s, m) =>
+				(s.pending?.kind === "districtActivation" && m.type === "resolveDistrict") ||
+				(s.pending?.kind === "techUpgrade" && m.type === "upgradeFocusCard")
+					? undefined
+					: "Resolve the pending District activation or its Tech upgrade before continuing.",
+		},
 	],
 	completion: {
 		title: "Explorer & Empire Builder",
@@ -837,7 +859,7 @@ export const explorationAndDistrictsLesson: TutorialOptions<GameState, Move> = {
 			"Your empire expanded on every front:",
 			"- Charted a new map tile along the world border",
 			"- Adopted a {icon:government} **Government** for permanent slot power",
-			"- Built a {icon:district} **District** that triggers on District {icon:event} Event Dial wedges",
+			"- Built a {icon:district} **District** and resolved its first {icon:event} Event Dial activation",
 		].join("\n"),
 		target: "focus-row",
 	},

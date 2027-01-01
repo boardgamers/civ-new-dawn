@@ -122,13 +122,15 @@ describe("Tutorial guide formatter & lesson copy", () => {
 	it("hydrates every step and completion across all 6 tutorial chapters cleanly", () => {
 		const doc = makeFakeDoc();
 		for (const lesson of lessons) {
+			const state = lesson.initialState();
 			const entries = [...lesson.steps, ...(lesson.completion ? [lesson.completion] : [])];
 			for (const entry of entries) {
 				const fields = [entry.title, entry.text, entry.hint, entry.success].filter(Boolean);
-				for (const field of fields) {
+				for (const rawField of fields) {
+					const field = typeof rawField === "function" ? rawField(state) : rawField;
 					assert.equal(field.includes("—"), false, `Unexpected em dash in ${lesson.id}: ${field}`);
 					const host = doc.createElement("div");
-					if (field === entry.text) {
+					if (rawField === entry.text) {
 						renderStructuredTutorialText(host, field);
 					} else {
 						appendFormattedInline(doc, host, field);

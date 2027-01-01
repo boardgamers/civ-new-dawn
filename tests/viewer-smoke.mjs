@@ -1151,6 +1151,9 @@ async function run() {
 		await page.waitForSelector('[data-action-tray="growth"]', { timeout: 3000 });
 		await page.locator(".cnd-hex-cell.interactive").first().click({ force: true });
 		await page.click("[data-confirm-action]");
+		await page.waitForSelector('[data-prompt-modal="districtActivation"]', { timeout: 3000 });
+		assert.notEqual(await page.locator(".bgs-tutorial-heading strong").innerText(), "Chapter complete");
+		await page.locator('[data-prompt-modal="districtActivation"] button', { hasText: "Activate Campus" }).click();
 		await assertChapterCompleted("exploration-and-districts");
 
 		// Chapter 6: victory-and-event-dial (end-to-end)
