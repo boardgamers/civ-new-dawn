@@ -104,8 +104,7 @@
 	const gameState = $derived(store.displayState);
 	const viewerSeat = $derived(store.playerIndex);
 	const canUndoSameTurnStep = $derived(
-		!store.isTutorial &&
-			!store.replayActive &&
+		!store.replayActive &&
 			!store.recapActive &&
 			!store.movePending &&
 			gameState !== null &&

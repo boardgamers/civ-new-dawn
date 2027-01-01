@@ -181,6 +181,15 @@ export function replayState(
 		return reconstructed;
 	};
 
+	if (first.useReplayBase && data.replayBase && first.seed) {
+		const base: GameState = {
+			...structuredClone(data.replayBase),
+			replayBase: structuredClone(data.replayBase),
+			publicReveals: createEmptyPublicReveals(),
+		};
+		return runReplayLoop(base);
+	}
+
 	if (first.seed) {
 		return runReplayLoop(initGame(first.players, first.options, first.seed));
 	}

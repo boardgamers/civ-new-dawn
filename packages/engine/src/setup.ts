@@ -336,3 +336,27 @@ export function initGame(playerCount: number, options: GameOptions = {}, seed = 
 
 	return state;
 }
+
+/**
+ * Captures the current state as the exact replay origin for custom scenarios / tutorials
+ * (which mutate an initialized state before play begins).
+ */
+export function captureScenarioReplayBase(state: GameState): void {
+	const first = state.log[0];
+	if (first && first.type === "init") {
+		first.useReplayBase = true;
+	} else {
+		state.log.unshift({
+			type: "init",
+			players: state.players.length,
+			options: state.options,
+			seed: state.seed,
+			leaders: state.players.map((p) => p.leader),
+			useReplayBase: true,
+			simple: `Started ${state.players.length}-player scenario`,
+		});
+	}
+	state.publicReveals = createEmptyPublicReveals();
+	const { replayBase: _rb, publicReveals: _pr, ...baseCopy } = structuredClone(state);
+	state.replayBase = baseCopy;
+}

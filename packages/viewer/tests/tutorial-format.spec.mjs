@@ -201,7 +201,14 @@ describe("Tutorial guide formatter & lesson copy", () => {
 		}
 
 		const boosted = combatLesson.move(battle, { type: "combatBoost", mode: "addStrength" });
-		const resolved = combatLesson.move(boosted, { type: "combatBoost", mode: "confirm" });
+		// Same-turn Undo must work cleanly inside the tutorial combat modal too!
+		const undone = combatLesson.move(boosted, { type: "undo" });
+		assert.equal(undone.pending?.kind, "combat");
+		assert.equal(undone.pending.combat.attackerTokensSpent, 0);
+		assert.equal(getFocusSlot(undone.players[0], "military").tradeTokens, 2);
+
+		const reboosted = combatLesson.move(undone, { type: "combatBoost", mode: "addStrength" });
+		const resolved = combatLesson.move(reboosted, { type: "combatBoost", mode: "confirm" });
 		assert.equal(resolved.pending, null);
 		assert.equal(resolved.map[fort.key].fort?.owner, 0);
 	});

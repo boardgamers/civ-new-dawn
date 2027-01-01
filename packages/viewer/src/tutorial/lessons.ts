@@ -1,6 +1,7 @@
 import type { TutorialOptions } from "@boardgamers/protocol/tutorial";
 import {
 	applyMove,
+	captureScenarioReplayBase,
 	countPlayerCities,
 	countPlayerDistricts,
 	countPlayerForts,
@@ -201,6 +202,11 @@ function tutorialMove(state: GameState, move: Move): GameState {
 	return stepScriptedRival(next);
 }
 
+function finalizeTutorialState(state: GameState): GameState {
+	captureScenarioReplayBase(state);
+	return state;
+}
+
 // ============================================================================
 // Chapter 1: Focus Row & Terrain Difficulty
 // ============================================================================
@@ -229,7 +235,7 @@ export const focusRowLesson: TutorialOptions<GameState, Move> = {
 	game: "new-dawn",
 	id: "focus-row-and-slots",
 	version: 1,
-	initialState: focusRowInitialState,
+	initialState: () => finalizeTutorialState(focusRowInitialState()),
 	move: tutorialMove,
 	steps: [
 		{
@@ -381,7 +387,7 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 	game: "new-dawn",
 	id: "cities-and-wonders",
 	version: 1,
-	initialState: citiesAndWondersInitialState,
+	initialState: () => finalizeTutorialState(citiesAndWondersInitialState()),
 	move: tutorialMove,
 	steps: [
 		{
@@ -511,7 +517,7 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 	game: "new-dawn",
 	id: "caravans-and-diplomacy",
 	version: 1,
-	initialState: caravansInitialState,
+	initialState: () => finalizeTutorialState(caravansInitialState()),
 	move: tutorialMove,
 	steps: [
 		{
@@ -635,7 +641,7 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 	game: "new-dawn",
 	id: "armies-forts-and-combat",
 	version: 1,
-	initialState: combatInitialState,
+	initialState: () => finalizeTutorialState(combatInitialState()),
 	move: tutorialMove,
 	steps: [
 		{
@@ -694,7 +700,8 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 			hint: "Click **Done / Resolve** (or **+1 Combat** if tied/behind) to finish the battle.",
 			target: "map",
 			complete: (s) => s.pending === null && countPlayerForts(s, 0) >= 1,
-			validateMove: (_s, m) => (m.type === "combatBoost" ? undefined : "Resolve the battle in the Battle modal."),
+			validateMove: (_s, m) =>
+				m.type === "combatBoost" || m.type === "undo" ? undefined : "Resolve the battle in the Battle modal.",
 		},
 	],
 	completion: {
@@ -747,7 +754,7 @@ export const explorationAndDistrictsLesson: TutorialOptions<GameState, Move> = {
 	game: "new-dawn",
 	id: "exploration-and-districts",
 	version: 1,
-	initialState: explorationAndDistrictsInitialState,
+	initialState: () => finalizeTutorialState(explorationAndDistrictsInitialState()),
 	move: tutorialMove,
 	steps: [
 		{
@@ -870,7 +877,7 @@ export const victoryAndEventDialLesson: TutorialOptions<GameState, Move> = {
 	game: "new-dawn",
 	id: "victory-and-event-dial",
 	version: 1,
-	initialState: victoryAndEventDialInitialState,
+	initialState: () => finalizeTutorialState(victoryAndEventDialInitialState()),
 	move: tutorialMove,
 	steps: [
 		{

@@ -459,6 +459,8 @@ export type LogEntry =
 			options: GameOptions;
 			seed: string;
 			leaders: LeaderId[];
+			/** When true (custom scenarios/tutorials), replay starts from `state.replayBase` instead of `initGame`. */
+			useReplayBase?: boolean;
 			simple?: string;
 	  }
 	| {
