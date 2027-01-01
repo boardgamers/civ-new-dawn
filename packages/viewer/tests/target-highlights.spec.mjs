@@ -56,6 +56,7 @@ describe("Restrained 3D action target outlines", () => {
 			state.map["1,0"].fort = { owner: 0 };
 			state.map["2,0"].city = { owner: 0, isCapital: true, wonders: [] };
 			state.map["3,0"].terrain = "naturalWonder";
+			state.map["1,0"].tileId = "adjacent-map-tile";
 			const oldPerimeters = [
 				[0.68, 0.84],
 				[0.82, 0.87],
@@ -64,7 +65,9 @@ describe("Restrained 3D action target outlines", () => {
 				return Array.from(geometry.getAttribute("position").array).join(",");
 			});
 			const board = buildBoard3D(state, null, true, null, tracker);
+			assert.equal(board.pickMeshes.length, 4, "Physical hexes remain intact and pickable");
 			board.group.traverse((part) => {
+				assert.notEqual(part.isLine, true, "No raised lines along outer edges or between map tiles");
 				if (part.isMesh) {
 					assert.ok(
 						!oldPerimeters.includes(Array.from(part.geometry.getAttribute("position").array).join(",")),

@@ -2,7 +2,6 @@ import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 import {
 	CITY_STATE_BY_ID,
 	hexKey,
-	hexNeighbors,
 	type DistrictType,
 	type FocusType,
 	type GameState,
@@ -456,7 +455,7 @@ export interface BoardBuildResult {
 	bounds: { cx: number; cz: number; radius: number; fitPoints: THREE.Vector3[] };
 }
 
-/** Build the complete 3D tabletop board: sculpted hex terrain, seams, features, cities, districts, and units. */
+/** Build the 3D tabletop board: sculpted terrain, features, cities, districts, and units, without overlay borders. */
 export function buildBoard3D(
 	gameState: GameState,
 	preferences: ViewerPreferences | null,
@@ -1057,62 +1056,8 @@ export function buildBoard3D(
 		}
 	}
 
-	// Build raised gilded tile seam borders between distinct map tiles & outer perimeter
-	const edgeNeighborIndex = [0, 5, 4, 3, 2, 1];
-	const outerSeamPositions: number[] = [];
-	const innerSeamPositions: number[] = [];
-
-	for (const sp of spaces) {
-		const { x, z } = axialToWorld3D(sp.coord);
-		const neighs = hexNeighbors(sp.coord);
-		const y = TERRAIN_HEIGHT_3D[sp.terrain] + 0.014;
-		for (let edge = 0; edge < 6; edge += 1) {
-			const nCoord = neighs[edgeNeighborIndex[edge]!]!;
-			const nSp = gameState.map[hexKey(nCoord)];
-			const isOuter = !nSp;
-			const isDiffTile = nSp !== undefined && nSp.tileId !== sp.tileId && sp.key < nSp.key;
-			if (!isOuter && !isDiffTile) {
-				continue;
-			}
-			const a1 = ((60 * edge - 30) * Math.PI) / 180;
-			const a2 = ((60 * ((edge + 1) % 6) - 30) * Math.PI) / 180;
-			const segY = nSp ? Math.max(y, TERRAIN_HEIGHT_3D[nSp.terrain] + 0.014) : y;
-			const target = isOuter ? outerSeamPositions : innerSeamPositions;
-			target.push(
-				x + HEX_R_3D * Math.cos(a1),
-				segY,
-				z + HEX_R_3D * Math.sin(a1),
-				x + HEX_R_3D * Math.cos(a2),
-				segY,
-				z + HEX_R_3D * Math.sin(a2)
-			);
-		}
-	}
-
-	if (outerSeamPositions.length > 0) {
-		const geo = tracker.geo(new THREE.BufferGeometry());
-		geo.setAttribute("position", new THREE.Float32BufferAttribute(outerSeamPositions, 3));
-		const mat = tracker.mat(
-			new THREE.LineBasicMaterial({
-				color: darkTheme ? 0xc2b393 : 0x786f55,
-				transparent: true,
-				opacity: 0.4,
-			})
-		);
-		group.add(new THREE.LineSegments(geo, mat));
-	}
-	if (innerSeamPositions.length > 0) {
-		const geo = tracker.geo(new THREE.BufferGeometry());
-		geo.setAttribute("position", new THREE.Float32BufferAttribute(innerSeamPositions, 3));
-		const mat = tracker.mat(
-			new THREE.LineBasicMaterial({
-				color: darkTheme ? 0xd5ccb2 : 0x8c8063,
-				transparent: true,
-				opacity: 0.28,
-			})
-		);
-		group.add(new THREE.LineSegments(geo, mat));
-	}
+	// Physical tile bevels already separate the board spaces. No raised seam
+	// lines: full-hex outlines belong exclusively to the action overlay layer.
 
 	if (!Number.isFinite(minX)) {
 		return { group, pickMeshes, bounds: { cx: 0, cz: 0, radius: 6, fitPoints } };

@@ -65,12 +65,12 @@ export function createTargetHighlightMaterial(
 				float edge = abs(vRibbonUv.y - 0.5);
 				float feather = max(fwidth(vRibbonUv.y), 0.015);
 				float halo = pow(max(0.0, 1.0 - edge * 2.0), 1.8);
-				float width = 0.07 + uEmphasis * 0.025;
+				float width = 0.105 + uEmphasis * 0.03;
 				float core = 1.0 - smoothstep(width, width + feather, edge);
 				// Only the soft halo breathes. The thin outline stays steady and readable.
 				float pulse = 1.0 - uMotion * (0.15 + 0.15 * sin(uTime * 2.0));
-				vec3 ink = mix(uColor, vec3(1.0), 0.15 + core * 0.25);
-				float alpha = max(halo * (0.48 + uEmphasis * 0.15) * pulse, core * 0.88);
+				vec3 ink = mix(uColor, vec3(1.0), 0.15 + core * 0.35);
+				float alpha = max(halo * (0.58 + uEmphasis * 0.15) * pulse, core * 0.98);
 				gl_FragColor = vec4(ink, alpha * uOpacity);
 				#include <colorspace_fragment>
 			}
