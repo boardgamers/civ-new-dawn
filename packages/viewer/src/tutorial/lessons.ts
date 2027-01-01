@@ -594,20 +594,24 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 // ============================================================================
 
 function combatInitialState(): GameState {
-	const state = createBaseTutorialState("tutorial-combat-4", "shaka", "cleopatra");
+	// Deterministic seed "tutorial-combat-tie-4" rolls Attacker 5 + 6 = 11 vs Defender 5 + 6 = 11
+	// on a Forest Fort (exact tie!), so spending +1 Combat genuinely breaks the defender-wins-ties rule.
+	const state = createBaseTutorialState("tutorial-combat-tie-4", "shaka", "cleopatra");
 	arrangeFocusRow(state, 0, ["culture", "economy", "growth", "science", "industry", "military"]);
 	// Give Military 2 Trade Tokens so interactive Combat Boost/Reroll modal opens!
 	getFocusSlot(state.players[0]!, "military").tradeTokens = 2;
 
 	const cap = getPlayerCapital(state, 0)!;
-	// Place a neutral Fort on Grassland 2 steps from Capital with clear Grassland hex in between
+	// Clear nearby Barbarians so the Forest Fort is the clear attack target.
+	state.barbarians = state.barbarians.filter((b) => hexDistance(b.pos, cap.coord) > 3);
+
+	// Place a neutral Fort on Forest (Difficulty 3 + Fort 3 = +6 Defense) 2 steps from Capital.
 	const mid = hexNeighbors(cap.coord)
 		.map((c) => state.map[hexKey(c)])
 		.find((sp): sp is MapSpace => sp !== undefined && !sp.city && !sp.cityState);
 	if (mid) {
 		mid.terrain = "grassland";
 		delete mid.fort;
-		state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== mid.key);
 		const fortTarget = hexNeighbors(mid.coord)
 			.map((c) => state.map[hexKey(c)])
 			.find(
@@ -615,16 +619,13 @@ function combatInitialState(): GameState {
 					sp !== undefined && hexDistance(sp.coord, cap.coord) === 2 && !sp.city && !sp.cityState && !sp.control
 			);
 		if (fortTarget) {
-			fortTarget.terrain = "grassland";
+			fortTarget.terrain = "forest";
 			delete fortTarget.district;
 			delete fortTarget.control;
 			fortTarget.fort = { owner: null };
-			state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== fortTarget.key);
 		}
 	}
 
-	// Give Shaka (+1 CV) + Slot 5 (+5 CV) = +6 base CV vs Neutral Fort on Grassland (1+3 = +4 Defense),
-	// so spending +1 CV guarantees an easy victory even on a low die roll!
 	refreshVictoryCards(state, VICTORY_CARD_BY_ID);
 	return state;
 }
@@ -666,11 +667,12 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 		},
 		{
 			id: "boost-combat",
-			title: "Spend a {icon:trade} Token in battle",
+			title: "Break the tie with a {icon:trade} Token",
 			text: [
-				"Next: In the Battle window, click {icon:combat} **+1 Combat** or **Reroll Die** (1 {icon:trade} each) to tip the odds.",
+				"You're **tied 11 vs 11**, and **defenders win ties**! Without a boost, your attack will fail.",
+				"Next: Click {icon:combat} **+1 Combat (1 {icon:trade})** (or **Reroll Die**) to pull ahead before resolving.",
 			].join("\n"),
-			hint: "Click either **+1 Combat (1 {icon:trade})** or **Reroll Die (1 {icon:trade})** in the Battle window.",
+			hint: "Click **+1 Combat (1 {icon:trade})** in the Battle window to beat Defense 11 with Attack 12.",
 			target: "map",
 			complete: (s) =>
 				s.pending?.kind !== "combat" ||
@@ -679,7 +681,7 @@ export const combatLesson: TutorialOptions<GameState, Move> = {
 			validateMove: (_s, m) =>
 				m.type === "combatBoost" && (m.mode === "addStrength" || m.mode === "reroll")
 					? undefined
-					: "Spend a Military {icon:trade} Trade Token using +1 Combat or Reroll Die before resolving.",
+					: "Defenders win ties! Spend a Military {icon:trade} Trade Token (+1 Combat or Reroll Die) to win the battle.",
 		},
 		{
 			id: "resolve-combat",

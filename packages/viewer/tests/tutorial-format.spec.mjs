@@ -18,7 +18,7 @@ registerHooks({
 const { appendFormattedInline, hydrateTutorialHeading, renderStructuredTutorialText } =
 	await import("../src/tutorial/format-guide.ts");
 import { getFocusSlot, getPlayerCapital, hexDistance, hexKey, hexNeighbors } from "civ-new-dawn-engine";
-const { caravansLesson, lessons } = await import("../src/tutorial/lessons.ts");
+const { caravansLesson, combatLesson, lessons } = await import("../src/tutorial/lessons.ts");
 
 function makeFakeDoc() {
 	function makeNode(tag, text = "") {
@@ -163,5 +163,32 @@ describe("Tutorial guide formatter & lesson copy", () => {
 		const after = caravansLesson.move(initial, goodMove);
 		assert.equal(step2.complete?.(after), true);
 		assert.equal(getFocusSlot(after.players[0], "culture").tradeTokens, 2);
+	});
+
+	it("Chapter 4 opens in an exact tie so spending +1 Combat genuinely flips the outcome", () => {
+		const initial = combatLesson.initialState();
+		const cap = getPlayerCapital(initial, 0);
+		assert.ok(cap);
+		const fort = Object.values(initial.map).find(
+			(sp) => sp.fort?.owner === null && hexDistance(sp.coord, cap.coord) === 2
+		);
+		assert.ok(fort);
+		const mid = hexNeighbors(cap.coord)
+			.map((c) => initial.map[hexKey(c)])
+			.find((sp) => sp && hexDistance(sp.coord, fort.coord) === 1 && sp.terrain !== "water");
+		assert.ok(mid);
+
+		const battle = combatLesson.move(initial, {
+			type: "playMilitary",
+			armyActions: [{ deployAt: cap.coord, path: [mid.coord, fort.coord] }],
+		});
+		assert.equal(battle.pending?.kind, "combat");
+		const c = battle.pending.combat;
+		assert.equal(c.attackerDie + c.attackerBaseBonus, c.defenderDie + c.defenderBaseBonus);
+
+		const boosted = combatLesson.move(battle, { type: "combatBoost", mode: "addStrength" });
+		const resolved = combatLesson.move(boosted, { type: "combatBoost", mode: "confirm" });
+		assert.equal(resolved.pending, null);
+		assert.equal(resolved.map[fort.key].fort?.owner, 0);
 	});
 });
