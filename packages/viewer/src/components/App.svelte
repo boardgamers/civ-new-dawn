@@ -35,6 +35,7 @@
 	} from "../lib/ui-helpers.js";
 	import { buildBarbarianOverlayHighlights, computeBarbarianForecast } from "../lib/barbarian-forecast.js";
 	import { remainingUndoSeconds } from "../lib/platform-undo.js";
+	import { getSelectedExplorationPlacement } from "../lib/exploration-controls.js";
 	import { soundEngine } from "../lib/sound.js";
 	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
 	import ActionTray from "./ActionTray.svelte";
@@ -343,14 +344,10 @@
 		if (!tile) {
 			return [];
 		}
-		const all = getLegalExplorePlacements(gameState);
-		const bySide = all.filter((p) => p.side === exploreSide);
-		const list = bySide.length > 0 ? bySide : all;
-		if (list.length === 0) {
+		const chosen = getSelectedExplorationPlacement(getLegalExplorePlacements(gameState), exploreIndex, exploreSide);
+		if (!chosen) {
 			return [];
 		}
-		const idx = ((exploreIndex % list.length) + list.length) % list.length;
-		const chosen = list[idx]!;
 		const template = tile.sides[chosen.side];
 		return transformTileCoords(tile, chosen.side, chosen.anchor, chosen.rotation).map((t) => {
 			const spec = template[t.index]!;

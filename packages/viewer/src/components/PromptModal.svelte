@@ -25,19 +25,22 @@
 		type TileSide,
 	} from "civ-new-dawn-engine";
 	import {
-		ChevronLeft,
-		ChevronRight,
+		Check,
+		FlipHorizontal2,
+		MapPin,
 		Compass,
 		Crown,
 		Dices,
 		Minus,
 		RotateCcw,
+		RotateCw,
 		Sparkles,
 		X,
 		Star,
 		Swords,
 	} from "lucide-svelte";
 	import { FOCUS_META, getPlayerColor, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import { getExplorationControls, type ExplorationSelection } from "../lib/exploration-controls.js";
 	import DistrictIcon from "./DistrictIcon.svelte";
 	import GameIcon from "./GameIcon.svelte";
 
@@ -79,18 +82,17 @@
 	const isMyPrompt = $derived(viewerSeat !== undefined && expectedSeat === viewerSeat);
 	const pending = $derived(gameState.pending);
 
-	// Explore placements filtered by selected side
 	const allExplorePlacements = $derived(
 		pending?.kind === "exploreTile" ? getLegalExplorePlacements(gameState) : []
 	);
-	const sideExplorePlacements = $derived(allExplorePlacements.filter((p) => p.side === exploreSide));
-	const activeExploreList = $derived(
-		sideExplorePlacements.length > 0 ? sideExplorePlacements : allExplorePlacements
-	);
-	const safeExploreIdx = $derived(
-		activeExploreList.length > 0 ? ((exploreIndex % activeExploreList.length) + activeExploreList.length) % activeExploreList.length : 0
-	);
-	const chosenExplore = $derived(activeExploreList[safeExploreIdx] ?? null);
+	const exploreControls = $derived(getExplorationControls(allExplorePlacements, exploreIndex, exploreSide));
+	const chosenExplore = $derived(exploreControls.chosen);
+
+	function changeExploration(selection: ExplorationSelection | null): void {
+		if (isMyPrompt && selection) {
+			onExploreChange(selection.index, selection.side);
+		}
+	}
 
 	// District Activation legal options
 	const districtContext = $derived.by(() => {
@@ -398,65 +400,77 @@
 <!-- 3. EXPLORATION PLACEMENT PICKER (Non-blocking docked panel so map ghost preview stays visible!) -->
 {:else if pending?.kind === "exploreTile"}
 	{@const p = gameState.players[pending.player]!}
-	<div class="cnd-dock-prompt" data-prompt-modal="exploreTile">
+	<div class="cnd-dock-prompt cnd-explore-prompt" data-prompt-modal="exploreTile">
 		<div class="cnd-dock-head">
 			<Compass size={16} class="cnd-ico-gold" />
-			<strong class="cnd-serif">Explore Uncharted Tile ({pending.drawnTileId})</strong>
+			<strong class="cnd-serif">Explore tile</strong>
 			{@render minimizeControl()}
-			<span class="cnd-dock-sub">
-				{#if isMyPrompt}
-					Previewing placement {safeExploreIdx + 1}/{activeExploreList.length} on map
-				{:else}
-					Waiting for {p.name} to place explored tile...
-				{/if}
-			</span>
 		</div>
+		<p class="cnd-dock-sub cnd-explore-hint">
+			{#if !isMyPrompt}
+				Waiting for {p.name} to place the tile…
+			{:else if !chosenExplore}
+				There’s no room for this tile at this edge.
+			{:else if !exploreControls.rotateLeft}
+				Only one orientation fits here.{exploreControls.move ? " Try another spot." : exploreControls.flip ? " You can still flip the tile." : " Ready to place."}
+			{:else}
+				Flip or rotate the tile. The map shows where it will go.
+			{/if}
+		</p>
 
 		{#if isMyPrompt}
-			<div class="cnd-dock-controls">
-				{#if activeExploreList.length > 0 && chosenExplore}
-					<div class="cnd-seg-inline">
+			<div class="cnd-dock-controls cnd-explore-controls">
+				{#if chosenExplore}
+					<div class="cnd-explore-transform" role="group" aria-label="Tile orientation">
 						<button
 							type="button"
-							class="cnd-btn cnd-btn-sm"
-							class:cnd-btn-primary={exploreSide === "A"}
-							onclick={() => onExploreChange(0, "A")}
+							class="cnd-btn cnd-btn-sm cnd-explore-rotate"
+							data-explore-action="rotate-left"
+							aria-label="Rotate tile left"
+							title={exploreControls.rotateLeft ? "Rotate left to the next orientation that fits here. Keeps the tile in the same spot." : "No other orientation fits in this spot."}
+							disabled={!exploreControls.rotateLeft}
+							onclick={() => changeExploration(exploreControls.rotateLeft)}
 						>
-							Side A
+							<RotateCcw size={19} aria-hidden="true" />
 						</button>
 						<button
 							type="button"
 							class="cnd-btn cnd-btn-sm"
-							class:cnd-btn-primary={exploreSide === "B"}
-							onclick={() => onExploreChange(0, "B")}
+							data-explore-action="flip"
+							title={exploreControls.flip ? "Flip the tile over without moving or rotating it." : "The other side does not fit here."}
+							disabled={!exploreControls.flip}
+							onclick={() => changeExploration(exploreControls.flip)}
 						>
-							Side B
+							<FlipHorizontal2 size={18} aria-hidden="true" /> Flip
 						</button>
-					</div>
-
-					<div class="cnd-seg-inline">
 						<button
 							type="button"
-							class="cnd-btn cnd-btn-sm"
-							onclick={() => onExploreChange(safeExploreIdx - 1, exploreSide)}
+							class="cnd-btn cnd-btn-sm cnd-explore-rotate"
+							data-explore-action="rotate-right"
+							aria-label="Rotate tile right"
+							title={exploreControls.rotateRight ? "Rotate right to the next orientation that fits here. Keeps the tile in the same spot." : "No other orientation fits in this spot."}
+							disabled={!exploreControls.rotateRight}
+							onclick={() => changeExploration(exploreControls.rotateRight)}
 						>
-							<ChevronLeft size={14} /> Prev
-						</button>
-						<span class="cnd-num cnd-dock-meta">
-							#{safeExploreIdx + 1} · Rot {chosenExplore.rotation * 60}° · {chosenExplore.contactCount} contacts
-						</span>
-						<button
-							type="button"
-							class="cnd-btn cnd-btn-sm"
-							onclick={() => onExploreChange(safeExploreIdx + 1, exploreSide)}
-						>
-							Next <ChevronRight size={14} />
+							<RotateCw size={19} aria-hidden="true" />
 						</button>
 					</div>
+					<button
+						type="button"
+						class="cnd-btn cnd-btn-sm"
+						data-explore-action="move"
+						title={exploreControls.move ? "Move to the next spot where this tile fits. Keeps its orientation when possible." : "This is the only spot where the tile fits."}
+						disabled={!exploreControls.move}
+						onclick={() => changeExploration(exploreControls.move)}
+					>
+						<MapPin size={16} aria-hidden="true" /> Move tile
+					</button>
 
 					<button
 						type="button"
-						class="cnd-btn cnd-btn-sm cnd-btn-primary"
+						class="cnd-btn cnd-btn-sm cnd-btn-primary cnd-explore-place"
+						data-explore-action="place"
+						title="Confirm the tile exactly as shown on the map."
 						onclick={() =>
 							onSubmit({
 								type: "placeExploredTile",
@@ -465,15 +479,16 @@
 								side: chosenExplore.side,
 							})}
 					>
-						Place Tile Here
+						<Check size={17} aria-hidden="true" /> Place tile
 					</button>
 				{:else}
 					<button
 						type="button"
 						class="cnd-btn cnd-btn-sm cnd-btn-primary"
+						data-explore-action="skip"
 						onclick={() => onSubmit({ type: "skipExplore" })}
 					>
-						No Valid Fit (Skip Exploration)
+						Skip exploration
 					</button>
 				{/if}
 			</div>
@@ -1197,17 +1212,30 @@
 		flex-shrink: 0;
 	}
 
-	.cnd-seg-inline {
+	.cnd-explore-prompt {
+		min-width: min(460px, calc(100% - 24px));
+	}
+	.cnd-explore-hint {
+		margin: 0;
+	}
+	.cnd-explore-controls {
+		gap: 10px;
+	}
+	.cnd-explore-transform {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		flex-wrap: wrap;
 	}
-
-	.cnd-dock-meta {
-		font-size: 13px;
-		color: var(--cnd-gold-bright);
-		font-weight: 700;
+	.cnd-explore-prompt .cnd-explore-controls .cnd-btn {
+		min-height: 44px;
+		white-space: nowrap;
+	}
+	.cnd-explore-rotate {
+		width: 44px;
+		padding-inline: 0;
+	}
+	.cnd-explore-place {
+		margin-left: auto;
 	}
 
 	.cnd-inline-lbl {
@@ -1460,6 +1488,10 @@
 		}
 		.cnd-dock-prompt {
 			padding: 14px;
+		}
+		.cnd-explore-place {
+			flex-basis: 100%;
+			margin-left: 0;
 		}
 		.cnd-standings {
 			font-size: 12px;

@@ -547,9 +547,7 @@ async function run() {
 					continue;
 				}
 				if ((await page.locator('[data-prompt-modal="exploreTile"]').count()) > 0) {
-					const placeBtn = page.locator('[data-prompt-modal="exploreTile"] button', {
-						hasText: /Place Tile Here|Skip Exploration/,
-					});
+					const placeBtn = page.locator('[data-explore-action="place"], [data-explore-action="skip"]');
 					await placeBtn.first().click();
 					continue;
 				}
@@ -1145,7 +1143,7 @@ async function run() {
 		await page.locator(".cnd-hex-cell.interactive", { hasText: "EXPLORE" }).first().click({ force: true });
 		await page.click("[data-confirm-action]");
 		await page.waitForSelector('[data-prompt-modal="exploreTile"]', { timeout: 3000 });
-		await page.locator('[data-prompt-modal="exploreTile"] button', { hasText: "Place Tile Here" }).click();
+		await page.locator('[data-explore-action="place"]').click();
 		await page.waitForSelector('[data-prompt-modal="governmentAdoption"]', { timeout: 3000 });
 		await page.locator('[data-prompt-modal="governmentAdoption"] .cnd-gov-card').first().click();
 		await page.waitForTimeout(180);

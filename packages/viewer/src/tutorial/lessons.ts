@@ -782,20 +782,21 @@ export const explorationAndDistrictsLesson: TutorialOptions<GameState, Move> = {
 				m.type === "playEconomy" && m.caravanActions.length >= 1
 					? undefined
 					: "Select Economy and send a {icon:caravan} Caravan to a green EXPLORE hex on the map border.",
-			success: "Uncharted territory discovered! Preview Side A/B and rotations before placing.",
+			success: "Uncharted territory discovered! Flip or rotate the tile to preview its terrain before placing.",
 		},
 		{
 			id: "place-tile",
 			title: "Place the new map tile",
 			text: [
-				"Next: Use **Side A/B** and **Prev/Next** in the Explore bar, then click **Place Tile Here**.",
+				"Next: **Flip** the tile or use the curved arrows to rotate it. **Move tile** tries another spot. Click **Place tile** to confirm the map preview.",
+				"- Rotation stays in the same spot and skips orientations that do not fit.",
 				"- Each new tile touches at least **4 existing hexes** and spawns neutral {icon:fort} Forts.",
 			].join("\n"),
-			hint: "Click **Place Tile Here** in the Explore Uncharted Tile bar.",
+			hint: "Click **Place tile** in the Explore tile bar to confirm the preview.",
 			target: "map",
 			complete: (s) => s.players[0]!.tilesExplored >= 1,
 			validateMove: (_s, m) =>
-				m.type === "placeExploredTile" ? undefined : "Click Place Tile Here to attach the newly explored map tile.",
+				m.type === "placeExploredTile" ? undefined : "Click Place tile to attach the newly explored map tile.",
 			success:
 				"New land charted! End of Round 1 reached the {icon:government} Government wedge on the {icon:event} Event Dial.",
 		},
