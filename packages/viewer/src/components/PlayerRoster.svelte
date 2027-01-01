@@ -199,6 +199,15 @@
 							<GameIcon kind="city" size={15} />
 							{cityCount}
 						</span>
+						{#if p.diplomacy.length > 0}
+							<span
+								class="cnd-rstat cnd-rstat-dip cnd-num"
+								title={`Diplomacy (${p.diplomacy.length}): ${p.diplomacy.map((d) => `${d.name}: ${d.description}`).join(" · ")}`}
+							>
+								<Handshake size={13} />
+								{p.diplomacy.length}
+							</span>
+						{/if}
 					</div>
 				</div>
 			</button>
@@ -657,6 +666,10 @@
 
 	.cnd-rstat-sci {
 		color: color-mix(in srgb, var(--cnd-focus-science) 72%, var(--cnd-text));
+	}
+
+	.cnd-rstat-dip {
+		color: var(--cnd-accent-sea-bright);
 	}
 
 	/* 1-Click Compact Player Detail Panel */

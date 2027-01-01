@@ -14,6 +14,7 @@
 		BookOpen,
 		Box,
 		Compass,
+		Handshake,
 		Map as MapIcon,
 		Moon,
 		RotateCcw,
@@ -82,6 +83,7 @@
 
 	let techPopoverOpen = $state(false);
 	let resourcesOpen = $state(false);
+	let diplomacyOpen = $state(false);
 
 	const expectedSeat = $derived(getExpectedActor(gameState));
 	const expectedPlayer = $derived(expectedSeat !== undefined ? gameState.players[expectedSeat] : undefined);
@@ -115,24 +117,29 @@
 			lastTechSig = sig;
 			techPopoverOpen = false;
 			resourcesOpen = false;
+			diplomacyOpen = false;
 		}
 	});
 
 	function handleWindowKeydown(e: KeyboardEvent): void {
-		if (e.key === "Escape" && techPopoverOpen) {
-			techPopoverOpen = false;
+		if (e.key === "Escape") {
+			if (techPopoverOpen) {
+				techPopoverOpen = false;
+			}
+			if (diplomacyOpen) {
+				diplomacyOpen = false;
+			}
 		}
 	}
 
 	function handleWindowPointerDown(e: PointerEvent): void {
-		if (!techPopoverOpen) {
-			return;
-		}
 		const target = e.target as Element | null;
-		if (target?.closest("[data-tech-popover], [data-tech-pill]")) {
-			return;
+		if (techPopoverOpen && !target?.closest("[data-tech-popover], [data-tech-pill]")) {
+			techPopoverOpen = false;
 		}
-		techPopoverOpen = false;
+		if (diplomacyOpen && !target?.closest("[data-diplomacy-popover], [data-diplomacy-pill]")) {
+			diplomacyOpen = false;
+		}
 	}
 
 	function handleActivateScience(): void {
@@ -220,10 +227,26 @@
 			state={gameState}
 			player={viewedPlayer}
 			open={resourcesOpen}
-			onToggle={() => { resourcesOpen = !resourcesOpen; techPopoverOpen = false; }}
+			onToggle={() => { resourcesOpen = !resourcesOpen; techPopoverOpen = false; diplomacyOpen = false; }}
 			onClose={() => (resourcesOpen = false)}
 		/>
 		<div class="cnd-tb-right">
+			{#if viewedPlayer.diplomacy.length > 0}
+				<button
+					type="button"
+					class="cnd-pill cnd-dip-pill"
+					class:active={diplomacyOpen}
+					data-diplomacy-pill
+					aria-expanded={diplomacyOpen}
+					title={`Active Diplomacy Cards (${viewedPlayer.diplomacy.length}): ${viewedPlayer.diplomacy.map((d) => `${d.name}: ${d.description}`).join(" · ")}`}
+					onclick={() => { diplomacyOpen = !diplomacyOpen; techPopoverOpen = false; resourcesOpen = false; }}
+				>
+					<Handshake size={14} />
+					<span class="cnd-num">{viewedPlayer.diplomacy.length}</span>
+					<span class="cnd-hide-lg">Diplomacy</span>
+				</button>
+			{/if}
+
 			<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24 + Live Science Hover Preview + Interactive Popover) -->
 			<button
 				type="button"
@@ -234,7 +257,7 @@
 				data-tutorial="tech-dial"
 				aria-expanded={techPopoverOpen}
 				title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Click to inspect breakpoints${canAct ? " or advance Tech with Science" : ""}.`}
-				onclick={() => { techPopoverOpen = !techPopoverOpen; resourcesOpen = false; }}
+				onclick={() => { techPopoverOpen = !techPopoverOpen; resourcesOpen = false; diplomacyOpen = false; }}
 			>
 				<GameIcon kind="tech" size={15} />
 				<span class="cnd-tech-lvl cnd-num">{TIER_ROMAN[viewedPlayer.techLevel]}</span>
@@ -410,6 +433,38 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if diplomacyOpen && viewedPlayer.diplomacy.length > 0}
+		<div class="cnd-tech-popover cnd-dip-popover cnd-atlas-frame" data-diplomacy-popover role="dialog" aria-label="Active Diplomacy Cards">
+			<div class="cnd-tp-head">
+				<Handshake size={15} class="cnd-dip-ico" />
+				<strong class="cnd-serif">Ongoing Diplomacy</strong>
+				<span class="cnd-tp-stat cnd-num">{viewedPlayer.diplomacy.length} active</span>
+				<button
+					type="button"
+					class="cnd-tp-close"
+					aria-label="Close Diplomacy"
+					onclick={() => (diplomacyOpen = false)}
+				>
+					<X size={13} />
+				</button>
+			</div>
+			<div class="cnd-dip-list">
+				{#each viewedPlayer.diplomacy as dip (dip.id)}
+					<div class="cnd-dip-item">
+						<div class="cnd-dip-item-head">
+							<strong>{dip.name}</strong>
+							<span class="cnd-dip-kind">{dip.kind === "cityState" ? "City-State" : "Rival"}</span>
+						</div>
+						<p class="cnd-dip-desc">{dip.description}</p>
+					</div>
+				{/each}
+			</div>
+			<p class="cnd-dip-foot">
+				No card limit. City-State cards transfer if another player trades there; Rival cards stay active unless broken.
+			</p>
+		</div>
+	{/if}
 
 	{#if techPopoverOpen}
 		<div class="cnd-tech-popover cnd-atlas-frame" data-tech-popover role="dialog" aria-label="Tech Dial">
@@ -737,6 +792,65 @@
 	.cnd-tp-close:hover {
 		background: var(--cnd-bg-subtle-hover);
 		color: var(--cnd-text);
+	}
+
+	.cnd-dip-pill {
+		color: var(--cnd-accent-sea-bright);
+		border-color: color-mix(in srgb, var(--cnd-accent-sea) 45%, var(--cnd-border));
+	}
+
+	.cnd-dip-popover {
+		width: min(360px, calc(100vw - 24px));
+	}
+
+	.cnd-dip-popover :global(.cnd-dip-ico) {
+		color: var(--cnd-accent-sea-bright);
+		flex-shrink: 0;
+	}
+
+	.cnd-dip-list {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+	}
+
+	.cnd-dip-item {
+		padding: 7px 10px;
+		border-radius: 6px;
+		background: var(--cnd-bg-subtle);
+		border: 1px solid var(--cnd-border-subtle);
+	}
+
+	.cnd-dip-item-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 12.5px;
+		color: var(--cnd-text);
+		margin-bottom: 2px;
+	}
+
+	.cnd-dip-kind {
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-dip-desc {
+		margin: 0;
+		font-size: 12px;
+		line-height: 1.4;
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-dip-foot {
+		margin: 0;
+		font-size: 11px;
+		line-height: 1.4;
+		color: var(--cnd-text-dim);
 	}
 
 	.cnd-tp-track-wrap {

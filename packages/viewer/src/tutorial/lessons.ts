@@ -553,8 +553,8 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 			title: "Diplomacy & {icon:trade} Trade Tokens",
 			text: [
 				"Your trade route paid off immediately:",
-				"- **Geneva's Diplomacy Card** adds +1 {icon:tech} Tech Dial step on Science.",
-				"- {icon:trade} **Trade Tokens** landed on **Culture**.",
+				"- **Geneva's Diplomacy Card** adds +1 {icon:tech} Tech Dial step on Science (click **Diplomacy** in the top bar or **Rome** in the roster anytime to inspect).",
+				"- {icon:trade} **Trade Tokens** overflowed onto **Culture** because your other cards were already at the **3-token cap**.",
 				"Spend tokens from the Action Tray to boost a card's effective slot by **+1 per token**.",
 			].join("\n"),
 			target: "player-roster",
