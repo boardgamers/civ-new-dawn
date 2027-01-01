@@ -283,13 +283,14 @@
 						Military <GameIcon kind="trade" size={13} /> Trade Tokens available: <strong class="cnd-num">{actorMilTokens}</strong>
 					</span>
 					<div class="cnd-foot-btns">
-						{#if canUndoStep && onUndoStep}
+						{#if onUndoStep}
 							<button
 								type="button"
 								class="cnd-btn"
 								data-same-turn-undo
 								aria-label="Undo +1 Combat"
 								title="Undo the last +1 Combat token boost (not available after Reroll Die)"
+								disabled={!canUndoStep}
 								onclick={onUndoStep}
 							>
 								<RotateCcw size={14} /> Undo +1
@@ -859,6 +860,10 @@
 	.cnd-modal .cnd-leader-grid {
 		min-height: 0;
 		flex-shrink: 1;
+	}
+
+	.cnd-combat-modal {
+		width: min(680px, 100%);
 	}
 
 	.cnd-draft-modal {
