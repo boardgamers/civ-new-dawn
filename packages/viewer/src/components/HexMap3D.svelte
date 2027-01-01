@@ -773,7 +773,7 @@
 			});
 			r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 			r.shadowMap.enabled = true;
-			r.shadowMap.type = THREE.PCFSoftShadowMap;
+			r.shadowMap.type = THREE.PCFShadowMap;
 			r.toneMapping = THREE.ACESFilmicToneMapping;
 			r.toneMappingExposure = 1.04;
 			r.outputColorSpace = THREE.SRGBColorSpace;
