@@ -1043,6 +1043,9 @@
 						</span>
 					{/if}
 					<span class="cnd-flag-cs-name">{flag.name}</span>
+					{#if !flag.conqueredLeader}
+						<span class="cnd-flag-cs-type">{FOCUS_META[flag.focusType].short}</span>
+					{/if}
 				</div>
 			{:else if flag.kind === "cbOwner"}
 				<div
@@ -1222,6 +1225,16 @@
 		top: 0;
 		visibility: hidden;
 		will-change: transform;
+	}
+
+	.cnd-flag-cs-type {
+		font-size: 8.5px;
+		font-weight: 750;
+		letter-spacing: 0.04em;
+		padding: 1px 4px;
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--flag-col) 18%, transparent);
+		color: color-mix(in srgb, var(--flag-col) 75%, #263d39);
 	}
 
 	.cnd-flag-cs-ico {

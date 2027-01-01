@@ -6,22 +6,24 @@ import {
 	type PlayerSymbol,
 } from "@boardgamers/protocol/player-symbols";
 import {
+	CITY_STATE_BY_ID,
 	countPlayerCities,
 	countPlayerDistricts,
 	countPlayerForts,
 	countPlayerFriendlySpaces,
 	countPlayerNaturalWonders,
+	getEffectiveSlotValue,
+	getFocusCard,
+	getMovementBonus,
 	getPlayerControlledResources,
+	hexKey,
 	isFriendlySpace,
 	LEADER_BY_ID,
 	WONDER_BY_ID,
-	getFocusCard,
-	getEffectiveSlotValue,
-	getMovementBonus,
+	type CityStateId,
 	type DistrictType,
 	type EventIcon,
 	type FocusType,
-	hexKey,
 	type GameState,
 	type HexCoord,
 	type HexKey,
@@ -444,12 +446,26 @@ export function getDynamicFocusCardSegments(
 			} else {
 				template += " + Slot-1 bonus or +2 {icon:trade}";
 			}
+			let dipEconTokens = 0;
+			for (const dip of player.diplomacy) {
+				if (dip.kind === "cityState") {
+					const cs = CITY_STATE_BY_ID[dip.type as CityStateId];
+					if (cs?.bonusType === "economy_tokens") {
+						dipEconTokens += cs.bonusValue;
+					}
+				} else if (dip.type === "embassy") {
+					dipEconTokens += 1;
+				}
+			}
 			if (cid === "unique_gitarja") {
 				template += " (+1 {icon:trade})";
 			} else if (cid === "unique_wilhelmina") {
 				template += " (+1 {icon:trade} Ind)";
 			} else if (cid === "unique_suleiman") {
 				template += " (+2 {icon:trade})";
+			}
+			if (dipEconTokens > 0) {
+				template += `; +{num:${dipEconTokens}} {icon:trade}`;
 			}
 			template += ".";
 			break;
@@ -471,8 +487,17 @@ export function getDynamicFocusCardSegments(
 			} else {
 				template = `Build 2 {icon:district} ${distRange} ({icon:difficulty} ≤ {num:${effSlot}}) + reinforce 2 {icon:control} ({icon:difficulty} ≤ {num:${effSlot + 1}}).`;
 			}
-			if (spendTokens > 0) {
-				template = `${template.slice(0, -1)}; +{num:${spendTokens}} extra reinforce.`;
+			let extraReinf = spendTokens;
+			for (const dip of player.diplomacy) {
+				if (dip.kind === "cityState") {
+					const cs = CITY_STATE_BY_ID[dip.type as CityStateId];
+					if (cs?.bonusType === "growth_reinforce") {
+						extraReinf += cs.bonusValue;
+					}
+				}
+			}
+			if (extraReinf > 0) {
+				template = `${template.slice(0, -1)}; +{num:${extraReinf}} extra reinforce.`;
 			}
 			break;
 		}
@@ -484,6 +509,14 @@ export function getDynamicFocusCardSegments(
 				baseProd += 1;
 			} else if (cid === "unique_hojo_tokimune" && countPlayerDistricts(state, player.seat) >= 2) {
 				baseProd += 2;
+			}
+			for (const dip of player.diplomacy) {
+				if (dip.kind === "cityState") {
+					const cs = CITY_STATE_BY_ID[dip.type as CityStateId];
+					if (cs?.bonusType === "industry_production") {
+						baseProd += cs.bonusValue;
+					}
+				}
 			}
 			const joiner = tier === 4 ? "AND/OR" : "OR";
 			template = `Build 1 {icon:city} ({icon:difficulty} ≤ {num:${effSlot}}) ${joiner} {icon:wonder} Wonder (base {num:${baseProd}} Prod)`;
@@ -504,6 +537,14 @@ export function getDynamicFocusCardSegments(
 			} else if (cid === "unique_shaka") {
 				cv += 2;
 			}
+			for (const dip of player.diplomacy) {
+				if (dip.kind === "cityState") {
+					const cs = CITY_STATE_BY_ID[dip.type as CityStateId];
+					if (cs?.bonusType === "military_combat") {
+						cv += cs.bonusValue;
+					}
+				}
+			}
 			const terrainNote = tier >= 3 ? "Water/Mtn" : `{icon:difficulty} ≤ {num:${effSlot}}`;
 			template = `Move {num:${count}} {icon:army} up to {num:${move}} (${terrainNote}, {icon:combat} {num:+${cv}})`;
 			if (cid === "unique_trajan") {
@@ -522,6 +563,14 @@ export function getDynamicFocusCardSegments(
 			let steps = effSlot + (tier >= 3 ? 1 : 0);
 			if (cid === "unique_qin_shi_huang" || cid === "unique_jadwiga") {
 				steps += 1;
+			}
+			for (const dip of player.diplomacy) {
+				if (dip.kind === "cityState") {
+					const cs = CITY_STATE_BY_ID[dip.type as CityStateId];
+					if (cs?.bonusType === "science_dial") {
+						steps += cs.bonusValue;
+					}
+				}
 			}
 			template = `Advance {icon:tech} Tech Dial by {num:+${steps}}`;
 			if (tier === 2) {

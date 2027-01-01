@@ -111,6 +111,22 @@
 				return sp?.city !== undefined && sp.city.owner !== player.seat;
 			})
 	);
+	const queuedCityStateTrades = $derived.by(() => {
+		if (focus !== "economy") {
+			return [];
+		}
+		const seen = new Set<string>();
+		const out: (typeof CITY_STATE_BY_ID)[keyof typeof CITY_STATE_BY_ID][] = [];
+		for (const act of draft.caravanActions) {
+			const end = act.path[act.path.length - 1];
+			const sp = end ? gameState.map[hexKey(end)] : undefined;
+			if (sp?.cityState && sp.cityState.conqueredBy === null && !seen.has(sp.cityState.id)) {
+				seen.add(sp.cityState.id);
+				out.push(CITY_STATE_BY_ID[sp.cityState.id]);
+			}
+		}
+		return out;
+	});
 
 	const scienceDialPreview = $derived.by(() => {
 		if (focus !== "science" || !card) {
@@ -389,6 +405,19 @@
 						<span class="cnd-hint">Pick a glowing hex to move, trade, or explore.</span>
 					{/if}
 				</div>
+				{#if queuedCityStateTrades.length > 0}
+					<div class="cnd-tray-row cnd-rival-dip-row" data-cs-trade-preview>
+						{#each queuedCityStateTrades as cs (cs.id)}
+							<span class="cnd-cs-trade-chip">
+								<strong>{cs.name}</strong>
+								<span class="cnd-cs-trade-focus" style={`--cs-col:${FOCUS_META[cs.focusType].colorVar};`}>
+									{FOCUS_META[cs.focusType].label}
+								</span>
+								<span class="cnd-rival-dip-desc">{cs.diplomacyBonus}</span>
+							</span>
+						{/each}
+					</div>
+				{/if}
 				{#if hasQueuedRivalTrade}
 					{@const dipDef = PLAYER_DIPLOMACY_CARDS[draft.tradeDiplomacyType]}
 					<div class="cnd-tray-row cnd-rival-dip-row">
@@ -913,6 +942,25 @@
 
 	.cnd-rival-dip-desc {
 		color: var(--cnd-text-muted);
+	}
+
+	.cnd-cs-trade-chip {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		font-size: 12.5px;
+		color: var(--cnd-text);
+	}
+
+	.cnd-cs-trade-focus {
+		padding: 1px 6px;
+		border-radius: 999px;
+		font-size: 10.5px;
+		font-weight: 700;
+		background: color-mix(in srgb, var(--cs-col) 18%, transparent);
+		border: 1px solid color-mix(in srgb, var(--cs-col) 48%, transparent);
+		color: var(--cnd-text);
 	}
 
 	.cnd-seg-group,
