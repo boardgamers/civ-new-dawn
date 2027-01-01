@@ -17,7 +17,8 @@ registerHooks({
 
 const { appendFormattedInline, hydrateTutorialHeading, renderStructuredTutorialText } =
 	await import("../src/tutorial/format-guide.ts");
-const { lessons } = await import("../src/tutorial/lessons.ts");
+import { getFocusSlot, getPlayerCapital, hexDistance, hexKey, hexNeighbors } from "civ-new-dawn-engine";
+const { caravansLesson, lessons } = await import("../src/tutorial/lessons.ts");
 
 function makeFakeDoc() {
 	function makeNode(tag, text = "") {
@@ -130,5 +131,37 @@ describe("Tutorial guide formatter & lesson copy", () => {
 				}
 			}
 		}
+	});
+
+	it("Chapter 3 requires Kumasi trade and preserves +2 Culture Trade Tokens after Round 1", () => {
+		const initial = caravansLesson.initialState();
+		const cap = getPlayerCapital(initial, 0);
+		assert.ok(cap);
+		const kumasi = Object.values(initial.map).find((sp) => sp.cityState?.id === "kumasi");
+		assert.ok(kumasi && hexDistance(cap.coord, kumasi.coord) === 2);
+		const mid = hexNeighbors(cap.coord)
+			.map((c) => initial.map[hexKey(c)])
+			.find((sp) => sp && hexDistance(sp.coord, kumasi.coord) === 1 && sp.terrain !== "water");
+		assert.ok(mid);
+
+		const step2 = caravansLesson.steps.find((s) => s.id === "trade-city-state");
+		assert.ok(step2?.validateMove);
+
+		// Trading with a non-Kumasi space must be rejected by Step 2
+		const badErr = step2.validateMove(initial, {
+			type: "playEconomy",
+			caravanActions: [{ deployAt: cap.coord, path: [mid.coord] }],
+		});
+		assert.equal(typeof badErr, "string");
+
+		const goodMove = {
+			type: "playEconomy",
+			caravanActions: [{ deployAt: cap.coord, path: [mid.coord, kumasi.coord] }],
+		};
+		assert.equal(step2.validateMove(initial, goodMove), undefined);
+
+		const after = caravansLesson.move(initial, goodMove);
+		assert.equal(step2.complete?.(after), true);
+		assert.equal(getFocusSlot(after.players[0], "culture").tradeTokens, 2);
 	});
 });

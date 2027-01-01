@@ -463,8 +463,12 @@ export const citiesAndWondersLesson: TutorialOptions<GameState, Move> = {
 
 function caravansInitialState(): GameState {
 	const state = createBaseTutorialState("tutorial-caravans-3", "trajan", "cleopatra");
-	arrangeFocusRow(state, 0, ["growth", "culture", "industry", "science", "economy", "military"]);
+	// Economy in Slot 2 (movement 3): reaches Kumasi cleanly without unrelated distant City-States in range.
+	arrangeFocusRow(state, 0, ["growth", "culture", "economy", "industry", "science", "military"]);
 	const cap = getPlayerCapital(state, 0)!;
+
+	// Clear Barbarians near Rome's Capital so an off-script Round 1 raid cannot strip the newly earned Trade Tokens.
+	state.barbarians = state.barbarians.filter((b) => hexDistance(b.pos, cap.coord) > 3);
 
 	// Place Kumasi (Culture City-State) 2 hexes away from Capital along a clean Grassland path
 	// so trading with Kumasi places +2 Trade Tokens directly onto Culture per the tabletop rule!
@@ -473,7 +477,6 @@ function caravansInitialState(): GameState {
 		.find((sp): sp is MapSpace => sp !== undefined && !sp.city && !sp.cityState && !sp.fort);
 	if (adj1) {
 		adj1.terrain = "grassland";
-		state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== adj1.key);
 		const csTarget = hexNeighbors(adj1.coord)
 			.map((c) => state.map[hexKey(c)])
 			.find(
@@ -490,7 +493,6 @@ function caravansInitialState(): GameState {
 			delete csTarget.control;
 			delete csTarget.district;
 			csTarget.cityState = { id: "kumasi", conqueredBy: null };
-			state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== csTarget.key);
 		}
 	}
 
@@ -500,7 +502,6 @@ function caravansInitialState(): GameState {
 		.find((sp): sp is MapSpace => sp !== undefined && !sp.city && !sp.cityState && !sp.fort && !sp.control);
 	if (adjCulture) {
 		adjCulture.terrain = "forest";
-		state.barbarians = state.barbarians.filter((b) => hexKey(b.pos) !== adjCulture.key);
 	}
 
 	return state;
@@ -528,16 +529,24 @@ export const caravansLesson: TutorialOptions<GameState, Move> = {
 			id: "trade-city-state",
 			title: "Trade with Kumasi",
 			text: [
-				"Next: Click **Economy (Slot 4)** → click the golden **TRADE** hex on **Kumasi (CUL)** → press **Confirm**.",
+				"Next: Click **Economy (Slot 2)** → click the golden **TRADE** hex on **Kumasi (CUL)** → press **Confirm**.",
 				"- Your {icon:caravan} Caravan deploys from your Capital and completes the route immediately.",
 			].join("\n"),
-			hint: "Click **Economy**, select the **TRADE**-labeled Kumasi hex, then press **Confirm**.",
+			hint: "Click **Economy**, select the **TRADE**-labeled **Kumasi** hex, then press **Confirm**.",
 			target: "focus-card-economy",
-			complete: (s) => s.players[0]!.diplomacy.some((d) => d.kind === "cityState"),
-			validateMove: (_s, m) =>
-				m.type === "playEconomy" && m.caravanActions.length >= 1
+			complete: (s) => s.players[0]!.diplomacy.some((d) => d.kind === "cityState" && d.type === "kumasi"),
+			validateMove: (s, m) => {
+				if (m.type !== "playEconomy" || m.caravanActions.length === 0) {
+					return "Select Economy and route your {icon:caravan} Caravan to **Kumasi (CUL)**.";
+				}
+				const tradedKumasi = m.caravanActions.some((act) => {
+					const end = act.path[act.path.length - 1];
+					return end !== undefined && s.map[hexKey(end)]?.cityState?.id === "kumasi";
+				});
+				return tradedKumasi
 					? undefined
-					: "Select Economy and route your {icon:caravan} Caravan to the glowing TRADE City-State hex.",
+					: "Route your {icon:caravan} Caravan to **Kumasi (CUL)** (2 hexes from Rome) so its +2 Trade Tokens land on Culture.";
+			},
 			success:
 				"Trade complete! Your {icon:caravan} Caravan returned to supply with +2 {icon:trade} Trade Tokens on Culture and Kumasi's Diplomacy Card.",
 		},
