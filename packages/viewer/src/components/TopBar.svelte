@@ -36,6 +36,7 @@
 		type ScienceHoverPreview,
 	} from "../lib/action-draft.svelte.js";
 	import { EVENT_ICON_META, getPlayerColor, isColorBlindMode, TIER_ROMAN } from "../lib/ui-helpers.js";
+	import { getNextTechUpgrade } from "../lib/tech-progress.js";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
 	import PlayerSymbolBadge from "./PlayerSymbolBadge.svelte";
@@ -123,9 +124,17 @@
 	const activeLeader = $derived(expectedPlayer ? LEADER_BY_ID[expectedPlayer.leader] : null);
 	const activeColor = $derived(expectedPlayer ? getPlayerColor(expectedPlayer, preferences) : "#c89b4b");
 	const techPct = $derived(Math.min(100, Math.round((viewedPlayer.techDial / 24) * 100)));
-	const projectedTechPct = $derived(
-		sciencePreview ? Math.min(100, Math.round((sciencePreview.toDial / 24) * 100)) : techPct
-	);
+	const nextTechUpgrade = $derived(getNextTechUpgrade(
+		sciencePreview ? { ...viewedPlayer, techDial: sciencePreview.toDial } : viewedPlayer
+	));
+	const techTooltip = $derived.by(() => {
+		const next = nextTechUpgrade;
+		const nextText = `Next upgrade at ${next.step} Tech${next.wrapped ? " (after looping)" : ""}: upgrade one Focus Card to Tier ${TIER_ROMAN[next.tier]}. ${next.distance} Tech advance${next.distance === 1 ? "" : "s"} away.`;
+		const previewText = sciencePreview
+			? ` Science preview: ${sciencePreview.fromDial} → ${sciencePreview.toDial} (+${sciencePreview.steps} Tech). ${sciencePreview.unlockTiers.length ? `Unlocks ${sciencePreview.unlockTiers.map(t => `one Tier ${TIER_ROMAN[t]} Focus Card upgrade`).join(" and ")}. ` : ""}`
+			: " ";
+		return `Tech Dial ${viewedPlayer.techDial}/24 · Tier ${TIER_ROMAN[viewedPlayer.techLevel]}.${previewText}${nextText} Click to inspect the full Tech Dial${canAct ? " or advance Tech with Science" : ""}.`;
+	});
 	const hasAffordableWonders = $derived(
 		industryPreview !== null && industryPreview.affordableWonders.length > 0
 	);
@@ -280,7 +289,7 @@
 				</button>
 			{/if}
 
-			<!-- Tech Dial Pill (0..24 with milestone markers 3,6,10,14,19,24 + Live Science Hover Preview + Interactive Popover) -->
+			<!-- Compact next-upgrade progress; the full milestone track remains in the popover. -->
 			<button
 				type="button"
 				class="cnd-tech-pill"
@@ -289,37 +298,29 @@
 				data-tech-pill
 				data-tutorial="tech-dial"
 				aria-expanded={techPopoverOpen}
-				title={`Tech Dial ${viewedPlayer.techDial}/24 · Level ${TIER_ROMAN[viewedPlayer.techLevel]}. Click to inspect breakpoints${canAct ? " or advance Tech with Science" : ""}.`}
+				title={techTooltip}
+				aria-label={techTooltip}
 				onclick={() => { techPopoverOpen = !techPopoverOpen; resourcesOpen = false; diplomacyOpen = false; }}
 			>
 				<GameIcon kind="tech" size={15} />
 				<span class="cnd-tech-lvl cnd-num">{TIER_ROMAN[viewedPlayer.techLevel]}</span>
-				<div class="cnd-tech-track">
-					{#if sciencePreview && projectedTechPct > techPct}
-						<div class="cnd-tech-proj" style={`width:${projectedTechPct}%;`}></div>
-					{/if}
-					<div class="cnd-tech-fill" style={`width:${techPct}%;`}></div>
-					{#each TECH_BREAKPOINTS as bp (bp.step)}
-						<span
-							class="cnd-tech-tick"
-							class:passed={viewedPlayer.techDial >= bp.step}
-							class:will-pass={sciencePreview !== null && viewedPlayer.techDial < bp.step && sciencePreview.toDial >= bp.step}
-							style={`left:${(bp.step / 24) * 100}%;`}
-						></span>
-					{/each}
-				</div>
 				{#if sciencePreview}
 					<span class="cnd-tech-preview cnd-num" data-tech-preview>
-						Tech {sciencePreview.fromDial} → {sciencePreview.toDial}
-						{#if sciencePreview.unlockTiers.length > 0}
-							<span class="cnd-tech-unlock">
-								<Sparkles size={10} />
-								Tier {sciencePreview.unlockTiers.map((t) => TIER_ROMAN[t]).join(", ")}!
-							</span>
-						{/if}
+						{sciencePreview.fromDial} → <strong>{sciencePreview.toDial}</strong>
 					</span>
 				{:else}
 					<span class="cnd-tech-val cnd-num">{viewedPlayer.techDial}/24</span>
+				{/if}
+				{#if sciencePreview && sciencePreview.unlockTiers.length > 0}
+					<span class="cnd-tech-unlock" data-tech-upgrades>
+						<Sparkles size={10} aria-hidden="true" />
+						{sciencePreview.unlockTiers.map((t) => TIER_ROMAN[t]).join(" + ")}
+						{sciencePreview.unlockTiers.length === 1 ? "upgrade" : "upgrades"}
+					</span>
+				{:else}
+					<span class="cnd-tech-next cnd-num" data-tech-next>
+						{TIER_ROMAN[nextTechUpgrade.tier]} in {nextTechUpgrade.distance}
+					</span>
 				{/if}
 			</button>
 
@@ -1119,46 +1120,13 @@
 		font-weight: 800;
 	}
 
-	.cnd-tech-track {
-		position: relative;
-		width: 72px;
-		height: 8px;
-		border-radius: 999px;
-		background: var(--cnd-border-subtle);
-		overflow: visible;
-	}
-
-	.cnd-tech-proj {
-		position: absolute;
-		left: 0;
-		top: 0;
-		height: 100%;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--cnd-gold-bright) 78%, transparent);
-		transition: width 180ms ease;
-	}
-
-	.cnd-tech-fill {
-		position: relative;
-		height: 100%;
-		border-radius: 999px;
-		background: linear-gradient(90deg, var(--cnd-focus-science) 0%, color-mix(in srgb, var(--cnd-focus-science) 68%, #e9dfc8) 100%);
-		transition: width 220ms ease;
-	}
-
-	.cnd-tech-tick {
-		position: absolute;
-		top: -2px;
-		width: 2px;
-		height: 12px;
-		background: var(--cnd-border-strong);
-		transform: translateX(-50%);
-		border-radius: 1px;
-	}
-
-	.cnd-tech-tick.passed,
-	.cnd-tech-tick.will-pass {
-		background: var(--cnd-gold-bright);
+	.cnd-tech-next {
+		border-left: 1px solid var(--cnd-border);
+		padding-left: 8px;
+		color: var(--cnd-gold-bright);
+		font-size: 12px;
+		font-weight: 600;
+		white-space: nowrap;
 	}
 
 	.cnd-tech-val {
@@ -1170,7 +1138,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		color: var(--cnd-gold-bright);
+		color: color-mix(in srgb, var(--cnd-focus-science) 55%, var(--cnd-text));
 		font-size: 12.5px;
 		font-weight: 800;
 		white-space: nowrap;
@@ -1294,9 +1262,6 @@
 		.cnd-hide-md {
 			display: none;
 		}
-		.cnd-tech-track {
-			width: 48px;
-		}
 	}
 
 	@media (max-width: 1100px) and (min-width: 761px) {
@@ -1322,8 +1287,7 @@
 		.cnd-round-chip { font-size: 18px; }
 		.cnd-tb-tools { flex-basis: 100%; justify-content: flex-start; gap: 8px; }
 		.cnd-hide-sm,
-		.cnd-hide-xs,
-		.cnd-tech-track {
+		.cnd-hide-xs {
 			display: none;
 		}
 		.cnd-tech-pill {

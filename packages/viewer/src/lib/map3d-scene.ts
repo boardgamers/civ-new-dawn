@@ -449,27 +449,19 @@ export function buildTabletopGround(darkTheme: boolean, tracker: ResourceTracker
 	return group;
 }
 
-export interface BoardBuildResult {
-	group: THREE.Group;
-	pickMeshes: THREE.Mesh[];
-	bounds: { cx: number; cz: number; radius: number; fitPoints: THREE.Vector3[] };
-}
-
-/** Build the 3D tabletop board: sculpted terrain, features, cities, districts, and units, without overlay borders. */
-export function buildBoard3D(
-	gameState: GameState,
-	preferences: ViewerPreferences | null,
+/** The same miniature landscapes serve placed tiles and unplaced exploration ghosts.
+ * Assets are shared for the lifetime of a layer, never rebuilt per hex.
+ */
+function createTerrainAssets3D(
+	tracker: ResourceTracker,
 	darkTheme: boolean,
-	selectedUnitId: string | null,
-	tracker: ResourceTracker
-): BoardBuildResult {
-	const group = new THREE.Group();
-	const pickMeshes: THREE.Mesh[] = [];
-	const spaces = Object.values(gameState.map);
-
+	marbleMat: THREE.Material,
+	goldMat: THREE.Material,
+	textured = true
+) {
 	// Shared ceramic caps and darker glazed edges make every tile a tangible object.
 	const palette = darkTheme ? TERRAIN_COLORS_DARK : TERRAIN_COLORS_LIGHT;
-	const grain = createTerrainGrain(tracker);
+	const grain = textured ? createTerrainGrain(tracker) : null;
 	const hexGeos = {} as Record<Terrain, THREE.ExtrudeGeometry>;
 	const terrainMats = {} as Record<Terrain, THREE.Material[]>;
 	for (const terrain of Object.keys(palette) as Terrain[]) {
@@ -496,10 +488,6 @@ export function buildBoard3D(
 		);
 		terrainMats[terrain] = [cap, side];
 	}
-	const underlayGeo = tracker.geo(createBeveledHex(HEX_VISUAL_R_3D + 0.006, 0.075));
-	const underlayMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x243b35, roughness: 0.7 }));
-
-	// Shared decorative materials
 	const woodMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x705543, roughness: 0.9 }));
 	const pineDarkMat = tracker.mat(
 		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x245b43 : 0x326c4b, roughness: 0.82 })
@@ -517,16 +505,6 @@ export function buildBoard3D(
 		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x667879 : 0x7d8b87, roughness: 0.9, flatShading: true })
 	);
 	const snowMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf5f0e4, roughness: 0.68, flatShading: true }));
-	const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf3eddd, roughness: 0.34, metalness: 0.02 }));
-	const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb4b6a8, roughness: 0.8 }));
-	const goldMat = tracker.mat(
-		new THREE.MeshStandardMaterial({
-			color: 0xc4a570,
-			roughness: 0.42,
-			metalness: 0.66,
-		})
-	);
-
 	const crystalTealMat = tracker.mat(
 		new THREE.MeshStandardMaterial({
 			color: 0x5d9d8e,
@@ -548,6 +526,245 @@ export function buildBoard3D(
 		})
 	);
 	const waveMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xb4d8d0, transparent: true, opacity: 0.32 }));
+	const trunkGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.045, 0.16, 5));
+	const pineBotGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.34, 8));
+	const pineTopGeo = tracker.geo(new THREE.ConeGeometry(0.13, 0.28, 8));
+	const hillGeos = [
+		tracker.geo(createLandscapeRelief("hills", "none")),
+		tracker.geo(createLandscapeRelief("hills", "center")),
+		tracker.geo(createLandscapeRelief("hills", "resource")),
+	];
+	const duneGeos = [
+		tracker.geo(createLandscapeRelief("desert", "none")),
+		tracker.geo(createLandscapeRelief("desert", "center")),
+		tracker.geo(createLandscapeRelief("desert", "resource")),
+	];
+	const mtnMainGeo = tracker.geo(createMountainGeometry(0.48, 1.05));
+	const mtnSideGeo = tracker.geo(createMountainGeometry(0.32, 0.65));
+	const crystalTallGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.82, 6));
+	const crystalSmallGeo = tracker.geo(new THREE.ConeGeometry(0.13, 0.55, 6));
+	const wonderBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.52, 0.58, 0.075, 6));
+	const wonderTerraceGeo = tracker.geo(new THREE.CylinderGeometry(0.45, 0.51, 0.07, 6));
+	const crownGeo = tracker.geo(new THREE.IcosahedronGeometry(0.19, 1));
+	const grassMat = tracker.mat(
+		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x537b45 : 0x597e46, roughness: 0.95, side: THREE.DoubleSide })
+	);
+	const grassGeo = tracker.geo(createEdgeGrass());
+	const waveCurve = new THREE.QuadraticBezierCurve3(
+		new THREE.Vector3(-0.2, 0, 0),
+		new THREE.Vector3(0, 0, 0.045),
+		new THREE.Vector3(0.2, 0, 0)
+	);
+	const waveGeo = tracker.geo(new THREE.TubeGeometry(waveCurve, 10, 0.009, 4, false));
+
+	function addLandscape(
+		group: THREE.Group,
+		coord: HexCoord,
+		terrain: Terrain,
+		{ hasCenterPiece = false, resource = false, hasUnits = false, hasBuiltWonder = false } = {}
+	): void {
+		const { x, z } = axialToWorld3D(coord);
+		const topY = TERRAIN_HEIGHT_3D[terrain];
+		// Landscapes remain legible as landforms; occupied hexes keep a flat playing area.
+		const landscapeOccupied = hasCenterPiece || !!resource || hasUnits;
+		if (terrain === "grassland") {
+			const grass = new THREE.Mesh(grassGeo, grassMat);
+			grass.position.set(x, topY + 0.003, z);
+			grass.rotation.y = (Math.floor(hexHash(coord.q, coord.r, 36) * 6) * Math.PI) / 3;
+			group.add(grass);
+		}
+
+		// Wonder-bearing cities use the full hex as a flat plaza: side ridges,
+		// trees, and peaks would otherwise intersect the two offset foundations.
+		if ((terrain === "hills" || terrain === "desert") && !hasBuiltWonder) {
+			const relief = new THREE.Mesh(
+				(terrain === "hills" ? hillGeos : duneGeos)[hasCenterPiece || hasUnits ? 1 : resource ? 2 : 0],
+				terrain === "hills" ? hillMoundMat : duneMat
+			);
+			relief.position.set(x, topY, z);
+			if (!landscapeOccupied) {
+				relief.rotation.y = (Math.floor(hexHash(coord.q, coord.r, 5) * 6) * Math.PI) / 3;
+			}
+			relief.receiveShadow = true;
+			relief.castShadow = true;
+			group.add(relief);
+		} else if (terrain === "forest" && !hasBuiltWonder) {
+			const treeOffsets = landscapeOccupied
+				? [
+						{ ox: -0.52, oz: -0.34, sc: 0.85 },
+						{ ox: 0.5, oz: -0.36, sc: 0.82 },
+						{ ox: 0.52, oz: 0.32, sc: 0.86 },
+					]
+				: [
+						{ ox: -0.34, oz: -0.26, sc: 1.05 },
+						{ ox: 0.3, oz: -0.28, sc: 0.92 },
+						{ ox: -0.22, oz: 0.3, sc: 0.96 },
+						{ ox: 0.34, oz: 0.24, sc: 0.86 },
+						{ ox: 0.02, oz: -0.02, sc: 1.16 },
+						{ ox: -0.52, oz: 0.04, sc: 0.7 },
+					];
+			for (let i = 0; i < treeOffsets.length; i += 1) {
+				const off = treeOffsets[i]!;
+				if (resource && Math.hypot(off.ox + 0.61, off.oz - 0.2) < 0.38) {
+					continue;
+				}
+				const jitterX = (hexHash(coord.q, coord.r, i * 17 + 1) - 0.5) * 0.1;
+				const jitterZ = (hexHash(coord.q, coord.r, i * 19 + 2) - 0.5) * 0.1;
+				const tx = x + off.ox + jitterX;
+				const tz = z + off.oz + jitterZ;
+				const tree = new THREE.Group();
+				const trunk = new THREE.Mesh(trunkGeo, woodMat);
+				trunk.position.y = 0.08;
+				tree.add(trunk);
+				const broadleaf = i % 3 === 1;
+				const bot = new THREE.Mesh(broadleaf ? crownGeo : pineBotGeo, pineDarkMat);
+				bot.position.y = 0.26;
+				if (broadleaf) {
+					bot.scale.set(1.22, 1.12, 1.05);
+				}
+				bot.castShadow = true;
+				bot.receiveShadow = true;
+				tree.add(bot);
+				const top = new THREE.Mesh(broadleaf ? crownGeo : pineTopGeo, pineLightMat);
+				top.position.set(broadleaf ? 0.045 : 0, broadleaf ? 0.4 : 0.44, 0);
+				if (broadleaf) {
+					top.scale.set(0.82, 0.95, 0.86);
+				}
+				top.castShadow = true;
+				top.receiveShadow = true;
+				tree.add(top);
+				tree.scale.setScalar(off.sc);
+				tree.position.set(tx, topY, tz);
+				group.add(tree);
+			}
+		} else if (terrain === "mountain" && !hasBuiltWonder) {
+			const rot = hexHash(coord.q, coord.r, 9) * Math.PI * 2;
+			const p1 = new THREE.Mesh(mtnMainGeo, [rockMat, snowMat]);
+			p1.position.set(x - 0.12, topY, z - 0.09);
+			p1.rotation.y = rot;
+			p1.castShadow = true;
+			p1.receiveShadow = true;
+			group.add(p1);
+
+			const p2 = new THREE.Mesh(mtnSideGeo, [rockMat, snowMat]);
+			p2.position.set(x + 0.29, topY, z + 0.22);
+			p2.rotation.y = rot + 1.1;
+			p2.castShadow = true;
+			p2.receiveShadow = true;
+			group.add(p2);
+		} else if (terrain === "water") {
+			for (let i = 0; i < 3; i += 1) {
+				const wave = new THREE.Mesh(waveGeo, waveMat);
+				wave.position.set(x + (i % 2 ? 0.16 : -0.12), topY + 0.013, z - 0.28 + i * 0.25);
+				wave.scale.x = 0.7 + hexHash(coord.q, coord.r, i + 17) * 0.55;
+				group.add(wave);
+			}
+		} else if (terrain === "naturalWonder") {
+			const wonderBase = new THREE.Mesh(wonderBaseGeo, goldMat);
+			wonderBase.position.set(x, topY + 0.0375, z);
+			wonderBase.receiveShadow = true;
+			group.add(wonderBase);
+			const ped = new THREE.Mesh(wonderTerraceGeo, marbleMat);
+			ped.position.set(x, topY + 0.11, z);
+			ped.receiveShadow = true;
+			group.add(ped);
+
+			const c1 = new THREE.Mesh(crystalTallGeo, crystalGoldMat);
+			c1.position.set(x, topY + 0.555, z);
+			c1.castShadow = true;
+			group.add(c1);
+
+			const c2 = new THREE.Mesh(crystalSmallGeo, crystalTealMat);
+			c2.position.set(x - 0.23, topY + 0.4, z + 0.16);
+			c2.rotation.z = 0.22;
+			c2.castShadow = true;
+			group.add(c2);
+
+			const c3 = new THREE.Mesh(crystalSmallGeo, crystalTealMat);
+			c3.position.set(x + 0.23, topY + 0.385, z - 0.16);
+			c3.rotation.z = -0.2;
+			c3.castShadow = true;
+			group.add(c3);
+		}
+	}
+	return { hexGeos, terrainMats, addLandscape, woodMat };
+}
+
+/** Shared neutral/owned bastion geometry; no owner is inferred for exploration slots. */
+function createFortFactory3D(tracker: ResourceTracker, stoneWallMat: THREE.Material, marbleMat: THREE.Material) {
+	let template: THREE.Group | undefined;
+	return (capMat: THREE.Material): THREE.Group => {
+		if (template) {
+			const fort = template.clone();
+			(fort.children[2] as THREE.Mesh).material = capMat;
+			return fort;
+		}
+		const baseGeo = tracker.geo(new THREE.CylinderGeometry(0.42, 0.46, 0.24, 8));
+		const keepGeo = tracker.geo(new THREE.CylinderGeometry(0.24, 0.27, 0.44, 8));
+		const capGeo = tracker.geo(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 8));
+		const merlonGeo = tracker.geo(createBeveledBlock(0.09, 0.095, 0.08));
+		const fortGroup = new THREE.Group();
+		const baseWall = new THREE.Mesh(baseGeo, stoneWallMat);
+		baseWall.position.y = 0.12;
+		baseWall.castShadow = true;
+		baseWall.receiveShadow = true;
+		fortGroup.add(baseWall);
+
+		const keep = new THREE.Mesh(keepGeo, stoneWallMat);
+		keep.position.y = 0.22;
+		keep.castShadow = true;
+		fortGroup.add(keep);
+
+		const cap = new THREE.Mesh(capGeo, capMat);
+		cap.position.y = 0.46;
+		fortGroup.add(cap);
+		for (let i = 0; i < 8; i += 1) {
+			const angle = (i * Math.PI) / 4;
+			const merlon = new THREE.Mesh(merlonGeo, marbleMat);
+			merlon.position.set(Math.cos(angle) * 0.23, 0.53, Math.sin(angle) * 0.23);
+			merlon.rotation.y = -angle;
+			merlon.castShadow = true;
+			fortGroup.add(merlon);
+		}
+
+		fortGroup.name = "fort";
+		template = fortGroup;
+		return fortGroup.clone();
+	};
+}
+
+export interface BoardBuildResult {
+	group: THREE.Group;
+	pickMeshes: THREE.Mesh[];
+	bounds: { cx: number; cz: number; radius: number; fitPoints: THREE.Vector3[] };
+}
+
+/** Build the 3D tabletop board: sculpted terrain, features, cities, districts, and units, without overlay borders. */
+export function buildBoard3D(
+	gameState: GameState,
+	preferences: ViewerPreferences | null,
+	darkTheme: boolean,
+	selectedUnitId: string | null,
+	tracker: ResourceTracker
+): BoardBuildResult {
+	const group = new THREE.Group();
+	const pickMeshes: THREE.Mesh[] = [];
+	const spaces = Object.values(gameState.map);
+
+	const underlayGeo = tracker.geo(createBeveledHex(HEX_VISUAL_R_3D + 0.006, 0.075));
+	const underlayMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x243b35, roughness: 0.7 }));
+
+	// Shared decorative materials
+	const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf3eddd, roughness: 0.34, metalness: 0.02 }));
+	const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb4b6a8, roughness: 0.8 }));
+	const goldMat = tracker.mat(
+		new THREE.MeshStandardMaterial({
+			color: 0xc4a570,
+			roughness: 0.42,
+			metalness: 0.66,
+		})
+	);
+
 	const barbBodyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3b1b18, roughness: 0.72 }));
 	const barbAccentMat = tracker.mat(
 		new THREE.MeshStandardMaterial({ color: 0xb84a42, emissive: 0x5c1d18, emissiveIntensity: 0.28, roughness: 0.48 })
@@ -574,40 +791,11 @@ export function buildBoard3D(
 	);
 	const selUnitRingMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xefc974, side: THREE.DoubleSide }));
 
-	// Shared micro geometries
-	const trunkGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.045, 0.16, 5));
-	const pineBotGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.34, 8));
-	const pineTopGeo = tracker.geo(new THREE.ConeGeometry(0.13, 0.28, 8));
-	const hillGeos = [
-		tracker.geo(createLandscapeRelief("hills", "none")),
-		tracker.geo(createLandscapeRelief("hills", "center")),
-		tracker.geo(createLandscapeRelief("hills", "resource")),
-	];
-	const duneGeos = [
-		tracker.geo(createLandscapeRelief("desert", "none")),
-		tracker.geo(createLandscapeRelief("desert", "center")),
-		tracker.geo(createLandscapeRelief("desert", "resource")),
-	];
-	const mtnMainGeo = tracker.geo(createMountainGeometry(0.48, 1.05));
-	const mtnSideGeo = tracker.geo(createMountainGeometry(0.32, 0.65));
-	const crystalTallGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.82, 6));
-	const crystalSmallGeo = tracker.geo(new THREE.ConeGeometry(0.13, 0.55, 6));
-	const wonderBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.52, 0.58, 0.075, 6));
-	const wonderTerraceGeo = tracker.geo(new THREE.CylinderGeometry(0.45, 0.51, 0.07, 6));
-	const crownGeo = tracker.geo(new THREE.IcosahedronGeometry(0.19, 1));
-	const grassMat = tracker.mat(
-		new THREE.MeshStandardMaterial({ color: darkTheme ? 0x537b45 : 0x597e46, roughness: 0.95, side: THREE.DoubleSide })
-	);
-	const grassGeo = tracker.geo(createEdgeGrass());
+	const terrainAssets = createTerrainAssets3D(tracker, darkTheme, marbleMat, goldMat);
+	const createFort = createFortFactory3D(tracker, stoneWallMat, marbleMat);
 	const createCityArchitecture = createCityArchitectureFactory(tracker, marbleMat, goldMat);
 	const createWonderArchitecture = createWonderArchitectureFactory(tracker, marbleMat, goldMat);
 	const resourceTemplates = new Map<ResourceType, THREE.Group>();
-	const waveCurve = new THREE.QuadraticBezierCurve3(
-		new THREE.Vector3(-0.2, 0, 0),
-		new THREE.Vector3(0, 0, 0.045),
-		new THREE.Vector3(0.2, 0, 0)
-	);
-	const waveGeo = tracker.geo(new THREE.TubeGeometry(waveCurve, 10, 0.009, 4, false));
 
 	const cityStateRingGeo = tracker.geo(new THREE.TorusGeometry(0.5, 0.055, 8, 24));
 	cityStateRingGeo.rotateX(Math.PI / 2);
@@ -715,7 +903,7 @@ export function buildBoard3D(
 		underlay.position.set(x, 0.025, z);
 		underlay.receiveShadow = true;
 		group.add(underlay);
-		const slab = new THREE.Mesh(hexGeos[sp.terrain], terrainMats[sp.terrain]);
+		const slab = new THREE.Mesh(terrainAssets.hexGeos[sp.terrain], terrainAssets.terrainMats[sp.terrain]);
 		slab.position.set(x, topY / 2, z);
 		slab.receiveShadow = true;
 		slab.castShadow = sp.terrain !== "water";
@@ -730,130 +918,12 @@ export function buildBoard3D(
 			sp.cityState !== undefined ||
 			sp.control !== undefined;
 
-		// Landscapes remain legible as landforms; occupied hexes keep a flat playing area.
-		const landscapeOccupied = hasCenterPiece || !!sp.resource || unitsByKey.has(sp.key) || barbKeys.has(sp.key);
-		if (sp.terrain === "grassland") {
-			const grass = new THREE.Mesh(grassGeo, grassMat);
-			grass.position.set(x, topY + 0.003, z);
-			grass.rotation.y = (Math.floor(hexHash(sp.coord.q, sp.coord.r, 36) * 6) * Math.PI) / 3;
-			group.add(grass);
-		}
-
-		// Wonder-bearing cities use the full hex as a flat plaza: side ridges,
-		// trees, and peaks would otherwise intersect the two offset foundations.
-		if ((sp.terrain === "hills" || sp.terrain === "desert") && !hasBuiltWonder) {
-			const relief = new THREE.Mesh(
-				(sp.terrain === "hills" ? hillGeos : duneGeos)[
-					hasCenterPiece || unitsByKey.has(sp.key) || barbKeys.has(sp.key) ? 1 : sp.resource ? 2 : 0
-				],
-				sp.terrain === "hills" ? hillMoundMat : duneMat
-			);
-			relief.position.set(x, topY, z);
-			if (!landscapeOccupied) {
-				relief.rotation.y = (Math.floor(hexHash(sp.coord.q, sp.coord.r, 5) * 6) * Math.PI) / 3;
-			}
-			relief.receiveShadow = true;
-			relief.castShadow = true;
-			group.add(relief);
-		} else if (sp.terrain === "forest" && !hasBuiltWonder) {
-			const treeOffsets = landscapeOccupied
-				? [
-						{ ox: -0.52, oz: -0.34, sc: 0.85 },
-						{ ox: 0.5, oz: -0.36, sc: 0.82 },
-						{ ox: 0.52, oz: 0.32, sc: 0.86 },
-					]
-				: [
-						{ ox: -0.34, oz: -0.26, sc: 1.05 },
-						{ ox: 0.3, oz: -0.28, sc: 0.92 },
-						{ ox: -0.22, oz: 0.3, sc: 0.96 },
-						{ ox: 0.34, oz: 0.24, sc: 0.86 },
-						{ ox: 0.02, oz: -0.02, sc: 1.16 },
-						{ ox: -0.52, oz: 0.04, sc: 0.7 },
-					];
-			for (let i = 0; i < treeOffsets.length; i += 1) {
-				const off = treeOffsets[i]!;
-				if (sp.resource && Math.hypot(off.ox + 0.61, off.oz - 0.2) < 0.38) {
-					continue;
-				}
-				const jitterX = (hexHash(sp.coord.q, sp.coord.r, i * 17 + 1) - 0.5) * 0.1;
-				const jitterZ = (hexHash(sp.coord.q, sp.coord.r, i * 19 + 2) - 0.5) * 0.1;
-				const tx = x + off.ox + jitterX;
-				const tz = z + off.oz + jitterZ;
-				const tree = new THREE.Group();
-				const trunk = new THREE.Mesh(trunkGeo, woodMat);
-				trunk.position.y = 0.08;
-				tree.add(trunk);
-				const broadleaf = i % 3 === 1;
-				const bot = new THREE.Mesh(broadleaf ? crownGeo : pineBotGeo, pineDarkMat);
-				bot.position.y = 0.26;
-				if (broadleaf) {
-					bot.scale.set(1.22, 1.12, 1.05);
-				}
-				bot.castShadow = true;
-				bot.receiveShadow = true;
-				tree.add(bot);
-				const top = new THREE.Mesh(broadleaf ? crownGeo : pineTopGeo, pineLightMat);
-				top.position.set(broadleaf ? 0.045 : 0, broadleaf ? 0.4 : 0.44, 0);
-				if (broadleaf) {
-					top.scale.set(0.82, 0.95, 0.86);
-				}
-				top.castShadow = true;
-				top.receiveShadow = true;
-				tree.add(top);
-				tree.scale.setScalar(off.sc);
-				tree.position.set(tx, topY, tz);
-				group.add(tree);
-			}
-		} else if (sp.terrain === "mountain" && !hasBuiltWonder) {
-			const rot = hexHash(sp.coord.q, sp.coord.r, 9) * Math.PI * 2;
-			const p1 = new THREE.Mesh(mtnMainGeo, [rockMat, snowMat]);
-			p1.position.set(x - 0.12, topY, z - 0.09);
-			p1.rotation.y = rot;
-			p1.castShadow = true;
-			p1.receiveShadow = true;
-			group.add(p1);
-
-			const p2 = new THREE.Mesh(mtnSideGeo, [rockMat, snowMat]);
-			p2.position.set(x + 0.29, topY, z + 0.22);
-			p2.rotation.y = rot + 1.1;
-			p2.castShadow = true;
-			p2.receiveShadow = true;
-			group.add(p2);
-		} else if (sp.terrain === "water") {
-			for (let i = 0; i < 3; i += 1) {
-				const wave = new THREE.Mesh(waveGeo, waveMat);
-				wave.position.set(x + (i % 2 ? 0.16 : -0.12), topY + 0.013, z - 0.28 + i * 0.25);
-				wave.scale.x = 0.7 + hexHash(sp.coord.q, sp.coord.r, i + 17) * 0.55;
-				group.add(wave);
-			}
-		} else if (sp.terrain === "naturalWonder") {
-			const wonderBase = new THREE.Mesh(wonderBaseGeo, goldMat);
-			wonderBase.position.set(x, topY + 0.0375, z);
-			wonderBase.receiveShadow = true;
-			group.add(wonderBase);
-			const ped = new THREE.Mesh(wonderTerraceGeo, marbleMat);
-			ped.position.set(x, topY + 0.11, z);
-			ped.receiveShadow = true;
-			group.add(ped);
-
-			const c1 = new THREE.Mesh(crystalTallGeo, crystalGoldMat);
-			c1.position.set(x, topY + 0.555, z);
-			c1.castShadow = true;
-			group.add(c1);
-
-			const c2 = new THREE.Mesh(crystalSmallGeo, crystalTealMat);
-			c2.position.set(x - 0.23, topY + 0.4, z + 0.16);
-			c2.rotation.z = 0.22;
-			c2.castShadow = true;
-			group.add(c2);
-
-			const c3 = new THREE.Mesh(crystalSmallGeo, crystalTealMat);
-			c3.position.set(x + 0.23, topY + 0.385, z - 0.16);
-			c3.rotation.z = -0.2;
-			c3.castShadow = true;
-			group.add(c3);
-		}
-
+		terrainAssets.addLandscape(group, sp.coord, sp.terrain, {
+			hasCenterPiece,
+			resource: !!sp.resource,
+			hasUnits: unitsByKey.has(sp.key) || barbKeys.has(sp.key),
+			hasBuiltWonder,
+		});
 		// Sculpted Resources
 		if (sp.resource) {
 			const rearResource = (unitsByKey.get(sp.key)?.length ?? 0) > 1;
@@ -883,32 +953,7 @@ export function buildBoard3D(
 
 		// Fort (stone octagonal bastion tower)
 		if (sp.fort) {
-			const fortGroup = new THREE.Group();
-			const baseWall = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.42, 0.46, 0.24, 8)), stoneWallMat);
-			baseWall.position.y = 0.12;
-			baseWall.castShadow = true;
-			baseWall.receiveShadow = true;
-			fortGroup.add(baseWall);
-
-			const keep = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.27, 0.44, 8)), stoneWallMat);
-			keep.position.y = 0.22;
-			keep.castShadow = true;
-			fortGroup.add(keep);
-
-			const capMat = sp.fort.owner !== null ? getPlayerMat(sp.fort.owner) : goldMat;
-			const cap = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 8)), capMat);
-			cap.position.y = 0.46;
-			fortGroup.add(cap);
-			const merlonGeo = tracker.geo(createBeveledBlock(0.09, 0.095, 0.08));
-			for (let i = 0; i < 8; i += 1) {
-				const angle = (i * Math.PI) / 4;
-				const merlon = new THREE.Mesh(merlonGeo, marbleMat);
-				merlon.position.set(Math.cos(angle) * 0.23, 0.53, Math.sin(angle) * 0.23);
-				merlon.rotation.y = -angle;
-				merlon.castShadow = true;
-				fortGroup.add(merlon);
-			}
-
+			const fortGroup = createFort(sp.fort.owner !== null ? getPlayerMat(sp.fort.owner) : goldMat);
 			fortGroup.position.set(x, topY, z);
 			group.add(fortGroup);
 		}
@@ -1048,7 +1093,7 @@ export function buildBoard3D(
 					uGroup.add(selRing);
 				}
 
-				uGroup.add(createUnitPiece3D(unit.kind, pMat, goldMat, woodMat, tracker));
+				uGroup.add(createUnitPiece3D(unit.kind, pMat, goldMat, terrainAssets.woodMat, tracker));
 
 				uGroup.position.set(x + ox, topY, z + oz);
 				group.add(uGroup);
@@ -1544,36 +1589,95 @@ export function buildOverlays3D(
 		}
 	}
 
-	// 5. Exploration Tile Translucent Ghost Hexes
+	// 5. Exploration uses the placed board's sculpted geometry, not flat colour swatches.
+	// Only the supplied preview is rendered: no lookup of unrevealed tile/state contents.
 	if (explorePreview.length > 0) {
-		const palette = darkTheme ? TERRAIN_COLORS_DARK : TERRAIN_COLORS_LIGHT;
+		const marbleMat = tracker.mat(
+			new THREE.MeshStandardMaterial({ color: 0xf3eddd, roughness: 0.34, metalness: 0.02 })
+		);
+		const goldMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xc4a570, roughness: 0.42, metalness: 0.66 }));
+		const stoneWallMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb4b6a8, roughness: 0.8 }));
+		// Ghosts omit the tiny canvas grain, but retain the same glazes and sculpted silhouettes.
+		const terrainAssets = createTerrainAssets3D(tracker, darkTheme, marbleMat, goldMat, false);
+		const createFort = createFortFactory3D(tracker, stoneWallMat, marbleMat);
+		const resourceContext = explorePreview.some((pre) => pre.resource)
+			? {
+					tracker,
+					marbleMat,
+					goldMat,
+					diamondMat: tracker.mat(
+						new THREE.MeshStandardMaterial({
+							color: 0xc3eeff,
+							emissive: 0x3e9db5,
+							emissiveIntensity: 0.26,
+							roughness: 0.15,
+							metalness: 0.32,
+							flatShading: true,
+						})
+					),
+					oilMat: tracker.mat(new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.2, metalness: 0.32 })),
+					mercuryMat: tracker.mat(
+						new THREE.MeshStandardMaterial({
+							color: 0xe9f0f3,
+							roughness: 0.2,
+							metalness: 0.56,
+							emissive: 0x7d9196,
+							emissiveIntensity: 0.16,
+						})
+					),
+					templates: new Map<ResourceType, THREE.Group>(),
+				}
+			: null;
 		const ghostOutlineMat = tracker.mat(
 			new THREE.MeshBasicMaterial({
 				color: 0x7cb099,
 				transparent: true,
 				opacity: 0.9,
+				depthWrite: false,
 				side: THREE.DoubleSide,
 			})
 		);
 		for (const pre of explorePreview) {
 			const { x, z } = axialToWorld3D(pre.coord);
 			const h = TERRAIN_HEIGHT_3D[pre.terrain];
-			const gGeo = tracker.geo(new THREE.CylinderGeometry(HEX_VISUAL_R_3D * 0.98, HEX_VISUAL_R_3D, h, 6));
-			const gMat = tracker.mat(
-				new THREE.MeshStandardMaterial({
-					color: palette[pre.terrain],
-					transparent: true,
-					opacity: 0.62,
-					roughness: 0.6,
-				})
-			);
-			const mesh = new THREE.Mesh(gGeo, gMat);
-			mesh.position.set(x, h / 2, z);
-			group.add(mesh);
-
+			const ghost = new THREE.Group();
+			ghost.name = `exploration-ghost:${hexKey(pre.coord)}`;
+			const slab = new THREE.Mesh(terrainAssets.hexGeos[pre.terrain], terrainAssets.terrainMats[pre.terrain]);
+			slab.name = "exploration-terrain";
+			slab.position.set(x, h / 2, z);
+			ghost.add(slab);
+			terrainAssets.addLandscape(ghost, pre.coord, pre.terrain, {
+				hasCenterPiece: !!pre.fortSlot || !!pre.cityStateSlot,
+				resource: !!pre.resource,
+			});
+			if (pre.fortSlot) {
+				const fort = createFort(goldMat);
+				fort.position.set(x, h, z);
+				ghost.add(fort);
+			}
+			if (pre.resource && resourceContext) {
+				addResourcePiece3D(ghost, pre.resource, x - 0.61, h, z + 0.2, resourceContext);
+			}
+			// A city-state slot does not disclose its identity/category, so leave its plaza clear.
+			// Natural-wonder terrain already has the same crystal landmark as the placed board.
+			ghost.traverse((part) => {
+				part.raycast = () => {};
+				part.castShadow = false;
+				part.receiveShadow = false;
+				if (part instanceof THREE.Mesh) {
+					for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
+						material.transparent = true;
+						material.opacity = Math.min(material.opacity, 0.62);
+						material.depthWrite = false;
+					}
+				}
+			});
 			const rim = new THREE.Mesh(targetRingGeo, ghostOutlineMat);
+			rim.name = "exploration-footprint";
 			rim.position.set(x, h + 0.03, z);
-			group.add(rim);
+			rim.raycast = () => {};
+			ghost.add(rim);
+			group.add(ghost);
 			pulsingMeshes.push(rim);
 		}
 	}

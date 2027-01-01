@@ -382,7 +382,7 @@ async function run() {
 		await page.waitForSelector("[data-tech-preview]", { timeout: 3000 });
 		const techPreviewText = await page.locator("[data-tech-preview]").innerText();
 		assert.ok(
-			techPreviewText.includes("Tech ") && techPreviewText.includes("→"),
+			/^\d+\s*→\s*\d+$/.test(techPreviewText.trim()),
 			`Expected live Tech Dial projection on Science hover, got: "${techPreviewText}"`
 		);
 		const topBarHeightSci = await page.evaluate(
