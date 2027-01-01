@@ -32,6 +32,7 @@ import {
 	spendTradeTokens,
 } from "./helpers.js";
 import { hexDistance, hexKey, hexNeighbors, isMapEdge, validateTilePlacement } from "./hex.js";
+import { drawPublicUnexploredTile, drawPublicWonder, returnPublicUnexploredTile } from "./rng.js";
 import {
 	computeWonderProduction,
 	getExpectedActor,
@@ -525,7 +526,7 @@ function handlePlayEconomy(state: GameState, seat: number, move: Extract<Move, {
 
 	// Trigger Exploration prompt if Caravan reached map edge
 	if (exploreTriggered && state.unexploredTileStack.length > 0) {
-		const drawnTileId = state.unexploredTileStack.pop()!;
+		const drawnTileId = drawPublicUnexploredTile(state)!;
 		state.pending = {
 			kind: "exploreTile",
 			player: seat,
@@ -539,7 +540,7 @@ function handlePlayEconomy(state: GameState, seat: number, move: Extract<Move, {
 		};
 		if (getLegalExplorePlacements(state).length === 0) {
 			// Put tile back at bottom if completely unplaceable at this edge
-			state.unexploredTileStack.unshift(drawnTileId);
+			returnPublicUnexploredTile(state, drawnTileId);
 			state.pending = null;
 		} else {
 			return;
@@ -767,7 +768,7 @@ function handlePlayIndustry(state: GameState, seat: number, move: Extract<Move, 
 		parts.push(`built ${wonder.name}`);
 
 		// Reveal next Wonder from category deck
-		marketSlot.wonderId = state.wonderDecks[cat].pop() ?? null;
+		marketSlot.wonderId = drawPublicWonder(state, cat);
 		marketSlot.discount = 0;
 
 		// Apply immediate Wonder build effects
@@ -1010,7 +1011,7 @@ function handlePlayMilitary(state: GameState, seat: number, move: Extract<Move, 
 	}
 
 	if (exploreTrigger && state.unexploredTileStack.length > 0) {
-		const drawnTileId = state.unexploredTileStack.pop()!;
+		const drawnTileId = drawPublicUnexploredTile(state)!;
 		state.pending = {
 			kind: "exploreTile",
 			player: seat,
@@ -1023,7 +1024,7 @@ function handlePlayMilitary(state: GameState, seat: number, move: Extract<Move, 
 			cardId: card.id,
 		};
 		if (getLegalExplorePlacements(state).length === 0) {
-			state.unexploredTileStack.unshift(drawnTileId);
+			returnPublicUnexploredTile(state, drawnTileId);
 			state.pending = null;
 		} else {
 			return;
@@ -1206,7 +1207,7 @@ function handleSkipExplore(state: GameState, seat: number, move: Extract<Move, {
 		throw new InvalidMoveError("No tile exploration pending");
 	}
 	const prompt = state.pending;
-	state.unexploredTileStack.unshift(prompt.drawnTileId);
+	returnPublicUnexploredTile(state, prompt.drawnTileId);
 	state.pending = null;
 	const summary = `${state.players[seat]!.name} skipped tile exploration`;
 	state.log.push({ type: "move", round: state.round, player: seat, move, summary, simple: summary });

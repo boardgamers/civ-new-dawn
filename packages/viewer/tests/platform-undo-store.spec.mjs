@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { afterEach, describe, it } from "node:test";
 import { applyMove, initGame } from "civ-new-dawn-engine";
@@ -8,8 +8,11 @@ import { compileModule } from "svelte/compiler";
 // Compile the actual rune-backed store in memory; no mock of its lock lifecycle.
 registerHooks({
 	resolve(specifier, context, nextResolve) {
-		if (specifier === "./platform-undo.js" && context.parentURL?.endsWith("viewer-state.svelte.ts")) {
-			return nextResolve(new URL("./platform-undo.ts", context.parentURL).href, context);
+		if (specifier.endsWith(".js") && specifier.startsWith(".") && context.parentURL?.includes("/viewer/src/")) {
+			const source = new URL(specifier.replace(/\.js$/, ".ts"), context.parentURL);
+			if (existsSync(source)) {
+				return nextResolve(source.href, context);
+			}
 		}
 		return nextResolve(specifier, context);
 	},

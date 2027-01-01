@@ -498,6 +498,16 @@ export type LogEntry =
 			simple?: string;
 	  };
 
+/** Already-revealed public outcomes recorded during play so client-side replay works on stripped states. */
+export interface PublicReveals {
+	dice: number[];
+	tiles: string[];
+	wonders: Record<WonderCategory, (string | null)[]>;
+}
+
+/** Masked post-setup state (no seed, rngCounter 0, hidden decks) used for stripped-state client replay. */
+export type PublicReplayBase = Omit<GameState, "replayBase" | "publicReveals">;
+
 export interface GameState {
 	version: number;
 	seed: string;
@@ -538,6 +548,10 @@ export interface GameState {
 	nextEntityId: number;
 	log: LogEntry[];
 	messages: string[];
+	/** Masked initial public setup snapshot for client-side replay without leaking seed/decks. */
+	replayBase?: PublicReplayBase;
+	/** Chronological tape of already-revealed public outcomes (dice, drawn tiles, revealed wonders). */
+	publicReveals?: PublicReveals;
 }
 
 export type Move =

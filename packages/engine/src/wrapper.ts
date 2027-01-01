@@ -1,4 +1,5 @@
-import type { Engine, EngineContext, SeatAchievements } from "@boardgamers/protocol/engine";
+import type { AchievementManifest, Engine, EngineContext, SeatAchievements } from "@boardgamers/protocol/engine";
+import { achievementDefinitions as getAchievementManifest, evaluateAchievements } from "./achievements.js";
 import { moveAICore } from "./ai.js";
 import { LEADER_BY_ID } from "./content/leaders.js";
 import {
@@ -8,6 +9,7 @@ import {
 	getPlayerVictoryCardCount,
 } from "./helpers.js";
 import { getExpectedActor, getLegalMoves } from "./legal-moves.js";
+import { createEmptyPublicReveals, withReplayReveals } from "./rng.js";
 import { applyMove, dropPlayerCore } from "./rules.js";
 import { initGame } from "./setup.js";
 import { canUndoHandoff } from "./undo.js";
@@ -164,9 +166,12 @@ export function cancelled(data: GameState): boolean {
 	return data.cancelled === true;
 }
 
-export function achievements(_data: GameState): SeatAchievements[] {
-	// This game has no achievement definitions; cancelled games never award results.
-	return [];
+export function achievementDefinitions(): AchievementManifest {
+	return getAchievementManifest();
+}
+
+export function achievements(data: GameState): SeatAchievements[] {
+	return evaluateAchievements(data);
 }
 
 export function canLaunchAnalysisMode(data: GameState): boolean {
@@ -200,41 +205,60 @@ export function replay(data: GameState, options?: { to?: number }): GameState {
 		throw new Error("Cannot replay state without init log entry");
 	}
 	const limit = options?.to !== undefined ? Math.max(0, Math.min(options.to, data.log.length)) : data.log.length;
-	let reconstructed = initGame(first.players, first.options, first.seed);
-	for (let seat = 0; seat < reconstructed.players.length; seat += 1) {
-		const origName = data.players[seat]?.name;
-		if (origName) {
-			reconstructed.players[seat]!.name = origName;
-		}
-	}
 
-	for (let i = 1; i < limit; i += 1) {
-		const entry = data.log[i]!;
-		if (entry.type === "move") {
-			const start = reconstructed.log.length;
-			reconstructed = applyMove(reconstructed, entry.move, entry.player);
-			// Provenance is not a game rule, but must survive replay/save boundaries.
-			if (entry.automatic !== undefined) {
-				for (const generated of reconstructed.log.slice(start)) {
-					if (generated.type === "move") {
-						generated.automatic = entry.automatic;
+	const runReplayLoop = (initial: GameState): GameState => {
+		let reconstructed = initial;
+		for (let seat = 0; seat < reconstructed.players.length; seat += 1) {
+			const origName = data.players[seat]?.name;
+			if (origName) {
+				reconstructed.players[seat]!.name = origName;
+			}
+		}
+
+		for (let i = 1; i < limit; i += 1) {
+			const entry = data.log[i]!;
+			if (entry.type === "move") {
+				const start = reconstructed.log.length;
+				reconstructed = applyMove(reconstructed, entry.move, entry.player);
+				// Provenance is not a game rule, but must survive replay/save boundaries.
+				if (entry.automatic !== undefined) {
+					for (const generated of reconstructed.log.slice(start)) {
+						if (generated.type === "move") {
+							generated.automatic = entry.automatic;
+						}
 					}
 				}
+			} else if (entry.type === "drop") {
+				reconstructed = dropPlayerCore(reconstructed, entry.player);
+				// A drop may automatically resolve a prompt or finish a round, appending
+				// several records. Consume that whole transition instead of replaying its
+				// automatic moves a second time; trim it if the prefix ends inside it.
+				const transitionEnd = reconstructed.log.length;
+				if (transitionEnd > limit) {
+					reconstructed.log.length = limit;
+					break;
+				}
+				i = transitionEnd - 1;
 			}
-		} else if (entry.type === "drop") {
-			reconstructed = dropPlayerCore(reconstructed, entry.player);
-			// A drop may automatically resolve a prompt or finish a round, appending
-			// several records. Consume that whole transition instead of replaying its
-			// automatic moves a second time; trim it if the prefix ends inside it.
-			const transitionEnd = reconstructed.log.length;
-			if (transitionEnd > limit) {
-				reconstructed.log.length = limit;
-				break;
-			}
-			i = transitionEnd - 1;
 		}
+		return reconstructed;
+	};
+
+	if (first.seed) {
+		return runReplayLoop(initGame(first.players, first.options, first.seed));
 	}
-	return reconstructed;
+
+	if (!data.replayBase) {
+		throw new Error("Cannot replay stripped state without replayBase");
+	}
+
+	const base: GameState = {
+		...structuredClone(data.replayBase),
+		replayBase: structuredClone(data.replayBase),
+		publicReveals: createEmptyPublicReveals(),
+	};
+	const reveals = data.publicReveals ?? createEmptyPublicReveals();
+	return withReplayReveals(reveals, () => runReplayLoop(base));
 }
 
 export function toSave(data: GameState): GameState {
@@ -267,6 +291,7 @@ export const engine: Engine<GameState, Move> & { canUndoMove: typeof canUndoMove
 	moveAI,
 	round,
 	cancelled,
+	achievementDefinitions,
 	achievements,
 	canLaunchAnalysisMode,
 	createAnalysis,

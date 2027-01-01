@@ -15,12 +15,16 @@
 		Box,
 		Compass,
 		Handshake,
+		History,
 		Map as MapIcon,
+		MessageSquare,
 		Moon,
 		RotateCcw,
 		Sparkles,
 		Sun,
 		Users,
+		Volume2,
+		VolumeX,
 		X,
 	} from "lucide-svelte";
 	import {
@@ -33,7 +37,7 @@
 	import GameIcon from "./GameIcon.svelte";
 	import ResourceStock from "./ResourceStock.svelte";
 
-	export type DrawerKind = "eventDial" | "victory" | "wonders" | "players" | "journal" | null;
+	export type DrawerKind = "eventDial" | "victory" | "wonders" | "players" | "journal" | "chat" | null;
 
 	interface Props {
 		state: GameState;
@@ -43,6 +47,15 @@
 		activeDrawer: DrawerKind;
 		darkTheme: boolean;
 		showThemeToggle?: boolean;
+		soundEnabled?: boolean;
+		onToggleSound?: () => void;
+		recapAvailable?: boolean;
+		recapActive?: boolean;
+		recapUnreadCount?: number;
+		onToggleRecap?: () => void;
+		showChat?: boolean;
+		chatUnread?: number;
+		onOpenChat?: () => void;
 		hostUndoVisible: boolean;
 		hostUndoLocked: boolean;
 		hostUndoSeconds: number | null;
@@ -66,6 +79,15 @@
 		activeDrawer,
 		darkTheme,
 		showThemeToggle = true,
+		soundEnabled = true,
+		onToggleSound,
+		recapAvailable = false,
+		recapActive = false,
+		recapUnreadCount = 0,
+		onToggleRecap,
+		showChat = false,
+		chatUnread = 0,
+		onOpenChat,
 		hostUndoVisible,
 		hostUndoLocked,
 		hostUndoSeconds,
@@ -369,6 +391,47 @@
 				<span class="cnd-hide-md">Journal</span>
 			</button>
 
+			{#if recapAvailable && onToggleRecap}
+				<button
+					type="button"
+					class="cnd-pill cnd-recap-pill"
+					class:active={recapActive}
+					class:has-unread={recapUnreadCount > 0 && !recapActive}
+					data-recap-toggle
+					title="Replay moves and Event Dial resolutions since your last turn."
+					onclick={onToggleRecap}
+				>
+					<History size={14} />
+					<span class="cnd-hide-md">Recap</span>
+					{#if recapUnreadCount > 0 && !recapActive}
+						<span class="cnd-unread-badge cnd-num" data-recap-unread aria-label={`${recapUnreadCount} new since last turn`}>
+							{recapUnreadCount > 9 ? "9+" : recapUnreadCount}
+						</span>
+					{/if}
+				</button>
+			{/if}
+
+			{#if showChat && onOpenChat}
+				<button
+					type="button"
+					class="cnd-pill cnd-chat-pill"
+					class:active={activeDrawer === "chat"}
+					class:has-unread={chatUnread > 0 && activeDrawer !== "chat"}
+					data-chat-btn
+					aria-label={chatUnread > 0 ? `Chat (${chatUnread} unread)` : "Chat"}
+					title={chatUnread > 0 ? `Table chat (${chatUnread} unread)` : "Table chat"}
+					onclick={onOpenChat}
+				>
+					<MessageSquare size={14} />
+					<span class="cnd-hide-md">Chat</span>
+					{#if chatUnread > 0 && activeDrawer !== "chat"}
+						<span class="cnd-unread-badge cnd-num" data-chat-unread aria-hidden="true">
+							{chatUnread > 9 ? "9+" : chatUnread}
+						</span>
+					{/if}
+				</button>
+			{/if}
+
 			{#if hostUndoVisible}
 				<button
 					type="button"
@@ -413,6 +476,25 @@
 					<span>2D</span>
 				</button>
 			</div>
+
+			{#if onToggleSound}
+				<button
+					type="button"
+					class="cnd-btn cnd-btn-icon cnd-sound-btn"
+					class:muted={!soundEnabled}
+					data-sound-toggle
+					aria-pressed={soundEnabled}
+					aria-label={soundEnabled ? "Mute sound effects" : "Enable sound effects"}
+					title={soundEnabled ? "Sound effects on (click to mute)" : "Sound effects muted (click to enable)"}
+					onclick={onToggleSound}
+				>
+					{#if soundEnabled}
+						<Volume2 size={15} />
+					{:else}
+						<VolumeX size={15} />
+					{/if}
+				</button>
+			{/if}
 
 			<!-- The BGS host owns its theme; keep a manual control only in standalone playtests. -->
 			{#if showThemeToggle}
@@ -850,6 +932,30 @@
 		margin: 0;
 		font-size: 11px;
 		line-height: 1.4;
+		color: var(--cnd-text-dim);
+	}
+
+	.cnd-unread-badge {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 17px;
+		height: 17px;
+		padding: 0 5px;
+		border-radius: 999px;
+		background: var(--cnd-gold-bright);
+		color: var(--cnd-text-inverse);
+		font-size: 10px;
+		font-weight: 800;
+		line-height: 1;
+	}
+
+	.cnd-chat-pill.has-unread,
+	.cnd-recap-pill.has-unread {
+		border-color: var(--cnd-gold);
+	}
+
+	.cnd-sound-btn.muted {
 		color: var(--cnd-text-dim);
 	}
 

@@ -1,10 +1,11 @@
+import { ChatController } from "@boardgamers/protocol/chat";
 import { registerViewer, type ViewerContext, type ViewerEmitter, type ViewerMount } from "@boardgamers/protocol/viewer";
 import type { GameState, Move } from "civ-new-dawn-engine";
 import { mount, unmount } from "svelte";
 import App from "./components/App.svelte";
-import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import { isPlatformHosted } from "./lib/platform-theme.js";
 import { isPlatformUndoHost, listenPlatformUndoMessages } from "./lib/platform-undo.js";
+import { ViewerStore } from "./lib/viewer-state.svelte.js";
 import "./styles/theme.css";
 import { mountTutorial } from "./tutorial.js";
 
@@ -21,12 +22,16 @@ function sanitizeUplinkPayload<T>(payload: T): T {
 
 function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 	const store = new ViewerStore();
+	const chat = new ChatController();
 	store.platformHosted = isPlatformHosted(window);
 	store.platformUndoHosted = isPlatformUndoHost(window);
 	store.configure({
 		sendMove: (move) => context.move(sanitizeUplinkPayload(move)),
 		hostUndo: () => context.undo(),
 		setReplayInfo: (info) => context.setReplayInfo(sanitizeUplinkPayload(info)),
+		openChat: () => context.openChat(),
+		updatePreference: (name, value) => context.updatePreference(name, value),
+		chat,
 		playerProfiles: {
 			openPlayer: context.openPlayer,
 			hoverPlayer: context.hoverPlayer,
@@ -46,6 +51,7 @@ function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 	});
 
 	return {
+		chat,
 		onState(state) {
 			store.setState(state);
 		},
@@ -83,6 +89,7 @@ function mountGame(context: ViewerContext<Move>): ViewerMount<GameState> {
 		},
 		destroy() {
 			stopUndoMessages();
+			chat.destroy();
 			store.destroy();
 			void unmount(app);
 		},

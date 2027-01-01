@@ -40,14 +40,16 @@
 	import {
 		FOCUS_META,
 		getPlayerColor,
+		isColorBlindMode,
 		RESOURCE_META,
 		SLOT_TERRAIN_LABELS,
 		TIER_ROMAN,
 	} from "../lib/ui-helpers.js";
 	import type { PlayerProfiles } from "../lib/viewer-state.svelte.js";
-	import PlayerIdentity from "./PlayerIdentity.svelte";
 	import CivEmblem from "./CivEmblem.svelte";
 	import GameIcon from "./GameIcon.svelte";
+	import PlayerIdentity from "./PlayerIdentity.svelte";
+	import PlayerSymbolBadge from "./PlayerSymbolBadge.svelte";
 	import ResourceIcon from "./ResourceIcon.svelte";
 	import WonderArt from "./WonderArt.svelte";
 
@@ -83,6 +85,7 @@
 	let mobileExpanded = $state(false);
 
 	const activePlayerObj = $derived(gameState.players[gameState.activePlayer] ?? gameState.players[0] ?? null);
+	const colorBlind = $derived(isColorBlindMode(preferences));
 	const inspectedPlayer = $derived(
 		selectedPlayerId !== null ? (gameState.players[selectedPlayerId] ?? null) : null
 	);
@@ -170,6 +173,9 @@
 
 				<div class="cnd-roster-info">
 					<div class="cnd-roster-name-line">
+						{#if colorBlind}
+							<PlayerSymbolBadge seat={p.seat} {preferences} color={pCol} size={15} />
+						{/if}
 						<span class="cnd-roster-civ cnd-serif">{lDef.civilization}</span>
 						{#if isYou}
 							<span class="cnd-you-tag" title="Your civilization">You</span>
@@ -249,6 +255,9 @@
 			<CivEmblem leader={p.leader} color={pCol} size={32} active={isActive} />
 			<div class="cnd-pd-title">
 				<div class="cnd-pd-name-row">
+					{#if colorBlind}
+						<PlayerSymbolBadge seat={p.seat} {preferences} color={pCol} size={16} />
+					{/if}
 					<h3 class="cnd-serif">{lDef.civilization}</h3>
 					{#if isYou}
 						<span class="cnd-you-tag">You</span>

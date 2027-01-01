@@ -21,7 +21,7 @@ import {
 	refreshVictoryCards,
 } from "./helpers.js";
 import { HEX_DIRECTIONS, hexAdd, hexDistance, hexKey, hexNeighbors } from "./hex.js";
-import { rollDie } from "./rng.js";
+import { drawPublicWonder, rollPublicDie } from "./rng.js";
 import {
 	ALL_WONDER_CATEGORIES,
 	type EventDialSection,
@@ -227,7 +227,7 @@ export function resolveBarbarianMovement(state: GameState): void {
 		return;
 	}
 
-	const roll = rollDie(state, 6);
+	const roll = rollPublicDie(state, 6);
 	const dirIndex = roll - 1;
 	const reverseDirIndex = (dirIndex + 3) % 6;
 	let movedCount = 0;
@@ -639,7 +639,7 @@ export function resolveWonderEvent(state: GameState): void {
 	for (const cat of ALL_WONDER_CATEGORIES) {
 		const slot = state.wonderMarket[cat];
 		if (!slot.wonderId) {
-			const next = state.wonderDecks[cat].pop() ?? null;
+			const next = drawPublicWonder(state, cat);
 			if (next) {
 				slot.wonderId = next;
 				slot.discount = 0;
@@ -649,7 +649,7 @@ export function resolveWonderEvent(state: GameState): void {
 		}
 		if (slot.discount >= 2 && state.wonderDecks[cat].length > 0) {
 			// Cycle stale wonder out for a newer era wonder
-			const next = state.wonderDecks[cat].pop()!;
+			const next = drawPublicWonder(state, cat)!;
 			slot.wonderId = next;
 			slot.discount = 0;
 			notes.push(`${cat}: cycled to ${next}`);

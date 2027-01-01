@@ -29,11 +29,13 @@
 		FOCUS_META,
 		getPlayerColor,
 		getPlayerOwnedHexKeys,
+		isColorBlindMode,
 		type FocusCoordRequest,
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
 	import CivEmblem from "./CivEmblem.svelte";
 	import type { ExplorePreviewHex } from "./HexMap.svelte";
+	import PlayerSymbolBadge from "./PlayerSymbolBadge.svelte";
 
 	interface Props {
 		state: GameState;
@@ -109,12 +111,15 @@
 	let lastRenderW = 0;
 	let lastRenderH = 0;
 
+	const colorBlind = $derived(isColorBlindMode(preferences));
+
 	// Screen-space projected HTML map flags (constant sharp pixel size at every zoom level!)
 	type MapFlagAnchor =
 		| {
 				id: string;
 				kind: "capital" | "city";
 				hexKey: HexKey;
+				seat: number;
 				worldX: number;
 				worldY: number;
 				worldZ: number;
@@ -132,12 +137,24 @@
 				worldZ: number;
 				name: string;
 				focusType: FocusType;
+				conqueredSeat: number | null;
 				conqueredLeader: LeaderId | null;
 				conqueredColor: string | null;
+		  }
+		| {
+				id: string;
+				kind: "cbOwner";
+				hexKey: HexKey;
+				seat: number;
+				worldX: number;
+				worldY: number;
+				worldZ: number;
+				color: string;
 		  };
 
 	const mapFlags = $derived.by((): MapFlagAnchor[] => {
 		const out: MapFlagAnchor[] = [];
+		const cbHexMarked = new Set<string>();
 		for (const sp of Object.values(gameState.map)) {
 			if (sp.city) {
 				const owner = gameState.players[sp.city.owner];
@@ -146,10 +163,12 @@
 				}
 				const { x, z } = axialToWorld3D(sp.coord);
 				const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+				cbHexMarked.add(sp.key);
 				out.push({
 					id: `city:${sp.key}`,
 					kind: sp.city.isCapital ? "capital" : "city",
 					hexKey: sp.key,
+					seat: owner.seat,
 					worldX: x,
 					worldY: topY + (sp.city.isCapital || sp.city.wonders.length > 0 ? 1.12 : 0.72),
 					worldZ: z,
@@ -164,6 +183,7 @@
 				const topY = TERRAIN_HEIGHT_3D[sp.terrain];
 				const conqOwner =
 					sp.cityState.conqueredBy !== null ? (gameState.players[sp.cityState.conqueredBy] ?? null) : null;
+				cbHexMarked.add(sp.key);
 				out.push({
 					id: `cs:${sp.key}`,
 					kind: "cityState",
@@ -173,8 +193,57 @@
 					worldZ: z,
 					name: csDef.name,
 					focusType: csDef.focusType,
+					conqueredSeat: conqOwner ? conqOwner.seat : null,
 					conqueredLeader: conqOwner ? conqOwner.leader : null,
 					conqueredColor: conqOwner ? getPlayerColor(conqOwner, preferences) : null,
+				});
+			} else if (colorBlind) {
+				const ownerSeat =
+					sp.district?.owner ??
+					(sp.fort && sp.fort.owner !== null ? sp.fort.owner : null) ??
+					sp.control?.owner ??
+					null;
+				if (ownerSeat !== null && gameState.players[ownerSeat]) {
+					const owner = gameState.players[ownerSeat]!;
+					const { x, z } = axialToWorld3D(sp.coord);
+					const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+					cbHexMarked.add(sp.key);
+					out.push({
+						id: `cb:${sp.key}`,
+						kind: "cbOwner",
+						hexKey: sp.key,
+						seat: owner.seat,
+						worldX: x,
+						worldY: topY + 0.34,
+						worldZ: z,
+						color: getPlayerColor(owner, preferences),
+					});
+				}
+			}
+		}
+		if (colorBlind) {
+			for (const unit of gameState.units) {
+				const key = `${unit.pos.q},${unit.pos.r}` as HexKey;
+				if (cbHexMarked.has(key)) {
+					continue;
+				}
+				const sp = gameState.map[key];
+				const owner = gameState.players[unit.owner];
+				if (!sp || !owner) {
+					continue;
+				}
+				cbHexMarked.add(key);
+				const { x, z } = axialToWorld3D(sp.coord);
+				const topY = TERRAIN_HEIGHT_3D[sp.terrain];
+				out.push({
+					id: `cb-unit:${unit.id}`,
+					kind: "cbOwner",
+					hexKey: key,
+					seat: owner.seat,
+					worldX: x,
+					worldY: topY + 0.42,
+					worldZ: z,
+					color: getPlayerColor(owner, preferences),
 				});
 			}
 		}
@@ -936,6 +1005,9 @@
 					style={`--flag-col:${flag.color};`}
 				>
 					<CivEmblem leader={flag.leader} color={flag.color} size={19} active={flag.isActive} />
+					{#if colorBlind}
+						<PlayerSymbolBadge seat={flag.seat} {preferences} color={flag.color} size={15} />
+					{/if}
 					<span class="cnd-flag-name">{flag.name}</span>
 				</div>
 			{:else if flag.kind === "city"}
@@ -947,6 +1019,9 @@
 					style={`--flag-col:${flag.color};`}
 				>
 					<CivEmblem leader={flag.leader} color={flag.color} size={15} />
+					{#if colorBlind}
+						<PlayerSymbolBadge seat={flag.seat} {preferences} color={flag.color} size={14} />
+					{/if}
 					<span class="cnd-flag-sub">{flag.name}</span>
 				</div>
 			{:else if flag.kind === "cityState"}
@@ -959,12 +1034,24 @@
 				>
 					{#if flag.conqueredLeader && flag.conqueredColor}
 						<CivEmblem leader={flag.conqueredLeader} color={flag.conqueredColor} size={15} />
+						{#if colorBlind && flag.conqueredSeat !== null}
+							<PlayerSymbolBadge seat={flag.conqueredSeat} {preferences} color={flag.conqueredColor} size={14} />
+						{/if}
 					{:else}
 						<span class="cnd-flag-cs-ico">
 							<Flag size={10} />
 						</span>
 					{/if}
 					<span class="cnd-flag-cs-name">{flag.name}</span>
+				</div>
+			{:else if flag.kind === "cbOwner"}
+				<div
+					use:registerFlagNode={flag.id}
+					class="cnd-flag-cb-dot"
+					data-map-flag="cbOwner"
+					data-map-flag-hex={flag.hexKey}
+				>
+					<PlayerSymbolBadge seat={flag.seat} {preferences} color={flag.color} size={16} />
 				</div>
 			{/if}
 		{/each}
@@ -1127,6 +1214,14 @@
 		padding: 3px 7px 3px 4px;
 		font-size: 10px;
 		font-weight: 550;
+	}
+
+	.cnd-flag-cb-dot {
+		position: absolute;
+		left: 0;
+		top: 0;
+		visibility: hidden;
+		will-change: transform;
 	}
 
 	.cnd-flag-cs-ico {

@@ -19,9 +19,11 @@
 		FOCUS_META,
 		getPlayerColor,
 		getPlayerOwnedHexKeys,
+		getPlayerSymbol,
 		HEX_SIZE,
 		hexPolygonPoints,
 		hexToPixel,
+		isColorBlindMode,
 		RESOURCE_META,
 		TERRAIN_LABELS,
 		type FocusCoordRequest,
@@ -87,6 +89,7 @@
 	let dragOriginPanX = 0;
 	let dragOriginPanY = 0;
 
+	const colorBlind = $derived(isColorBlindMode(preferences));
 	const spaces = $derived(Object.values(gameState.map));
 
 	// Compute SVG bounds for all existing + preview hexes
@@ -756,6 +759,26 @@
 			<g pointer-events="none">
 				{#each spaces as sp (sp.key)}
 					{@const pt = hexToPixel(sp.coord)}
+
+					<!-- Color-blind ownership symbol marker -->
+					{#if colorBlind}
+						{@const cbOwner =
+							sp.city?.owner ??
+							sp.district?.owner ??
+							(sp.fort && sp.fort.owner !== null ? sp.fort.owner : null) ??
+							(sp.cityState && sp.cityState.conqueredBy !== null ? sp.cityState.conqueredBy : null) ??
+							sp.control?.owner ??
+							null}
+						{#if cbOwner !== null}
+							{@const sym = getPlayerSymbol(cbOwner, preferences)}
+							<g transform={`translate(${pt.x + 15}, ${pt.y - 21})`} data-cb-hex-symbol={sym.id}>
+								<rect x="-7" y="-7" width="14" height="14" rx="3" fill="rgba(10, 24, 28, 0.9)" stroke={seatColor(cbOwner)} stroke-width="1.4" />
+								<svg x="-5" y="-5" width="10" height="10" viewBox="0 0 16 16">
+									<path d={sym.path} fill="#fffdf5" />
+								</svg>
+							</g>
+						{/if}
+					{/if}
 
 					<!-- Control Token -->
 					{#if sp.control}

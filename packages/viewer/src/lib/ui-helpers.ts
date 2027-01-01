@@ -1,5 +1,11 @@
 import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 import {
+	isPlayerSymbol,
+	PLAYER_SYMBOL_IDS,
+	PLAYER_SYMBOLS,
+	type PlayerSymbol,
+} from "@boardgamers/protocol/player-symbols";
+import {
 	countPlayerCities,
 	countPlayerDistricts,
 	countPlayerForts,
@@ -148,6 +154,34 @@ export function getPlayerColor(player: PlayerState, preferences?: ViewerPreferen
 		return bgsColor;
 	}
 	return LEADER_BY_ID[player.leader].color;
+}
+
+export function isColorBlindMode(preferences?: ViewerPreferences | null): boolean {
+	return (preferences as Record<string, unknown> | null | undefined)?.colorBlind === true;
+}
+
+const DEFAULT_SEAT_SYMBOLS: readonly PlayerSymbol[] = [
+	"circle",
+	"triangle",
+	"square",
+	"diamond",
+	"star",
+	"plus",
+	"cross",
+	"hexagon",
+];
+
+/** Returns the seat's color-blind ownership symbol (honoring host `preferences.bgs.playerSymbols`). */
+export function getPlayerSymbol(
+	seat: number,
+	preferences?: ViewerPreferences | null
+): { id: PlayerSymbol; glyph: string; path: string } {
+	const hostSym = preferences?.bgs?.playerSymbols?.[seat];
+	const id: PlayerSymbol = isPlayerSymbol(hostSym)
+		? hostSym
+		: (DEFAULT_SEAT_SYMBOLS[seat % DEFAULT_SEAT_SYMBOLS.length] ?? PLAYER_SYMBOL_IDS[0]);
+	const def = PLAYER_SYMBOLS[id];
+	return { id, glyph: def.glyph, path: def.path };
 }
 
 export interface AgendaProgress {

@@ -93,6 +93,30 @@ describe("BGS Protocol Wrapper & Full 2–5p AI Simulations", () => {
 		const replayed = wrapper.replay(state);
 		assert.deepEqual(replayed, state);
 
+		// Stripped-state replay works cleanly at every log prefix without leaking secrets!
+		assert.ok(stripped.replayBase);
+		assert.equal(stripped.replayBase.seed, "");
+		assert.equal(stripped.replayBase.rngCounter, 0);
+		assert.ok(stripped.replayBase.unexploredTileStack.every((x) => x === "hidden"));
+		for (let to = 1; to <= state.log.length; to += 1) {
+			const fullPrefix = wrapper.stripSecret(wrapper.replay(state, { to }), 0);
+			const strippedPrefix = wrapper.replay(stripped, { to });
+			assert.deepEqual(strippedPrefix.map, fullPrefix.map, `map mismatch at to=${to}`);
+			assert.deepEqual(strippedPrefix.players, fullPrefix.players, `players mismatch at to=${to}`);
+			assert.deepEqual(strippedPrefix.units, fullPrefix.units, `units mismatch at to=${to}`);
+			assert.deepEqual(strippedPrefix.barbarians, fullPrefix.barbarians, `barbarians mismatch at to=${to}`);
+			assert.deepEqual(strippedPrefix.wonderMarket, fullPrefix.wonderMarket, `wonderMarket mismatch at to=${to}`);
+			assert.deepEqual(strippedPrefix.victoryCards, fullPrefix.victoryCards, `victoryCards mismatch at to=${to}`);
+			assert.equal(strippedPrefix.round, fullPrefix.round, `round mismatch at to=${to}`);
+			assert.equal(strippedPrefix.eventDial, fullPrefix.eventDial, `eventDial mismatch at to=${to}`);
+			assert.deepEqual(strippedPrefix.pending, fullPrefix.pending, `pending mismatch at to=${to}`);
+			assert.equal(
+				strippedPrefix.unexploredTileStack.length,
+				fullPrefix.unexploredTileStack.length,
+				`unexplored length mismatch at to=${to}`
+			);
+		}
+
 		// Partial replay works cleanly
 		const partial = wrapper.replay(state, { to: 3 });
 		assert.ok(partial.log.length <= state.log.length);

@@ -20,7 +20,7 @@ import {
 	spendTradeTokens,
 } from "./helpers.js";
 import { hexKey, hexNeighbors } from "./hex.js";
-import { rollDie } from "./rng.js";
+import { rollPublicDie } from "./rng.js";
 import { TERRAIN_DEFENSE, type CombatState, type GameState, type HexCoord, type MapSpace, type Move } from "./types.js";
 
 export function computeAttackerBaseBonus(
@@ -287,8 +287,8 @@ export function startCombat(
 		defenderSeat = enemyUnit ? enemyUnit.owner : null;
 	}
 
-	const attackerDie = rollDie(state, 6);
-	const defenderDie = rollDie(state, 6);
+	const attackerDie = rollPublicDie(state, 6);
+	const defenderDie = rollPublicDie(state, 6);
 	const attackerBaseBonus = computeAttackerBaseBonus(
 		state,
 		params.attacker,
@@ -368,7 +368,7 @@ export function handleCombatBoost(
 		if (!spendTradeTokens(player, "military", 1)) {
 			throw new InvalidMoveError("No Military Trade Tokens available to reroll die");
 		}
-		const newRoll = rollDie(state, 6);
+		const newRoll = rollPublicDie(state, 6);
 		if (combat.stage === "attacker_boost") {
 			combat.attackerDie = newRoll;
 			combat.attackerRerolls += 1;

@@ -12,7 +12,7 @@ import {
 	refreshVictoryCards,
 } from "./helpers.js";
 import { hexNeighbors, hexKey } from "./hex.js";
-import { nextInt, shuffle } from "./rng.js";
+import { createEmptyPublicReveals, nextInt, shuffle } from "./rng.js";
 import {
 	ALL_DISTRICTS,
 	ALL_WONDER_CATEGORIES,
@@ -317,6 +317,22 @@ export function initGame(playerCount: number, options: GameOptions = {}, seed = 
 		leaders: assignedLeaders,
 		simple: `Started ${playerCount}-player Terra Incognita game`,
 	});
+
+	state.publicReveals = createEmptyPublicReveals();
+	const maskedWonderDecks = Object.fromEntries(
+		ALL_WONDER_CATEGORIES.map((cat) => [cat, state.wonderDecks[cat].map(() => "hidden")])
+	) as Record<WonderCategory, string[]>;
+	const { replayBase: _rb, publicReveals: _pr, ...baseCopy } = structuredClone(state);
+	state.replayBase = {
+		...baseCopy,
+		seed: "",
+		rngCounter: 0,
+		unexploredTileStack: state.unexploredTileStack.map(() => "hidden"),
+		wonderDecks: maskedWonderDecks,
+		victoryDeck: state.victoryDeck.map(() => "hidden"),
+		log: state.log.map((entry) => (entry.type === "init" ? { ...entry, seed: "" } : entry)),
+		messages: [],
+	};
 
 	return state;
 }

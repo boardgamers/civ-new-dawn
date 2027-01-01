@@ -32,9 +32,11 @@
 		type FocusCoordRequest,
 		type HexHighlight,
 	} from "../lib/ui-helpers.js";
-	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
 	import { remainingUndoSeconds } from "../lib/platform-undo.js";
+	import { soundEngine } from "../lib/sound.js";
+	import type { ViewerStore } from "../lib/viewer-state.svelte.js";
 	import ActionTray from "./ActionTray.svelte";
+	import ChatDrawer from "./ChatDrawer.svelte";
 	import Drawers from "./Drawers.svelte";
 	import FocusRow from "./FocusRow.svelte";
 	import HexInspector from "./HexInspector.svelte";
@@ -42,6 +44,7 @@
 	import HexMap3D from "./HexMap3D.svelte";
 	import PlayerRoster from "./PlayerRoster.svelte";
 	import PromptModal from "./PromptModal.svelte";
+	import RecapBar from "./RecapBar.svelte";
 	import TopBar, { type DrawerKind } from "./TopBar.svelte";
 
 	interface Props {
@@ -64,6 +67,7 @@
 		wonders: "World Wonders",
 		players: "Civilizations",
 		journal: "Action Journal",
+		chat: "Chat",
 	};
 	let pinnedHexKey = $state<HexKey | null>(null);
 	let hoveredHexKey = $state<HexKey | null>(null);
@@ -118,7 +122,7 @@
 	});
 	const hasMinimizedPanels = $derived((promptMinimized && promptLabel !== null) || minimizedDrawers.length > 0);
 	const canResolvePrompt = $derived(
-		!!gameState?.pending && !promptMinimized && !store.replayActive &&
+		!!gameState?.pending && !promptMinimized && !store.replayActive && !store.recapActive &&
 		!store.movePending && !store.tutorialBlocked && !gameState.ended &&
 		viewerSeat !== undefined && expectedSeat === viewerSeat
 	);
@@ -149,13 +153,36 @@
 	});
 
 	const canPlayFocusCard = $derived.by(() => {
-		if (!gameState || store.replayActive || store.movePending || store.tutorialBlocked || gameState.ended) {
+		if (
+			!gameState ||
+			store.replayActive ||
+			store.recapActive ||
+			store.movePending ||
+			store.tutorialBlocked ||
+			gameState.ended
+		) {
 			return false;
 		}
 		if (gameState.pending !== null) {
 			return false;
 		}
 		return viewerSeat !== undefined && expectedSeat === viewerSeat;
+	});
+
+	// Focus the camera smoothly on changed hexes while stepping through the recap.
+	$effect(() => {
+		const coord = store.activeRecapFrame?.focusCoord ?? null;
+		if (coord) {
+			focusSeq += 1;
+			focusCoord = { coord, seq: focusSeq };
+		}
+	});
+
+	// Close chat drawer automatically if entering analysis mode.
+	$effect(() => {
+		if (store.isAnalysis && openedDrawers.includes("chat")) {
+			closeDrawer("chat");
+		}
 	});
 
 	// Reset draft, hover preview & explore preview whenever turn / log / pending changes
@@ -184,10 +211,13 @@
 		return previewFocusCardHover(gameState, viewedPlayer.seat, activeHoveredFocus);
 	});
 
-	// Compute live map highlights (main turn draft OR live Focus Card hover preview OR district activation prompt)
+	// Compute live map highlights (recap diff OR main turn draft OR live Focus Card hover preview OR district prompt)
 	const highlights = $derived.by((): Map<HexKey, HexHighlight> => {
 		if (!gameState || !viewedPlayer) {
 			return new Map();
+		}
+		if (store.activeRecapFrame) {
+			return store.activeRecapFrame.highlights;
 		}
 		if (canPlayFocusCard && draft.selectedFocus) {
 			return draft.computeHighlights(gameState, viewedPlayer.seat);
@@ -312,7 +342,28 @@
 		}
 		pinnedHexKey = null;
 		hoveredFocus = null;
+		soundEngine.play("select");
 		draft.selectFocus(gameState, viewedPlayer.seat, focus);
+	}
+
+	function handleOpenChat(): void {
+		if (store.chatController && store.chatEnabled) {
+			toggleDrawer("chat");
+		} else {
+			soundEngine.play("click");
+			store.openPlatformChat();
+		}
+	}
+
+	function handleToggleRecap(): void {
+		if (store.recapActive) {
+			soundEngine.play("click");
+			store.endRecap();
+		} else {
+			draft.reset();
+			pinnedHexKey = null;
+			store.startRecap();
+		}
 	}
 
 	function handleHexClick(space: MapSpace): void {
@@ -376,14 +427,17 @@
 		if (canPlayFocusCard && draft.selectedFocus) {
 			const handled = draft.handleHexClick(gameState, viewedPlayer.seat, space);
 			if (handled) {
+				soundEngine.play("select");
 				pinnedHexKey = null;
 			} else if (explainHexBlocker(gameState, viewedPlayer.seat, draft, space.coord)) {
+				soundEngine.play("error");
 				pinnedHexKey = space.key;
 			}
 			return;
 		}
 
 		// When no Focus Card or map-target prompt is active, clicking any hex pins it for rich details & actions
+		soundEngine.play("click");
 		pinnedHexKey = space.key;
 	}
 
@@ -394,8 +448,12 @@
 	}
 
 	function handleWindowKeydown(e: KeyboardEvent): void {
-		if (e.key === "Escape" && pinnedHexKey !== null) {
-			pinnedHexKey = null;
+		if (e.key === "Escape") {
+			if (store.recapActive) {
+				store.endRecap();
+			} else if (pinnedHexKey !== null) {
+				pinnedHexKey = null;
+			}
 		}
 	}
 
@@ -475,6 +533,9 @@
 
 	function handleHexHover(space: MapSpace | null): void {
 		const k = space ? space.key : null;
+		if (k !== null && k !== hoveredHexKey && highlights.has(k) && !highlights.get(k)?.kind.startsWith("preview")) {
+			soundEngine.play("hover");
+		}
 		hoveredHexKey = k;
 		draft.hoveredHexKey = k;
 	}
@@ -506,6 +567,7 @@
 	}
 
 	function toggleDrawer(drawer: Exclude<DrawerKind, null>): void {
+		soundEngine.play("click");
 		// A toolbar click raises a covered/minimized panel instead of closing it.
 		const coveredByPrompt = promptLabel !== null && !promptMinimized && foregroundPanel === "prompt";
 		if (activeDrawer === drawer && !coveredByPrompt) {
@@ -555,7 +617,11 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<div class="cnd-root" data-theme={store.darkTheme ? "dark" : "light"}>
+<div
+	class="cnd-root"
+	data-theme={store.darkTheme ? "dark" : "light"}
+	data-color-blind={store.colorBlind ? "true" : undefined}
+>
 	{#if gameState && viewedPlayer}
 		<TopBar
 			state={gameState}
@@ -565,6 +631,15 @@
 			{activeDrawer}
 			darkTheme={store.darkTheme}
 			showThemeToggle={!store.platformHosted}
+			soundEnabled={store.soundEnabled}
+			onToggleSound={() => store.toggleSound()}
+			recapAvailable={store.recapRange !== null}
+			recapActive={store.recapActive}
+			recapUnreadCount={store.recapUnreadCount}
+			onToggleRecap={handleToggleRecap}
+			showChat={store.showChatButton}
+			chatUnread={store.chatUnread}
+			onOpenChat={handleOpenChat}
 			{hostUndoVisible}
 			hostUndoLocked={store.platformUndoLocked}
 			{hostUndoSeconds}
@@ -576,7 +651,10 @@
 			industryPreview={focusHoverPreview?.industry ?? null}
 			onToggleDrawer={toggleDrawer}
 			onToggleTheme={() => store.toggleTheme()}
-			onSetMapView={(mode) => store.setMapView(mode)}
+			onSetMapView={(mode) => {
+				soundEngine.play("click");
+				store.setMapView(mode);
+			}}
 			onActivateScience={handleActivateScience}
 		/>
 
@@ -701,41 +779,68 @@
 				/>
 			{/if}
 
-			{#each openedDrawers as drawer (drawer)}
-				<Drawers
+			{#if store.recapActive}
+				<RecapBar
 					state={gameState}
-					{viewedPlayer}
 					preferences={store.preferences}
-					avatars={store.avatars}
-					profiles={store.playerProfiles}
-					showPlayerAccounts={!store.isTutorial}
-					activeDrawer={drawer}
-					minimized={activeDrawer !== drawer}
-					layer={foregroundPanel === "drawer" ? 65 : 45}
-					canAct={canPlayFocusCard}
-					onActivate={() => (foregroundPanel = "drawer")}
-					onMinimize={() => minimizeDrawer(drawer)}
-					onClose={() => closeDrawer(drawer)}
-					onBuildWonder={handleDrawerBuildWonder}
+					frames={store.recapFrames}
+					index={store.recapIndex}
+					playing={store.recapPlaying}
+					onStep={(delta) => store.stepRecap(delta)}
+					onTogglePlay={() => store.toggleRecapPlay()}
+					onClose={() => store.endRecap()}
 				/>
+			{/if}
+
+			{#each openedDrawers as drawer (drawer)}
+				{#if drawer === "chat" && store.chatController && !store.isAnalysis}
+					<ChatDrawer
+						chat={store.chatController}
+						minimized={activeDrawer !== "chat"}
+						layer={foregroundPanel === "drawer" ? 65 : 45}
+						onActivate={() => (foregroundPanel = "drawer")}
+						onMinimize={() => minimizeDrawer("chat")}
+						onClose={() => closeDrawer("chat")}
+						onOpenPlayer={(seat) => store.playerProfiles?.openPlayer(seat)}
+					/>
+				{:else if drawer !== "chat"}
+					<Drawers
+						state={gameState}
+						{viewedPlayer}
+						preferences={store.preferences}
+						avatars={store.avatars}
+						profiles={store.playerProfiles}
+						showPlayerAccounts={!store.isTutorial}
+						activeDrawer={drawer}
+						minimized={activeDrawer !== drawer}
+						layer={foregroundPanel === "drawer" ? 65 : 45}
+						canAct={canPlayFocusCard}
+						onActivate={() => (foregroundPanel = "drawer")}
+						onMinimize={() => minimizeDrawer(drawer)}
+						onClose={() => closeDrawer(drawer)}
+						onBuildWonder={handleDrawerBuildWonder}
+					/>
+				{/if}
 			{/each}
 
-			<!-- Prompts & Modals (floating bar for Explore/District, modal overlay for Combat/Tech/Gov/Draft/GameOver) -->
-			<PromptModal
-				state={gameState}
-				{viewerSeat}
-				preferences={store.preferences}
-				minimized={promptMinimized}
-				onMinimize={minimizePrompt}
-				onActivate={() => (foregroundPanel = "prompt")}
-				{exploreIndex}
-				{exploreSide}
-				onExploreChange={(nextIdx, nextSide) => {
-					exploreIndex = nextIdx;
-					exploreSide = nextSide;
-				}}
-				onSubmit={submitPrompt}
-			/>
+			<!-- Prompts & Modals (suppressed during replay/recap so historical modals never block the board) -->
+			{#if !store.replayActive && !store.recapActive}
+				<PromptModal
+					state={gameState}
+					{viewerSeat}
+					preferences={store.preferences}
+					minimized={promptMinimized}
+					onMinimize={minimizePrompt}
+					onActivate={() => (foregroundPanel = "prompt")}
+					{exploreIndex}
+					{exploreSide}
+					onExploreChange={(nextIdx, nextSide) => {
+						exploreIndex = nextIdx;
+						exploreSide = nextSide;
+					}}
+					onSubmit={submitPrompt}
+				/>
+			{/if}
 
 			{#if hasMinimizedPanels}
 				<nav class="cnd-minimized-panels" aria-label="Minimized windows" bind:clientHeight={panelShelfHeight}>
@@ -789,7 +894,12 @@
 			hoveredFocus={activeHoveredFocus}
 			hoverPreview={focusHoverPreview}
 			onSelectFocus={handleSelectFocus}
-			onHoverFocus={(focus) => (hoveredFocus = focus)}
+			onHoverFocus={(focus) => {
+				if (focus !== null && focus !== hoveredFocus && canPlayFocusCard && draft.selectedFocus === null) {
+					soundEngine.play("hover");
+				}
+				hoveredFocus = focus;
+			}}
 		/>
 	{:else}
 		<div class="cnd-loading">

@@ -1,8 +1,9 @@
+import type { ChatController } from "@boardgamers/protocol/chat";
 import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
 import type { ViewerCommands } from "@boardgamers/protocol/viewer";
 
 import type { GameState, Move } from "civ-new-dawn-engine";
-import { wrapper } from "civ-new-dawn-engine";
+import { getExpectedActor, wrapper } from "civ-new-dawn-engine";
 import {
 	canUseHostUndo,
 	EMPTY_PLATFORM_UNDO,
@@ -10,6 +11,17 @@ import {
 	mergePlatformUndo,
 	type PlatformUndoState,
 } from "./platform-undo.js";
+import {
+	buildRecapFrames,
+	canDeterministicReplay,
+	findSinceLastTurnRange,
+	readRecapSeenIndex,
+	writeRecapSeenIndex,
+	type RecapFrame,
+	type RecapRange,
+} from "./recap.js";
+import { soundEngine } from "./sound.js";
+import { isColorBlindMode } from "./ui-helpers.js";
 
 export type PlayerProfiles = Pick<ViewerCommands<Move>, "openPlayer" | "hoverPlayer" | "leavePlayer">;
 
@@ -42,34 +54,89 @@ export class ViewerStore {
 	movePending = $state<boolean>(false);
 	tutorialBlocked = $state<boolean>(false);
 
-	// Replay support
+	// Sound & accessibility
+	soundEnabled = $state<boolean>(true);
+	colorBlind = $state<boolean>(false);
+
+	// Chat support (protocol ChatController + platformChat fallback)
+	chatController: ChatController | null = null;
+	chatEnabled = $state<boolean>(false);
+	chatUnread = $state<number>(0);
+	private unsubscribeChat: (() => void) | null = null;
+	private prevChatUnread = 0;
+
+	// Replay & "Since my last turn" recap support
 	replayActive = $state<boolean>(false);
 	replayIndex = $state<number>(0);
+	recapActive = $state<boolean>(false);
+	recapFrames = $state.raw<RecapFrame[]>([]);
+	recapIndex = $state<number>(0);
+	recapPlaying = $state<boolean>(false);
+	recapSeenIndex = $state<number>(0);
+	private recapTimer: ReturnType<typeof setInterval> | null = null;
 	private snapshots: GameState[] = [];
 	private errorTimer: ReturnType<typeof setTimeout> | null = null;
 	private pendingUndoLogLength: number | null = null;
 	private undoTimer: ReturnType<typeof setTimeout> | null = null;
+	private lastNotifiedLogLen = -1;
 
-	// Callback wired by registerViewer
+	// Callbacks wired by registerViewer
 	private sendMoveFn: ((move: Move) => boolean) | null = null;
 	private hostUndoFn: (() => boolean) | null = null;
 	private setReplayInfoFn: ((info: { start: number; current: number; end: number }) => boolean) | null = null;
+	private openChatFn: (() => boolean) | null = null;
+	private updatePreferenceFn: ((name: string, value: string | boolean | null) => boolean) | null = null;
 
-	/** The GameState currently displayed (replay snapshot when replaying, live state otherwise). */
+	isAnalysis = $derived((this.preferences as Record<string, unknown> | null)?.analysis === true);
+	platformChatAvailable = $derived(this.preferences?.platformChat === true);
+	showChatButton = $derived(!this.isTutorial && !this.isAnalysis && (this.chatEnabled || this.platformChatAvailable));
+
+	recapRange = $derived.by((): RecapRange | null => {
+		if (!this.rawState || this.isTutorial || this.replayActive) {
+			return null;
+		}
+		return findSinceLastTurnRange(this.rawState, this.playerIndex);
+	});
+
+	recapUnreadCount = $derived.by((): number => {
+		const range = this.recapRange;
+		if (!range || !this.rawState) {
+			return 0;
+		}
+		if (this.recapSeenIndex >= range.to) {
+			return 0;
+		}
+		return Math.max(0, range.to - Math.max(range.from, this.recapSeenIndex));
+	});
+
+	activeRecapFrame = $derived.by((): RecapFrame | null => {
+		if (!this.recapActive) {
+			return null;
+		}
+		return this.recapFrames[this.recapIndex] ?? null;
+	});
+
+	/** The GameState currently displayed (platform replay, recap frame, or live state). */
 	displayState = $derived.by((): GameState | null => {
-		if (!this.replayActive || !this.rawState) {
+		if (!this.rawState) {
+			return null;
+		}
+		if (this.replayActive) {
+			if (canDeterministicReplay(this.rawState)) {
+				try {
+					return wrapper.replay(this.rawState, { to: this.replayIndex });
+				} catch {
+					// Fall back to captured snapshots if replay fails
+				}
+			}
+			if (this.snapshots.length > 0) {
+				const idx = Math.max(0, Math.min(this.replayIndex, this.snapshots.length - 1));
+				return this.snapshots[idx] ?? this.rawState;
+			}
 			return this.rawState;
 		}
-		if (this.rawState.seed) {
-			try {
-				return wrapper.replay(this.rawState, { to: this.replayIndex });
-			} catch {
-				// Fall back to captured snapshots when seed is stripped
-			}
-		}
-		if (this.snapshots.length > 0) {
-			const idx = Math.max(0, Math.min(this.replayIndex, this.snapshots.length - 1));
-			return this.snapshots[idx] ?? this.rawState;
+		if (this.recapActive) {
+			return this.recapFrames[this.recapIndex]?.state ?? this.rawState;
 		}
 		return this.rawState;
 	});
@@ -78,23 +145,65 @@ export class ViewerStore {
 		sendMove: (move: Move) => boolean;
 		hostUndo?: () => boolean;
 		setReplayInfo?: (info: { start: number; current: number; end: number }) => boolean;
+		openChat?: () => boolean;
+		updatePreference?: (name: string, value: string | boolean | null) => boolean;
+		chat?: ChatController;
 		playerProfiles?: PlayerProfiles;
 	}): void {
 		this.sendMoveFn = handlers.sendMove;
 		this.hostUndoFn = handlers.hostUndo ?? null;
 		this.setReplayInfoFn = handlers.setReplayInfo ?? null;
+		this.openChatFn = handlers.openChat ?? null;
+		this.updatePreferenceFn = handlers.updatePreference ?? null;
 		this.playerProfiles = handlers.playerProfiles ?? null;
+
+		this.unsubscribeChat?.();
+		this.unsubscribeChat = null;
+		this.chatController = handlers.chat ?? null;
+		if (this.chatController) {
+			this.unsubscribeChat = this.chatController.subscribe((snap) => {
+				this.chatEnabled = snap.enabled && !snap.disabled;
+				const nextUnread = snap.unreadIds.length;
+				const chatNotif = (this.preferences as Record<string, unknown> | null)?.chatNotifications !== false;
+				if (nextUnread > this.prevChatUnread && chatNotif && !snap.open) {
+					soundEngine.play("chat");
+				}
+				this.prevChatUnread = nextUnread;
+				this.chatUnread = nextUnread;
+			});
+		}
 	}
 
 	setState(state: GameState): void {
+		const prevLen = this.rawState?.log.length ?? -1;
+		const prevActor = this.rawState ? getExpectedActor(this.rawState) : undefined;
 		this.rawState = state;
 		this.movePending = false;
+
+		if (prevLen >= 0 && state.log.length !== prevLen && this.recapActive) {
+			this.endRecap();
+		}
+
+		this.recapSeenIndex = readRecapSeenIndex(state, this.playerIndex);
+
+		// Play subtle turn / event audio cues when a fresh state arrives live
+		if (!this.isTutorial && this.lastNotifiedLogLen >= 0 && state.log.length > this.lastNotifiedLogLen) {
+			const nextActor = getExpectedActor(state);
+			const latest = state.log[state.log.length - 1];
+			if (this.playerIndex !== undefined && nextActor === this.playerIndex && prevActor !== this.playerIndex) {
+				soundEngine.play("turn");
+			} else if (latest?.type === "event" || latest?.type === "roundEnd") {
+				soundEngine.play("event");
+			}
+		}
+		this.lastNotifiedLogLen = state.log.length;
+
 		// A refresh (including a newer opponent move) is not an undo acknowledgment.
 		// Compare with the request's boundary, not the most recently received state.
 		if (this.pendingUndoLogLength !== null && wrapper.logLength(state) < this.pendingUndoLogLength) {
 			this.releaseHostUndo();
 		}
-		// Keep a compact snapshot list when running without full seed (BGS stripped mode)
+		// Keep a compact snapshot list as fallback for legacy saves without replayBase
 		const last = this.snapshots[this.snapshots.length - 1];
 		if (!last || last.log.length !== state.log.length) {
 			this.snapshots.push(state);
@@ -103,9 +212,16 @@ export class ViewerStore {
 			}
 		}
 		if (this.replayActive) {
-			const maxIdx = this.rawState.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
+			const maxIdx = this.replayMaxIndex();
 			this.setReplayInfoFn?.({ start: 0, current: Math.min(this.replayIndex, maxIdx), end: maxIdx });
 		}
+	}
+
+	private replayMaxIndex(): number {
+		if (!this.rawState) {
+			return 0;
+		}
+		return canDeterministicReplay(this.rawState) ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
 	}
 
 	setPlatformUndo(available: boolean, expiresAt?: number | null): void {
@@ -173,6 +289,9 @@ export class ViewerStore {
 
 	setPlayer(index: number | undefined): void {
 		this.playerIndex = index;
+		if (this.rawState) {
+			this.recapSeenIndex = readRecapSeenIndex(this.rawState, index);
+		}
 	}
 
 	setAvatars(avatars: readonly string[]): void {
@@ -197,10 +316,29 @@ export class ViewerStore {
 
 	setPreferences(prefs: ViewerPreferences): void {
 		this.preferences = prefs;
-		const prefMapView = (prefs as Record<string, unknown>).mapView;
-		if (prefMapView === "3d" || prefMapView === "2d") {
-			this.mapView = prefMapView;
+		const rec = prefs as Record<string, unknown>;
+		if (rec.mapView === "3d" || rec.mapView === "2d") {
+			this.mapView = rec.mapView;
 		}
+		if (typeof rec.sound === "boolean") {
+			this.soundEnabled = rec.sound;
+			soundEngine.setEnabled(rec.sound);
+		}
+		this.colorBlind = isColorBlindMode(prefs);
+	}
+
+	toggleSound(): void {
+		const next = !this.soundEnabled;
+		this.soundEnabled = next;
+		soundEngine.setEnabled(next);
+		this.updatePreferenceFn?.("sound", next);
+		if (next) {
+			soundEngine.play("click");
+		}
+	}
+
+	openPlatformChat(): void {
+		this.openChatFn?.();
 	}
 
 	handleMoveResult(result: { ok: boolean; error?: string }): void {
@@ -233,14 +371,15 @@ export class ViewerStore {
 	}
 
 	startReplay(): void {
+		this.endRecap();
 		this.replayActive = true;
-		const maxIdx = this.rawState?.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
+		const maxIdx = this.replayMaxIndex();
 		this.replayIndex = maxIdx;
 		this.setReplayInfoFn?.({ start: 0, current: this.replayIndex, end: maxIdx });
 	}
 
 	replayTo(index: number): void {
-		const maxIdx = this.rawState?.seed ? this.rawState.log.length : Math.max(0, this.snapshots.length - 1);
+		const maxIdx = this.replayMaxIndex();
 		this.replayIndex = Math.max(0, Math.min(index, maxIdx));
 		this.setReplayInfoFn?.({ start: 0, current: this.replayIndex, end: maxIdx });
 	}
@@ -249,13 +388,102 @@ export class ViewerStore {
 		this.replayActive = false;
 	}
 
+	private stopRecapTimer(): void {
+		if (this.recapTimer !== null) {
+			clearInterval(this.recapTimer);
+			this.recapTimer = null;
+		}
+		this.recapPlaying = false;
+	}
+
+	markRecapSeen(): void {
+		if (!this.rawState) {
+			return;
+		}
+		const target = this.rawState.log.length;
+		this.recapSeenIndex = target;
+		writeRecapSeenIndex(this.rawState, this.playerIndex, target);
+	}
+
+	startRecap(): void {
+		if (!this.rawState || this.replayActive || this.isTutorial) {
+			return;
+		}
+		const range = findSinceLastTurnRange(this.rawState, this.playerIndex);
+		if (!range) {
+			return;
+		}
+		const frames = buildRecapFrames(this.rawState, range.from, range.to);
+		if (frames.length === 0) {
+			return;
+		}
+		this.stopRecapTimer();
+		this.recapFrames = frames;
+		this.recapIndex = 0;
+		this.recapActive = true;
+		this.markRecapSeen();
+		soundEngine.play("click");
+	}
+
+	stepRecap(delta: number): void {
+		if (!this.recapActive || this.recapFrames.length === 0) {
+			return;
+		}
+		const next = Math.max(0, Math.min(this.recapFrames.length - 1, this.recapIndex + delta));
+		if (next !== this.recapIndex) {
+			this.recapIndex = next;
+			soundEngine.play("select");
+		}
+		if (next >= this.recapFrames.length - 1) {
+			this.stopRecapTimer();
+		}
+	}
+
+	toggleRecapPlay(): void {
+		if (!this.recapActive || this.recapFrames.length === 0) {
+			return;
+		}
+		if (this.recapPlaying) {
+			this.stopRecapTimer();
+			return;
+		}
+		if (this.recapIndex >= this.recapFrames.length - 1) {
+			this.recapIndex = 0;
+		}
+		this.recapPlaying = true;
+		this.recapTimer = setInterval(() => {
+			if (!this.recapActive || this.recapIndex >= this.recapFrames.length - 1) {
+				this.stopRecapTimer();
+				return;
+			}
+			this.recapIndex += 1;
+			soundEngine.play("select");
+		}, 1800);
+	}
+
+	endRecap(): void {
+		this.stopRecapTimer();
+		this.recapActive = false;
+		this.recapFrames = [];
+		this.recapIndex = 0;
+	}
+
 	submitMove(move: Move): void {
-		if (this.replayActive) {
+		if (this.replayActive || this.recapActive) {
+			soundEngine.play("error");
 			this.showError("Cannot submit moves while viewing a replay");
 			return;
 		}
 		this.clearError();
+		this.markRecapSeen();
 		this.movePending = true;
+		if (move.type === "playIndustry" && move.buildWonderCategory) {
+			soundEngine.play("wonder");
+		} else if (move.type === "combatBoost") {
+			soundEngine.play("combat");
+		} else {
+			soundEngine.play("confirm");
+		}
 		const plainMove = toPlainClone(move);
 		const sent = this.sendMoveFn?.(plainMove) ?? false;
 		if (!sent) {
@@ -264,6 +492,9 @@ export class ViewerStore {
 	}
 
 	destroy(): void {
+		this.stopRecapTimer();
+		this.unsubscribeChat?.();
+		this.unsubscribeChat = null;
 		this.releaseHostUndo();
 		this.playerProfiles?.leavePlayer();
 		if (this.errorTimer !== null) {
