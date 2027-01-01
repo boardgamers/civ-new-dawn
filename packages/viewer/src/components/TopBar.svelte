@@ -11,6 +11,7 @@
 		type PlayerState,
 	} from "civ-new-dawn-engine";
 	import {
+		ArrowRight,
 		BookOpen,
 		Box,
 		Compass,
@@ -19,9 +20,11 @@
 		Map as MapIcon,
 		MessageSquare,
 		Moon,
+		Plus,
 		RotateCcw,
 		Sparkles,
 		Sun,
+		Swords,
 		Users,
 		Volume2,
 		VolumeX,
@@ -319,13 +322,41 @@
 				class:active={activeDrawer === "eventDial"}
 				data-drawer-btn="eventDial"
 				data-tutorial="event-dial"
+				aria-label={`Event Dial, section ${gameState.eventDial + 1} of 6: ${dialSection.icons.map((i) => EVENT_ICON_META[i].label).join(" and ")}. Open event details.`}
 				title={`Event Dial Section ${gameState.eventDial + 1}/6 (${dialSection.icons.map((i) => EVENT_ICON_META[i].label).join(" + ")}). Advances at the end of every round.`}
 				onclick={() => onToggleDrawer("eventDial")}
 			>
 				<Compass size={14} />
 				<span class="cnd-num">{gameState.eventDial + 1}/6</span>
-				<span class="cnd-hide-lg cnd-dial-icons">
-					{dialSection.icons.map((i) => EVENT_ICON_META[i].short).join(" + ")}
+				<span class="cnd-dial-icons">
+					{#each dialSection.icons as icon, index (icon)}
+						{@const meta = EVENT_ICON_META[icon]}
+						{#if index > 0}
+							<span class="cnd-dial-separator" aria-hidden="true">+</span>
+						{/if}
+						<span
+							class="cnd-dial-event"
+							data-event-icon={icon}
+							role="img"
+							aria-label={meta.label}
+							title={`${meta.label}: ${meta.description}`}
+						>
+							{#if icon === "barbarianSpawn" || icon === "barbarianMove"}
+								<Swords size={17} aria-hidden="true" />
+								{#if icon === "barbarianSpawn"}
+									<Plus size={10} aria-hidden="true" />
+								{:else}
+									<ArrowRight size={12} aria-hidden="true" />
+								{/if}
+							{:else if icon === "district"}
+								<GameIcon kind="district" size={18} color="currentColor" />
+							{:else if icon === "government"}
+								<GameIcon kind="government" size={18} color="currentColor" />
+							{:else}
+								<GameIcon kind="wonder" size={18} color="currentColor" />
+							{/if}
+						</span>
+					{/each}
 				</span>
 			</button>
 
@@ -1139,9 +1170,20 @@
 	}
 
 	.cnd-dial-icons {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 		color: var(--cnd-gold-bright);
-		font-size: 12px;
-		font-weight: 600;
+	}
+	.cnd-dial-event {
+		display: inline-flex;
+		align-items: center;
+		gap: 1px;
+		flex-shrink: 0;
+	}
+	.cnd-dial-separator {
+		color: var(--cnd-text-muted);
+		font-size: 10px;
 	}
 
 	.cnd-topbar :global(.cnd-pill) {
