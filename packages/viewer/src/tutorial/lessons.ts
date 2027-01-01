@@ -96,6 +96,14 @@ export const TUTORIAL_CHAPTERS: readonly TutorialChapterMeta[] = [
 		version: 1,
 	},
 	{
+		id: "the-five-districts",
+		section: "terra-incognita",
+		title: "The Five Districts",
+		description:
+			"Master all 5 unique Districts (Campus, Commercial Hub, Theater Square, Industrial Zone, Encampment) and their adjacency bonuses.",
+		version: 1,
+	},
+	{
 		id: "victory-and-event-dial",
 		section: "terra-incognita",
 		title: "Event Dial, Tech Upgrades & Victory",
@@ -866,7 +874,244 @@ export const explorationAndDistrictsLesson: TutorialOptions<GameState, Move> = {
 };
 
 // ============================================================================
-// Chapter 6: Event Dial, Tech Upgrades & Victory
+// Chapter 6: The Five Districts
+// ============================================================================
+
+function theFiveDistrictsInitialState(): GameState {
+	const state = createBaseTutorialState("tutorial-five-districts-6", "hojo_tokimune", "cleopatra");
+	// Growth at Slot 4 (index 4) so placing Campus on Grassland is effortless
+	arrangeFocusRow(state, 0, ["science", "industry", "culture", "economy", "growth", "military"]);
+	// Section 1 (index 0) -> end of Round 1 advances to Section 2 (index 1: Barbarian Move + District Activation!)
+	state.eventDial = 0;
+
+	const cap = getPlayerCapital(state, 0)!;
+	// Clear nearby Barbarians so no raid disrupts the District showcase
+	state.barbarians = state.barbarians.filter((b) => hexDistance(b.pos, cap.coord) > 4);
+
+	// 6 neighbors of Capital (-2,3) sorted by key:
+	// [0] -1,2 (Campus build spot, adjacent to 0,1 Mountain for +2 Tech!)
+	// [1] -1,3 (Commercial Hub, adjacent to -2,4 Water for +2 Trade Tokens!)
+	// [2] -2,2 (Theater Square, adjacent to empty Grassland -1,1!)
+	// [3] -2,4 (Water - keeps -1,2 the single build spot next to Capital & boosts Commercial Hub!)
+	// [4] -3,3 (Industrial Zone)
+	// [5] -3,4 (Encampment, adjacent to Capital for +1 City Defense!)
+	const ring = hexNeighbors(cap.coord)
+		.map((c) => state.map[hexKey(c)])
+		.filter((sp): sp is MapSpace => sp !== undefined)
+		.sort((a, b) => a.key.localeCompare(b.key));
+
+	const [campusSpot, hubSpot, theaterSpot, waterSpot, indSpot, encampSpot] = ring;
+	if (campusSpot) {
+		campusSpot.terrain = "grassland";
+		delete campusSpot.district;
+		delete campusSpot.control;
+		delete campusSpot.fort;
+		delete campusSpot.resource;
+		delete campusSpot.naturalWonder;
+		// Place a Mountain adjacent to campusSpot (distance 2 from Capital) for +2 Tech adjacency!
+		const mtnSpot = hexNeighbors(campusSpot.coord)
+			.map((c) => state.map[hexKey(c)])
+			.find((sp) => sp && hexDistance(sp.coord, cap.coord) === 2 && !sp.city && !sp.cityState);
+		if (mtnSpot) {
+			mtnSpot.terrain = "mountain";
+			delete mtnSpot.control;
+			delete mtnSpot.district;
+			delete mtnSpot.fort;
+		}
+	}
+	if (waterSpot) {
+		waterSpot.terrain = "water";
+		delete waterSpot.control;
+		delete waterSpot.district;
+		delete waterSpot.fort;
+		delete waterSpot.resource;
+		delete waterSpot.naturalWonder;
+	}
+	if (hubSpot) {
+		hubSpot.terrain = "hills";
+		delete hubSpot.control;
+		delete hubSpot.fort;
+		hubSpot.district = { owner: 0, type: "commercialHub" };
+	}
+	if (theaterSpot) {
+		theaterSpot.terrain = "hills";
+		delete theaterSpot.control;
+		delete theaterSpot.fort;
+		theaterSpot.district = { owner: 0, type: "theaterSquare" };
+		// Ensure an open Grassland hex adjacent to Theater Square for free Control Token placement
+		const openAdj = hexNeighbors(theaterSpot.coord)
+			.map((c) => state.map[hexKey(c)])
+			.find(
+				(sp) => sp && hexDistance(sp.coord, cap.coord) === 2 && sp.terrain !== "mountain" && !sp.city && !sp.cityState
+			);
+		if (openAdj) {
+			openAdj.terrain = "grassland";
+			delete openAdj.control;
+			delete openAdj.district;
+			delete openAdj.fort;
+		}
+	}
+	if (indSpot) {
+		indSpot.terrain = "forest";
+		delete indSpot.control;
+		delete indSpot.fort;
+		indSpot.district = { owner: 0, type: "industrialZone" };
+	}
+	if (encampSpot) {
+		encampSpot.terrain = "hills";
+		delete encampSpot.control;
+		delete encampSpot.fort;
+		encampSpot.district = { owner: 0, type: "encampment" };
+	}
+
+	// Only Campus remains in player's supply (the other 4 are already built on the board!)
+	state.players[0]!.availableDistricts = ["campus"];
+	state.players[0]!.techDial = 0;
+
+	// Deploy 1 friendly Army on Capital so Encampment can either move it 1 hex OR grant +1 Military Token
+	state.units.push({
+		id: "tut_army_encamp",
+		owner: 0,
+		kind: "army",
+		pos: { q: cap.coord.q, r: cap.coord.r },
+	});
+
+	refreshVictoryCards(state, VICTORY_CARD_BY_ID);
+	return state;
+}
+
+export const theFiveDistrictsLesson: TutorialOptions<GameState, Move> = {
+	game: "new-dawn",
+	id: "the-five-districts",
+	version: 1,
+	initialState: () => finalizeTutorialState(theFiveDistrictsInitialState()),
+	move: tutorialMove,
+	steps: [
+		{
+			id: "intro",
+			title: "The Five {icon:district} Districts",
+			text: [
+				"Each civilization has **5 unique Districts** that trigger on {icon:event} **District** Event Dial wedges:",
+				"- **Campus:** +1 {icon:tech} Tech (**+2** beside Mountain or Natural Wonder)",
+				"- **Commercial Hub:** +1 {icon:trade} Token on any card (**+2** beside Water or City-State)",
+				"- **Theater Square:** Place 1 free {icon:control} Control Token (terrain <= 3) or reinforce adjacent",
+				"- **Industrial Zone:** +1 {icon:trade} Token on Industry (or +1 {icon:wonder} Wonder discount)",
+				"- **Encampment:** Passive +1 City Defense; move an {icon:army} Army 1 hex or +1 {icon:trade} on Military",
+			].join("\n"),
+			target: "map",
+		},
+		{
+			id: "build-campus",
+			title: "Build a Campus beside a Mountain",
+			text: [
+				"4 Districts already surround your Capital. Your last District is the **Campus**.",
+				"Next: Click **Growth** → pick **Campus** → click the glowing Grassland beside the **Mountain** → press **Confirm**.",
+				"- Building beside a Mountain doubles Campus output to **+2** {icon:tech} Tech per activation!",
+			].join("\n"),
+			hint: "Click **Growth (Slot 4)**, select **Campus**, click the glowing hex next to your Capital and the Mountain, then click **Confirm**.",
+			target: "focus-card-growth",
+			complete: (s) => countPlayerDistricts(s, 0) >= 5 && s.pending?.kind === "districtActivation",
+			validateMove: (_s, m) =>
+				m.type === "playGrowth" && m.districts?.some((d) => d.type === "campus")
+					? undefined
+					: "Use Growth to build your Campus on the glowing hex beside the Mountain.",
+			success: "All 5 Districts are built! Round 1 ended on the District wedge, so every District activates in order.",
+		},
+		{
+			id: "activate-campus",
+			title: "1/5: Activate Campus (+2 {icon:tech} Tech)",
+			text: [
+				"**Campus** advances your {icon:tech} Tech Dial by **+1** (or **+2** when adjacent to a **Mountain** or **Natural Wonder**).",
+				"Next: Click **Activate Campus** in the district panel to gain **+2** {icon:tech} Tech.",
+			].join("\n"),
+			hint: "Click **Activate Campus** in the bottom district activation panel.",
+			target: "tech-dial",
+			complete: (s) => s.pending?.kind === "districtActivation" && s.pending.queue[0]?.districtType !== "campus",
+			validateMove: (_s, m) =>
+				m.type === "resolveDistrict" ? undefined : "Click Activate Campus in the district activation panel.",
+			success: "Campus gave +2 {icon:tech} Tech thanks to its Mountain adjacency!",
+		},
+		{
+			id: "activate-commercial-hub",
+			title: "2/5: Activate Commercial Hub (+2 {icon:trade})",
+			text: [
+				"**Commercial Hub** places **+1** {icon:trade} Trade Token on any Focus Card of your choice (or **+2** when adjacent to **Water** or a **City-State**).",
+				"Next: Pick any Focus Card in the dropdown and click **Place Trade Tokens**.",
+			].join("\n"),
+			hint: "Choose a Focus Card in the Commercial Hub panel and click **Place Trade Tokens**.",
+			target: "focus-row",
+			complete: (s) => s.pending?.kind === "districtActivation" && s.pending.queue[0]?.districtType !== "commercialHub",
+			validateMove: (_s, m) =>
+				m.type === "resolveDistrict" || m.type === "undo"
+					? undefined
+					: "Pick a Focus Card and activate your Commercial Hub.",
+			success: "Commercial Hub placed +2 {icon:trade} Trade Tokens thanks to its Water adjacency!",
+		},
+		{
+			id: "activate-theater-square",
+			title: "3/5: Activate Theater Square (Free {icon:control})",
+			text: [
+				"**Theater Square** spreads borders without spending Culture: place **1 free** {icon:control} Control Token on an adjacent space (terrain <= 3) or reinforce an adjacent token.",
+				"Next: Click any highlighted hex (or button in the panel) to expand from your Theater Square.",
+			].join("\n"),
+			hint: "Click one of the glowing target hexes next to your Theater Square (or choose it in the panel).",
+			target: "map",
+			complete: (s) => s.pending?.kind === "districtActivation" && s.pending.queue[0]?.districtType !== "theaterSquare",
+			validateMove: (_s, m) =>
+				m.type === "resolveDistrict" || m.type === "undo"
+					? undefined
+					: "Place or reinforce a Control Token from your Theater Square.",
+			success: "Theater Square expanded your borders for free!",
+		},
+		{
+			id: "activate-industrial-zone",
+			title: "4/5: Activate Industrial Zone (+1 Industry {icon:trade})",
+			text: [
+				"**Industrial Zone** fuels Wonders: places **+1** {icon:trade} Trade Token on **Industry** (or grants a permanent **+1** {icon:wonder} Wonder discount if Industry already holds 3 tokens).",
+				"Next: Click **Activate Industrial Zone** in the panel.",
+			].join("\n"),
+			hint: "Click **Activate Industrial Zone** in the district activation panel.",
+			target: "focus-card-industry",
+			complete: (s) =>
+				s.pending?.kind === "districtActivation" && s.pending.queue[0]?.districtType !== "industrialZone",
+			validateMove: (_s, m) =>
+				m.type === "resolveDistrict" || m.type === "undo"
+					? undefined
+					: "Click Activate Industrial Zone in the district panel.",
+			success: "Industrial Zone added +1 {icon:trade} Trade Token to your Industry card!",
+		},
+		{
+			id: "activate-encampment",
+			title: "5/5: Activate Encampment ({icon:army} / Military)",
+			text: [
+				"**Encampment** passively gives **+1 Defense** to adjacent friendly Cities.",
+				"On activation: **move 1 {icon:army} Army 1 hex** (great for positioning or protecting against Barbarians) OR place **+1** {icon:trade} Trade Token on **Military**.",
+				"Next: Choose either option in the Encampment panel to finish.",
+			].join("\n"),
+			hint: "Click **+1 Military Trade Token** or pick an adjacent hex to move your Army in the Encampment panel.",
+			target: "map",
+			complete: (s) => s.pending === null && countPlayerDistricts(s, 0) >= 5,
+			validateMove: (_s, m) =>
+				m.type === "resolveDistrict" || m.type === "undo"
+					? undefined
+					: "Choose an Encampment action (move Army or gain +1 Military Token).",
+		},
+	],
+	completion: {
+		title: "{icon:district} All Five Districts mastered!",
+		text: [
+			"Plan District placement early to snowball every {icon:event} District wedge:",
+			"- **Campus** by Mountains/Natural Wonders -> **+2** {icon:tech} Tech",
+			"- **Commercial Hub** by Water/City-States -> **+2** {icon:trade} Tokens",
+			"- **Theater Square** -> free {icon:control} expansion; **Industrial Zone** -> {icon:wonder} Wonder fuel",
+			"- **Encampment** -> **+1** City Defense + free {icon:army} movement or Military {icon:trade}",
+		].join("\n"),
+		target: "map",
+	},
+};
+
+// ============================================================================
+// Chapter 7: Event Dial, Tech Upgrades & Victory
 // ============================================================================
 
 function victoryAndEventDialInitialState(): GameState {
@@ -978,5 +1223,6 @@ export const lessons: readonly TutorialOptions<GameState, Move>[] = [
 	caravansLesson,
 	combatLesson,
 	explorationAndDistrictsLesson,
+	theFiveDistrictsLesson,
 	victoryAndEventDialLesson,
 ];

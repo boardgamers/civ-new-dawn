@@ -85,6 +85,13 @@
 				"version": 1
 			},
 			{
+				"id": "the-five-districts",
+				"section": "terra-incognita",
+				"title": "The Five Districts",
+				"description": "Master all 5 unique Districts (Campus, Commercial Hub, Theater Square, Industrial Zone, Encampment) and their adjacency bonuses.",
+				"version": 1
+			},
+			{
 				"id": "victory-and-event-dial",
 				"section": "terra-incognita",
 				"title": "Event Dial, Tech Upgrades & Victory",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createTutorial } from "@boardgamers/protocol/tutorial";
 import { ALL_DISTRICTS, getLegalMoves } from "civ-new-dawn-engine";
-import { explorationAndDistrictsLesson as lesson } from "../src/tutorial/lessons.ts";
+import { explorationAndDistrictsLesson as lesson, theFiveDistrictsLesson } from "../src/tutorial/lessons.ts";
 
 function memoryStorage() {
 	const values = new Map();
@@ -119,5 +119,56 @@ describe("Chapter 5 District activation", () => {
 		};
 		assert.equal(finalStep.validateMove(state, { type: "resolveDistrict", skip: true }), undefined);
 		assert.equal(finalStep.complete(state), false);
+	});
+});
+
+describe("Chapter 6: The Five Districts tutorial", () => {
+	it("walks cleanly through building Campus (+2 Tech) and activating all 5 Districts in order", async () => {
+		const controller = await createTutorial({ ...theFiveDistrictsLesson, storage: memoryStorage() });
+		try {
+			// Step 1: Overview (Continue)
+			assert.equal(controller.snapshot.canContinue, true);
+			await controller.continue();
+
+			// Step 2: Build Campus beside Mountain (-1,2) -> triggers District Activation for all 5 Districts
+			await controller.play({ type: "playGrowth", districts: [{ type: "campus", target: { q: -1, r: 2 } }] });
+			assert.equal(controller.snapshot.error, "");
+			assert.equal(controller.snapshot.state.pending?.kind, "districtActivation");
+			assert.deepEqual(
+				controller.snapshot.state.pending.queue.map((q) => q.districtType),
+				["campus", "commercialHub", "theaterSquare", "industrialZone", "encampment"]
+			);
+
+			// Step 3: Campus (+2 Tech from Mountain adjacency!)
+			await controller.play({ type: "resolveDistrict" });
+			assert.equal(controller.snapshot.error, "");
+			assert.equal(controller.snapshot.state.players[0].techDial, 2);
+
+			// Step 4: Commercial Hub (+2 Trade Tokens from Water adjacency!)
+			await controller.play({ type: "resolveDistrict", targetFocus: "culture" });
+			assert.equal(controller.snapshot.error, "");
+			const culSlot = controller.snapshot.state.players[0].focusRow.find((s) => s.focusType === "culture");
+			assert.equal(culSlot.tradeTokens, 2);
+
+			// Step 5: Theater Square (free Control Token on adjacent Grassland)
+			const tsMove = getLegalMoves(controller.snapshot.state, 0).find((m) => m.type === "resolveDistrict" && !m.skip);
+			assert.ok(tsMove, "Expected legal Theater Square placement/reinforce move");
+			await controller.play(tsMove);
+			assert.equal(controller.snapshot.error, "");
+
+			// Step 6: Industrial Zone (+1 Trade Token on Industry)
+			await controller.play({ type: "resolveDistrict" });
+			assert.equal(controller.snapshot.error, "");
+			const indSlot = controller.snapshot.state.players[0].focusRow.find((s) => s.focusType === "industry");
+			assert.equal(indSlot.tradeTokens, 1);
+
+			// Step 7: Encampment (+1 Military Token or Move Army) -> completes chapter!
+			await controller.play({ type: "resolveDistrict" });
+			assert.equal(controller.snapshot.error, "");
+			assert.equal(controller.snapshot.completed, true);
+			assert.equal(controller.snapshot.state.pending, null);
+		} finally {
+			controller.destroy();
+		}
 	});
 });
