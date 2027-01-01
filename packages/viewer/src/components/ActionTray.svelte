@@ -127,6 +127,19 @@
 		}
 		return out;
 	});
+	const hoveredCityStateTrade = $derived.by(() => {
+		if (focus !== "economy" || !draft.hoveredHexKey) {
+			return null;
+		}
+		const sp = gameState.map[draft.hoveredHexKey];
+		if (!sp?.cityState || sp.cityState.conqueredBy !== null) {
+			return null;
+		}
+		if (queuedCityStateTrades.some((cs) => cs.id === sp.cityState!.id)) {
+			return null;
+		}
+		return CITY_STATE_BY_ID[sp.cityState.id];
+	});
 
 	const scienceDialPreview = $derived.by(() => {
 		if (focus !== "science" || !card) {
@@ -405,7 +418,7 @@
 						<span class="cnd-hint">Pick a glowing hex to move, trade, or explore.</span>
 					{/if}
 				</div>
-				{#if queuedCityStateTrades.length > 0}
+				{#if queuedCityStateTrades.length > 0 || hoveredCityStateTrade}
 					{@const csTokens =
 						2 + (card.tier >= 2 ? 1 : 0) + (player.leader === "cleopatra" ? 1 : 0) + (player.leader === "tamar" ? 1 : 0)}
 					<div class="cnd-tray-row cnd-rival-dip-row" data-cs-trade-preview>
@@ -418,6 +431,17 @@
 								<span class="cnd-rival-dip-desc">{cs.diplomacyBonus}</span>
 							</span>
 						{/each}
+						{#if hoveredCityStateTrade}
+							{@const cs = hoveredCityStateTrade}
+							<span class="cnd-cs-trade-chip is-hover-preview">
+								<span class="cnd-cs-preview-tag">Preview</span>
+								<strong>{cs.name}</strong>
+								<span class="cnd-cs-trade-focus" style={`--cs-col:${FOCUS_META[cs.focusType].colorVar};`}>
+									+{csTokens} <GameIcon kind="trade" size={11} /> → {FOCUS_META[cs.focusType].label}
+								</span>
+								<span class="cnd-rival-dip-desc">{cs.diplomacyBonus}</span>
+							</span>
+						{/if}
 					</div>
 				{/if}
 				{#if hasQueuedRivalTrade}
@@ -974,7 +998,22 @@
 		color: var(--cnd-text);
 	}
 
+	.cnd-cs-trade-chip.is-hover-preview {
+		opacity: 0.86;
+	}
+
+	.cnd-cs-preview-tag {
+		font-size: 9.5px;
+		font-weight: 750;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--cnd-text-dim);
+	}
+
 	.cnd-cs-trade-focus {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
 		padding: 1px 6px;
 		border-radius: 999px;
 		font-size: 10.5px;
