@@ -20,7 +20,8 @@
 	title={`Player symbol: ${sym.id}`}
 	style={`--cb-col:${color};width:${size}px;height:${size}px;`}
 >
-	<svg viewBox="0 0 16 16" width={size - 2} height={size - 2} aria-hidden="true">
+	<!-- Protocol symbols are drawn on a 24×24 canvas; leave space inside the border. -->
+	<svg viewBox="0 0 24 24" width={size - 4} height={size - 4} aria-hidden="true">
 		<path d={sym.path} fill="currentColor" />
 	</svg>
 </span>
@@ -28,6 +29,8 @@
 <style>
 	.cnd-cb-symbol {
 		display: inline-flex;
+		box-sizing: border-box;
+		vertical-align: middle;
 		align-items: center;
 		justify-content: center;
 		border-radius: 3px;
@@ -36,5 +39,9 @@
 		color: #fffdf5;
 		flex-shrink: 0;
 		line-height: 1;
+	}
+	.cnd-cb-symbol svg {
+		display: block;
+		flex: none;
 	}
 </style>

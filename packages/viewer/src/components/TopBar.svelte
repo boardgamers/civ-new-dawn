@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { ViewerPreferences } from "@boardgamers/protocol/contracts";
+	import { tick } from "svelte";
 	import {
 		EVENT_DIAL_SECTIONS,
 		getEffectiveSlotValue,
 		getExpectedActor,
 		getPlayerVictoryCardCount,
-		LEADER_BY_ID,
 		TECH_BREAKPOINTS,
 		type GameState,
 		type PlayerState,
@@ -76,6 +76,7 @@
 		onToggleTheme: () => void;
 		onSetMapView: (mode: "3d" | "2d") => void;
 		onActivateScience?: () => void;
+		techPopoverOpen?: boolean;
 	}
 
 	let {
@@ -110,9 +111,8 @@
 		onToggleTheme,
 		onSetMapView,
 		onActivateScience,
+		techPopoverOpen = $bindable(false),
 	}: Props = $props();
-
-	let techPopoverOpen = $state(false);
 	let resourcesOpen = $state(false);
 	let diplomacyOpen = $state(false);
 
@@ -121,7 +121,7 @@
 	const isMyTurn = $derived(!replayActive && !gameState.ended && viewerSeat !== undefined && expectedSeat === viewerSeat);
 	const myVictoryCount = $derived(getPlayerVictoryCardCount(gameState, viewedPlayer.seat));
 	const dialSection = $derived(EVENT_DIAL_SECTIONS[gameState.eventDial] ?? EVENT_DIAL_SECTIONS[0]!);
-	const activeLeader = $derived(expectedPlayer ? LEADER_BY_ID[expectedPlayer.leader] : null);
+
 	const activeColor = $derived(expectedPlayer ? getPlayerColor(expectedPlayer, preferences) : "#c89b4b");
 	const techPct = $derived(Math.min(100, Math.round((viewedPlayer.techDial / 24) * 100)));
 	const nextTechUpgrade = $derived(getNextTechUpgrade(
@@ -160,10 +160,26 @@
 		}
 	});
 
+	// The map dial and compact header share the same details panel.
+	$effect(() => {
+		if (techPopoverOpen) {
+			resourcesOpen = false;
+			diplomacyOpen = false;
+		}
+	});
+
+	async function closeTechPopover(): Promise<void> {
+		techPopoverOpen = false;
+		await tick();
+		const mapDial = document.querySelector<HTMLButtonElement>("[data-map-tech-dial-button]");
+		const control = mapDial?.getClientRects().length ? mapDial : document.querySelector<HTMLButtonElement>("[data-tech-pill]");
+		control?.focus();
+	}
+
 	function handleWindowKeydown(e: KeyboardEvent): void {
 		if (e.key === "Escape") {
 			if (techPopoverOpen) {
-				techPopoverOpen = false;
+				void closeTechPopover();
 			}
 			if (diplomacyOpen) {
 				diplomacyOpen = false;
@@ -173,7 +189,7 @@
 
 	function handleWindowPointerDown(e: PointerEvent): void {
 		const target = e.target as Element | null;
-		if (techPopoverOpen && !target?.closest("[data-tech-popover], [data-tech-pill]")) {
+		if (techPopoverOpen && !target?.closest("[data-tech-popover], [data-tech-pill], [data-map-tech-dial-button]")) {
 			techPopoverOpen = false;
 		}
 		if (diplomacyOpen && !target?.closest("[data-diplomacy-popover], [data-diplomacy-pill]")) {
@@ -185,29 +201,6 @@
 		techPopoverOpen = false;
 		onActivateScience?.();
 	}
-
-	const pendingLabel = $derived.by(() => {
-		const p = gameState.pending;
-		if (!p) {
-			return null;
-		}
-		switch (p.kind) {
-			case "combat":
-				return "Combat";
-			case "exploreTile":
-				return "Explore Tile";
-			case "techUpgrade":
-				return `Tech Upgrade ${TIER_ROMAN[p.unlockedTier]}`;
-			case "districtActivation":
-				return "District Event";
-			case "governmentAdoption":
-				return "Government";
-			case "bonusSlotOne":
-				return "Capitalism Bonus";
-			case "leaderDraft":
-				return "Leader Draft";
-		}
-	});
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} onpointerdown={handleWindowPointerDown} />
@@ -243,17 +236,10 @@
 				<strong class="cnd-serif">Game Ended</strong>
 			{:else if isMyTurn}
 				<strong class="cnd-serif">Your Turn</strong>
-				{#if pendingLabel}
-					<span class="cnd-pending-tag" title={pendingLabel}>{pendingLabel}</span>
-				{/if}
-			{:else if expectedPlayer && activeLeader}
+			{:else if expectedPlayer}
 				<span class="cnd-wait-text">
 					<strong>{expectedPlayer.name}</strong>
-					<span class="cnd-hide-xs">({activeLeader.name})</span>
 				</span>
-				{#if pendingLabel}
-					<span class="cnd-pending-tag" title={pendingLabel}>{pendingLabel}</span>
-				{/if}
 			{/if}
 		</div>
 
@@ -612,7 +598,7 @@
 					type="button"
 					class="cnd-tp-close"
 					aria-label="Close Tech Dial"
-					onclick={() => (techPopoverOpen = false)}
+					onclick={closeTechPopover}
 				>
 					<X size={13} />
 				</button>
@@ -820,18 +806,11 @@
 		text-overflow: ellipsis;
 	}
 
-	.cnd-pending-tag {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		padding: 2px 7px;
-		border-radius: 4px;
-		background: color-mix(in srgb, var(--cnd-danger) 20%, transparent);
-		border: 1px solid color-mix(in srgb, var(--cnd-danger) 58%, transparent);
-		color: var(--cnd-danger);
-		font-size: 11.5px;
-		font-weight: 800;
-		text-transform: uppercase;
+	@media (min-width: 1200px) and (min-height: 760px) {
+		:global(.cnd-root[data-map-event-dial="available"]) [data-drawer-btn="eventDial"],
+		:global(.cnd-root[data-map-event-dial="available"]) [data-tech-pill] {
+			display: none;
+		}
 	}
 
 	.cnd-replay-tag {
@@ -1286,8 +1265,7 @@
 
 		.cnd-round-chip { font-size: 18px; }
 		.cnd-tb-tools { flex-basis: 100%; justify-content: flex-start; gap: 8px; }
-		.cnd-hide-sm,
-		.cnd-hide-xs {
+		.cnd-hide-sm {
 			display: none;
 		}
 		.cnd-tech-pill {

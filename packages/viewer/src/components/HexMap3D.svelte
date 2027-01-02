@@ -1329,7 +1329,7 @@
 					data-map-flag="cbOwner"
 					data-map-flag-hex={flag.hexKey}
 				>
-					<PlayerSymbolBadge seat={flag.seat} {preferences} color={flag.color} size={16} />
+					<PlayerSymbolBadge seat={flag.seat} {preferences} color={flag.color} size={14} />
 				</div>
 			{:else if flag.kind === "hlTag"}
 				<div
@@ -1507,6 +1507,10 @@
 	}
 
 	.cnd-flag-cb-dot {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		line-height: 1;
 		position: absolute;
 		left: 0;
 		top: 0;

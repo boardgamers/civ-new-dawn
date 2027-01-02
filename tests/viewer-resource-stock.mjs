@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 import {
 	ALL_RESOURCES,
 	applyMove,
+	captureScenarioReplayBase,
 	getEffectiveSlotValue,
 	getFocusSlot,
 	getLegalCultureTargets,
@@ -48,6 +49,8 @@ culture.tier = 1;
 const collect = getLegalCultureTargets(state, 0, getEffectiveSlotValue(state, 0, "culture"), 1)[0];
 assert.ok(collect, "Fixture needs a legal collection target");
 collect.resource = "marble";
+// Include fixture edits in the deterministic replay origin, not only live snapshots.
+captureScenarioReplayBase(state);
 const baseline = structuredClone(state);
 
 async function push(next, seat = 0) {
@@ -145,7 +148,7 @@ try {
 	assert.equal(await details.count(), 0);
 	assert.equal(await stock.evaluate((el) => el === document.activeElement), true);
 	await stock.click();
-	await page.locator("[data-tech-pill]").click();
+	await page.locator("[data-tech-pill]:visible, [data-map-tech-dial-button]:visible").click();
 	assert.equal(await details.count(), 0);
 	await page.locator("[data-tech-popover]").waitFor();
 	await stock.click();
@@ -208,7 +211,7 @@ try {
 		}
 	}
 
-	// A mandatory prompt's turn label must not paint into the pinned stock strip.
+	// The simplified turn label stays clear of stock even during a mandatory prompt.
 	const upgrade = structuredClone(baseline);
 	const science = getFocusSlot(upgrade.players[0], "science");
 	science.cardId = getStandardFocusCard("science", 1).id;
@@ -218,12 +221,13 @@ try {
 	const pending = applyMove(upgrade, { type: "playScience" }, 0);
 	assert.equal(pending.pending.kind, "techUpgrade");
 	await push(pending);
+	assert.equal(await page.locator(".cnd-pending-tag").count(), 0);
 	for (const width of [761, 800, 1024, 390, 320]) {
 		await page.setViewportSize({ width, height: 710 });
 		const bounds = await page.evaluate(() => {
 			const stock = document.querySelector("[data-resource-stock]").getBoundingClientRect();
 			const badge = document.querySelector(".cnd-turn-badge").getBoundingClientRect();
-			const label = document.querySelector(".cnd-pending-tag").getBoundingClientRect();
+			const label = document.querySelector(".cnd-turn-badge strong").getBoundingClientRect();
 			return {
 				stockLeft: stock.left,
 				badgeRight: badge.right,

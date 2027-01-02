@@ -777,9 +777,9 @@ async function run() {
 		await page.click("[data-confirm-action]");
 		await resolvePendingPrompts();
 
-		// 5d. Verify Tech Dial Pill interactive popover + 1-click Advance Tech shortcut -> execute Science!
+		// 5d. Verify either responsive Tech Dial control opens the same Science shortcut.
 		if ((await page.locator("[data-prompt-modal]").count()) === 0) {
-			await page.click("[data-tech-pill]");
+			await page.click("[data-tech-pill]:visible, [data-map-tech-dial-button]:visible");
 			await page.waitForSelector("[data-tech-popover]", { timeout: 3000 });
 			const advanceBtn = page.locator("[data-tech-advance-btn]");
 			assert.equal(await advanceBtn.isVisible(), true, "Expected Advance Tech shortcut button in Tech Dial popover");

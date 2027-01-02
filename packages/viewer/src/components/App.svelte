@@ -56,6 +56,7 @@
 	import HexMap, { type ExplorePreviewHex } from "./HexMap.svelte";
 	import HexMap3D from "./HexMap3D.svelte";
 	import MapEventDial from "./MapEventDial.svelte";
+	import MapTechDial from "./MapTechDial.svelte";
 	import PlayerRoster from "./PlayerRoster.svelte";
 	import PromptModal from "./PromptModal.svelte";
 	import RecapBar from "./RecapBar.svelte";
@@ -69,6 +70,7 @@
 
 	const draft = new ActionDraft();
 	let activeDrawer = $state<DrawerKind>(null);
+	let techPopoverOpen = $state(false);
 	// Keep opened drawers mounted when minimized, preserving filters and scroll positions.
 	let openedDrawers = $state<Exclude<DrawerKind, null>[]>([]);
 	let foregroundPanel = $state<"prompt" | "drawer">("prompt");
@@ -712,6 +714,14 @@
 		document.querySelector<HTMLButtonElement>(`[data-drawer="${drawer}"] [data-drawer-minimize]`)?.focus();
 	}
 
+	async function toggleMapTechDial(): Promise<void> {
+		techPopoverOpen = !techPopoverOpen;
+		if (techPopoverOpen) {
+			await tick();
+			document.querySelector<HTMLButtonElement>('[data-tech-popover] button[aria-label="Close Tech Dial"]')?.focus();
+		}
+	}
+
 	async function minimizePrompt(): Promise<void> {
 		promptMinimized = true;
 		await tick();
@@ -771,6 +781,7 @@
 			mapView={store.mapView}
 			replayActive={store.replayActive}
 			canAct={canPlayFocusCard}
+			bind:techPopoverOpen
 			sciencePreview={focusHoverPreview?.science ?? null}
 			industryPreview={focusHoverPreview?.industry ?? null}
 			onToggleDrawer={toggleDrawer}
@@ -902,6 +913,12 @@
 
 			{#if showMapEventDial}
 				<MapEventDial section={gameState.eventDial} onOpen={() => restoreDrawer("eventDial")} />
+				<MapTechDial
+					player={viewedPlayer}
+					preview={focusHoverPreview?.science ?? null}
+					open={techPopoverOpen}
+					onOpen={toggleMapTechDial}
+				/>
 			{/if}
 
 			<!-- Shared Floating Hex Inspector: Hover Preview & Click-to-Pin Detail Card (bottom-left — 3D & 2D) -->

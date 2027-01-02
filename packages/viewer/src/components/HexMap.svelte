@@ -946,7 +946,7 @@
 							{@const sym = getPlayerSymbol(cbOwner, preferences)}
 							<g transform={`translate(${pt.x + 15}, ${pt.y - 21})`} data-cb-hex-symbol={sym.id}>
 								<rect x="-7" y="-7" width="14" height="14" rx="3" fill="rgba(10, 24, 28, 0.9)" stroke={seatColor(cbOwner)} stroke-width="1.4" />
-								<svg x="-5" y="-5" width="10" height="10" viewBox="0 0 16 16">
+								<svg x="-5" y="-5" width="10" height="10" viewBox="0 0 24 24">
 									<path d={sym.path} fill="#fffdf5" />
 								</svg>
 							</g>
@@ -1148,7 +1148,7 @@
 									{@const uSym = getPlayerSymbol(unit.owner, preferences)}
 									<g transform={`translate(${pt.x + ox + 10}, ${pt.y + oy - 10})`} data-cb-unit-symbol={uSym.id}>
 										<rect x="-5.5" y="-5.5" width="11" height="11" rx="2.5" fill="rgba(10, 24, 28, 0.92)" stroke={uCol} stroke-width="1.2" />
-										<svg x="-4" y="-4" width="8" height="8" viewBox="0 0 16 16">
+										<svg x="-4" y="-4" width="8" height="8" viewBox="0 0 24 24">
 											<path d={uSym.path} fill="#fffdf5" />
 										</svg>
 									</g>
