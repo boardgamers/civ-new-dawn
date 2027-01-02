@@ -18,6 +18,7 @@
 		WONDER_BY_ID,
 		type EventIcon,
 		type GameState,
+		type HexCoord,
 		type PlayerState,
 		type VictoryAgendaId,
 		type WonderCategory,
@@ -36,6 +37,7 @@
 		Minus,
 		Mountain,
 		Palette,
+		Play,
 		Shield,
 		Sparkles,
 		Swords,
@@ -44,9 +46,11 @@
 	} from "lucide-svelte";
 	import { canAffordMarketWonder } from "../lib/action-draft.svelte.js";
 	import { BARBARIAN_DIRECTION_KEY, computeBarbarianForecast } from "../lib/barbarian-forecast.js";
+	import { buildJournalBlocks, type JournalFilter, type JournalTextSegment } from "../lib/journal.js";
 	import {
 		computeAgendaProgress,
 		EVENT_ICON_META,
+		FOCUS_META,
 		getPlayerColor,
 		isColorBlindMode,
 		RESOURCE_META,
@@ -79,6 +83,7 @@
 		onBuildWonder?: (category: WonderCategory) => void;
 		onShowBarbarianOverlay?: () => void;
 		onReplayFromLogIndex?: (logIndex: number) => void;
+		onFocusCoord?: (coord: HexCoord) => void;
 	}
 
 	let {
@@ -98,22 +103,22 @@
 		onBuildWonder,
 		onShowBarbarianOverlay,
 		onReplayFromLogIndex,
+		onFocusCoord,
 	}: Props = $props();
 
 	const colorBlind = $derived(isColorBlindMode(preferences));
 	const dialBarbForecast = $derived(activeDrawer === "eventDial" ? computeBarbarianForecast(gameState) : null);
 
-	let journalFilter = $state<"all" | "move" | "event">("all");
+	let journalFilter = $state<JournalFilter>("all");
 
-	const filteredLog = $derived.by(() => {
-		const entries = gameState.log.map((entry, idx) => ({ entry, idx })).reverse();
-		if (journalFilter === "all") {
-			return entries;
-		}
-		return entries.filter(({ entry }) =>
-			journalFilter === "event" ? entry.type === "event" || entry.type === "drop" || entry.type === "gameEnd" : entry.type === "move"
-		);
-	});
+	const allJournalBlocks = $derived(activeDrawer === "journal" ? buildJournalBlocks(gameState, "all") : []);
+	const journalBlocks = $derived(
+		activeDrawer === "journal"
+			? journalFilter === "all"
+				? allJournalBlocks
+				: buildJournalBlocks(gameState, journalFilter)
+			: []
+	);
 
 	function countPlayerMatureCities(seat: number): number {
 		let count = 0;
@@ -813,8 +818,27 @@
 					{/each}
 				</div>
 
-			<!-- ACTION JOURNAL -->
+			<!-- ACTION JOURNAL (Clash-inspired grouped turns, round dividers & structured event cards) -->
 			{:else if activeDrawer === "journal"}
+				{#snippet richSegments(segments: readonly JournalTextSegment[])}
+					{#each segments as seg, sIdx (sIdx)}
+						{#if seg.kind === "coord" && onFocusCoord}
+							<button
+								type="button"
+								class="cnd-j-coord cnd-num"
+								title={`Focus map on ${seg.label}`}
+								onclick={() => onFocusCoord(seg.coord)}
+							>
+								{seg.label}
+							</button>
+						{:else if seg.kind === "coord"}
+							<span class="cnd-j-coord-static cnd-num">{seg.label}</span>
+						{:else}
+							{seg.text}
+						{/if}
+					{/each}
+				{/snippet}
+
 				<div class="cnd-j-filters">
 					<button
 						type="button"
@@ -822,7 +846,7 @@
 						class:cnd-btn-primary={journalFilter === "all"}
 						onclick={() => (journalFilter = "all")}
 					>
-						All ({gameState.log.length})
+						All ({allJournalBlocks.length})
 					</button>
 					<button
 						type="button"
@@ -830,7 +854,7 @@
 						class:cnd-btn-primary={journalFilter === "move"}
 						onclick={() => (journalFilter = "move")}
 					>
-						Moves
+						Turns
 					</button>
 					<button
 						type="button"
@@ -843,44 +867,172 @@
 				</div>
 
 				<div class="cnd-journal-list">
-					{#each filteredLog as { entry, idx } (idx)}
-						<div
-							class="cnd-log-item"
-							class:is-event={entry.type === "event" || entry.type === "drop" || entry.type === "gameEnd"}
+					{#each journalBlocks as block, bIdx (block.id)}
+						{@const prevBlock = bIdx > 0 ? journalBlocks[bIdx - 1] : null}
+						{#if !prevBlock || prevBlock.round !== block.round}
+							<div class="cnd-j-round" class:first={bIdx === 0}>
+								<span>{block.round === 0 ? "Setup" : `Round ${block.round}`}</span>
+							</div>
+						{/if}
+
+						{@const blockPlayer = block.playerSeat !== undefined ? gameState.players[block.playerSeat] : undefined}
+						{@const blockColor = blockPlayer ? getPlayerColor(blockPlayer, preferences) : undefined}
+						<article
+							class="cnd-j-block"
+							class:is-turn={block.kind === "turn"}
+							class:is-event={block.kind === "eventDial" || block.kind === "event"}
+							class:is-victory={block.kind === "gameEnd"}
+							class:is-drop={block.kind === "drop"}
+							style={blockColor ? `--j-accent:${blockColor};` : undefined}
 						>
-							<div class="cnd-log-meta">
-								{#if "round" in entry}
-									<span class="cnd-log-round cnd-num">R{entry.round}</span>
-								{:else}
-									<span class="cnd-log-round">INIT</span>
-								{/if}
-								{#if entry.type === "move"}
-									{@const pl = gameState.players[entry.player]}
-									{#if pl}
-										<CivEmblem leader={pl.leader} color={getPlayerColor(pl, preferences)} size={16} />
-										{#if colorBlind}
-											<PlayerSymbolBadge seat={pl.seat} {preferences} color={getPlayerColor(pl, preferences)} size={14} />
-										{/if}
-										<strong>{pl.name}</strong>
+							<header class="cnd-j-head">
+								{#if block.kind === "turn" && blockPlayer && blockColor}
+									<CivEmblem leader={blockPlayer.leader} color={blockColor} size={17} />
+									{#if colorBlind}
+										<PlayerSymbolBadge seat={blockPlayer.seat} {preferences} color={blockColor} size={13} />
 									{/if}
+									<strong class="cnd-j-actor">{blockPlayer.name}</strong>
+									<span class="cnd-j-sep" aria-hidden="true">·</span>
+									{#if block.focusType}
+										<span class="cnd-j-focus-tag" style={`--f-col:${FOCUS_META[block.focusType].colorVar};`}>
+											{FOCUS_META[block.focusType].label}
+										</span>
+									{:else}
+										<span class="cnd-j-title">{block.title}</span>
+									{/if}
+								{:else if block.kind === "eventDial"}
+									<span class="cnd-j-ev-icons">
+										{#if block.eventIcons && block.eventIcons.length > 0}
+											{#each block.eventIcons as ic, icIdx (`${ic}-${icIdx}`)}
+												<GameIcon
+													kind={ic === "barbarianSpawn" || ic === "barbarianMove" ? "combat" : ic}
+													size={14}
+												/>
+											{/each}
+										{:else}
+											<Compass size={14} />
+										{/if}
+									</span>
+									<strong class="cnd-j-title">{block.title}</strong>
+								{:else if block.kind === "gameEnd"}
+									<Crown size={15} class="cnd-j-ico-gold" />
+									<strong class="cnd-j-title">{block.title}</strong>
+								{:else if block.kind === "draft"}
+									<Users size={14} class="cnd-j-ico-gold" />
+									<strong class="cnd-j-title">{block.title}</strong>
 								{:else}
-									<span class="cnd-log-type">{entry.type}</span>
+									<BookOpen size={14} class="cnd-dim" />
+									<strong class="cnd-j-title">{block.title}</strong>
 								{/if}
+
+								{#if block.badge}
+									<span class="cnd-j-badge cnd-num">{block.badge}</span>
+								{/if}
+
+								{#if onReplayFromLogIndex && block.replayIndex >= 1}
+									<button
+										type="button"
+										class="cnd-j-replay"
+										aria-label="Replay from here"
+										title="Replay from this action"
+										onclick={() => onReplayFromLogIndex(block.replayIndex)}
+									>
+										<Play size={12} />
+									</button>
+								{/if}
+							</header>
+
+							<div class="cnd-j-rows">
+								{#each block.rows as row (row.id)}
+									<div
+										class="cnd-j-row"
+										class:tone-accent={row.tone === "accent"}
+										class:tone-danger={row.tone === "danger"}
+										class:tone-victory={row.tone === "victory"}
+									>
+										{#if row.wonderMarket}
+											<div class="cnd-j-wonder-grid">
+												{#each row.wonderMarket as wm (wm.category)}
+													{@const catMeta = WONDER_CATEGORY_META[wm.category]}
+													<div class="cnd-j-wonder-item" style={`--w-col:${catMeta.colorVar};`}>
+														<span class="cnd-j-wonder-cat">
+															<span class="cnd-j-wonder-dot"></span>
+															{wm.categoryLabel}
+														</span>
+														{#if wm.kind === "discount"}
+															<span class="cnd-j-pill neutral cnd-num">−1 Cost ({wm.discount})</span>
+														{:else}
+															<span class="cnd-j-wonder-name">
+																<span class="cnd-j-wonder-verb">{wm.kind === "cycled" ? "→" : "+"}</span>
+																{wm.wonderName}
+															</span>
+														{/if}
+													</div>
+												{/each}
+											</div>
+										{:else if row.combat}
+											<div class="cnd-j-combat-line">
+												<Swords size={13} class={row.combat.won ? "cnd-j-ico-win" : "cnd-j-ico-loss"} />
+												<span class="cnd-j-row-text">
+													{@render richSegments(row.segments)}
+												</span>
+											</div>
+											<div class="cnd-j-pills">
+												<span class="cnd-j-pill cnd-num" class:gain={row.combat.won} class:loss={!row.combat.won}>
+													{row.combat.attackerScore} vs {row.combat.defenderScore}
+												</span>
+												{#if row.combat.attackerBoosts > 0}
+													<span class="cnd-j-pill gain cnd-num">+{row.combat.attackerBoosts} Combat</span>
+												{/if}
+												{#if row.combat.attackerRerolls > 0}
+													<span class="cnd-j-pill gold cnd-num">Reroll ×{row.combat.attackerRerolls}</span>
+												{/if}
+												{#if row.combat.defenderBoosts > 0}
+													<span class="cnd-j-pill loss cnd-num">Def +{row.combat.defenderBoosts}</span>
+												{/if}
+												{#if row.combat.defenderRerolls > 0}
+													<span class="cnd-j-pill loss cnd-num">Def Reroll ×{row.combat.defenderRerolls}</span>
+												{/if}
+											</div>
+										{:else}
+											<div class="cnd-j-row-line">
+												{#if row.actorSeat !== undefined}
+													{@const rowPlayer = gameState.players[row.actorSeat]}
+													{#if rowPlayer}
+														{@const rCol = getPlayerColor(rowPlayer, preferences)}
+														<span class="cnd-j-inline-actor">
+															<CivEmblem leader={rowPlayer.leader} color={rCol} size={14} />
+															{#if colorBlind}
+																<PlayerSymbolBadge seat={rowPlayer.seat} {preferences} color={rCol} size={12} />
+															{/if}
+															<strong>{rowPlayer.name}</strong>
+														</span>
+													{/if}
+												{/if}
+												<span class="cnd-j-row-text">
+													{@render richSegments(row.segments)}
+												</span>
+											</div>
+											{#if row.pills && row.pills.length > 0}
+												<div class="cnd-j-pills">
+													{#each row.pills as pill, pIdx (`${pill.label}-${pIdx}`)}
+														<span
+															class="cnd-j-pill cnd-num"
+															class:gain={pill.tone === "gain"}
+															class:loss={pill.tone === "loss"}
+															class:gold={pill.tone === "gold"}
+															class:neutral={pill.tone === "neutral"}
+														>
+															{pill.label}
+														</span>
+													{/each}
+												</div>
+											{/if}
+										{/if}
+									</div>
+								{/each}
 							</div>
-							<div class="cnd-log-text">
-								{"summary" in entry ? entry.summary : (entry.simple ?? "Game started")}
-							</div>
-							{#if onReplayFromLogIndex && idx >= 1}
-								<button
-									type="button"
-									class="cnd-log-replay-btn"
-									title="Replay from this entry"
-									onclick={() => onReplayFromLogIndex(idx)}
-								>
-									Replay from here
-								</button>
-							{/if}
-						</div>
+						</article>
 					{/each}
 				</div>
 			{/if}
@@ -1491,54 +1643,338 @@
 		font-weight: 700;
 	}
 
-	/* Journal */
+	/* Journal (Clash-inspired grouped timeline) */
 	.cnd-j-filters {
 		display: flex;
-		gap: 8px;
+		gap: 6px;
 		flex-wrap: wrap;
+		margin-bottom: 4px;
 	}
 
 	.cnd-journal-list {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 8px;
 	}
 
-	.cnd-log-item {
-		padding: 13px 14px;
-		border-radius: 5px;
+	.cnd-j-round {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 8px;
+		padding-top: 10px;
+		border-top: 1px solid var(--cnd-border-subtle);
+		font-size: 10.5px;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.12em;
+		color: var(--cnd-text-dim);
+	}
+
+	.cnd-j-round.first {
+		margin-top: 0;
+		padding-top: 2px;
+		border-top: none;
+	}
+
+	.cnd-j-block {
+		--j-accent: var(--cnd-border);
+		padding: 10px 12px;
+		border-radius: 7px;
 		background: var(--cnd-bg-subtle);
 		border: 1px solid var(--cnd-border-subtle);
-		font-size: 13px;
+		border-left: 3px solid var(--j-accent);
+		font-size: 12.5px;
 	}
 
-	.cnd-log-item.is-event {
-		border-left-color: var(--cnd-gold);
-		background: var(--cnd-gold-soft);
+	.cnd-j-block.is-turn {
+		background: color-mix(in srgb, var(--j-accent) 5%, var(--cnd-bg-subtle));
 	}
 
-	.cnd-log-meta {
+	.cnd-j-block.is-event {
+		--j-accent: var(--cnd-gold);
+		background: color-mix(in srgb, var(--cnd-gold) 7%, var(--cnd-bg-subtle));
+	}
+
+	.cnd-j-block.is-victory {
+		--j-accent: var(--cnd-gold-bright);
+		background: color-mix(in srgb, var(--cnd-gold) 12%, var(--cnd-bg-subtle));
+		border-color: color-mix(in srgb, var(--cnd-gold) 40%, var(--cnd-border-subtle));
+	}
+
+	.cnd-j-block.is-drop {
+		--j-accent: var(--cnd-danger);
+		background: color-mix(in srgb, var(--cnd-danger) 6%, var(--cnd-bg-subtle));
+	}
+
+	.cnd-j-head {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		font-size: 12px;
+		padding-bottom: 7px;
 		margin-bottom: 7px;
+		border-bottom: 1px solid color-mix(in srgb, var(--cnd-border-subtle) 75%, transparent);
+		min-height: 24px;
 	}
 
-	.cnd-log-round {
+	.cnd-j-actor,
+	.cnd-j-title {
+		font-size: 12.5px;
+		font-weight: 700;
+		color: var(--cnd-text);
+		line-height: 1.2;
+	}
+
+	.cnd-j-sep {
+		color: var(--cnd-text-dim);
+		font-weight: 600;
+	}
+
+	.cnd-j-focus-tag {
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.03em;
 		padding: 1px 6px;
 		border-radius: 4px;
+		color: var(--f-col, var(--cnd-text));
+		background: color-mix(in srgb, var(--f-col, var(--cnd-text)) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--f-col, var(--cnd-text)) 32%, transparent);
+	}
+
+	.cnd-j-ev-icons {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-j-badge {
+		font-size: 10.5px;
+		font-weight: 600;
+		color: var(--cnd-text-dim);
+		padding: 1px 5px;
+		border-radius: 4px;
 		background: var(--cnd-bg-panel);
+		border: 1px solid var(--cnd-border-subtle);
+	}
+
+	.cnd-j-replay {
+		margin-left: auto;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 5px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--cnd-text-dim);
+		cursor: pointer;
+		flex-shrink: 0;
+		transition:
+			opacity 140ms ease,
+			color 140ms ease,
+			background 140ms ease,
+			border-color 140ms ease;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.cnd-j-replay {
+			opacity: 0.35;
+		}
+		.cnd-j-block:hover .cnd-j-replay,
+		.cnd-j-replay:focus-visible {
+			opacity: 1;
+		}
+	}
+
+	.cnd-j-replay:hover,
+	.cnd-j-replay:focus-visible {
+		color: var(--cnd-accent-sea-bright);
+		background: var(--cnd-bg-panel);
+		border-color: var(--cnd-border);
+	}
+
+	.cnd-j-rows {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.cnd-j-row {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		color: var(--cnd-text-muted);
+		line-height: 1.45;
+	}
+
+	.cnd-j-row + .cnd-j-row {
+		padding-top: 6px;
+		border-top: 1px dashed color-mix(in srgb, var(--cnd-border-subtle) 65%, transparent);
+	}
+
+	.cnd-j-row.tone-danger .cnd-j-row-text {
+		color: var(--cnd-danger);
+	}
+
+	.cnd-j-row.tone-victory .cnd-j-row-text {
 		color: var(--cnd-gold-bright);
 		font-weight: 600;
 	}
 
-	.cnd-log-type {
+	.cnd-j-row-line,
+	.cnd-j-combat-line {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 5px;
+	}
+
+	.cnd-j-combat-line {
+		align-items: center;
+	}
+
+	.cnd-j-inline-actor {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		color: var(--cnd-text);
+		font-size: 12px;
+		margin-right: 2px;
+	}
+
+	.cnd-j-row-text {
+		color: var(--cnd-text-muted);
+		font-size: 12.5px;
+	}
+
+	.cnd-j-coord {
+		display: inline;
+		padding: 0 3px;
+		margin: 0 1px;
+		border: none;
+		border-bottom: 1px dotted var(--cnd-accent-sea-bright);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--cnd-accent-sea-bright) 10%, transparent);
+		color: var(--cnd-accent-sea-bright);
+		font-size: 11.5px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.cnd-j-coord:hover,
+	.cnd-j-coord:focus-visible {
+		background: color-mix(in srgb, var(--cnd-accent-sea-bright) 22%, transparent);
+		border-bottom-style: solid;
+	}
+
+	.cnd-j-coord-static {
+		font-size: 11.5px;
+		font-weight: 600;
+		color: var(--cnd-text);
+	}
+
+	.cnd-j-pills {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 5px;
+	}
+
+	.cnd-j-pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 1px 6px;
+		border-radius: 4px;
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 1.45;
+		border: 1px solid var(--cnd-border-subtle);
+		background: var(--cnd-bg-panel);
+		color: var(--cnd-text-muted);
+	}
+
+	.cnd-j-pill.gain {
+		color: var(--cnd-success);
+		background: color-mix(in srgb, var(--cnd-success) 12%, transparent);
+		border-color: color-mix(in srgb, var(--cnd-success) 35%, transparent);
+	}
+
+	.cnd-j-pill.loss {
+		color: var(--cnd-danger);
+		background: color-mix(in srgb, var(--cnd-danger) 12%, transparent);
+		border-color: color-mix(in srgb, var(--cnd-danger) 35%, transparent);
+	}
+
+	.cnd-j-pill.gold {
+		color: var(--cnd-gold-bright);
+		background: color-mix(in srgb, var(--cnd-gold) 14%, transparent);
+		border-color: color-mix(in srgb, var(--cnd-gold) 38%, transparent);
+	}
+
+	.cnd-j-wonder-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
+	}
+
+	.cnd-j-wonder-item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 4px 7px;
+		border-radius: 5px;
+		background: color-mix(in srgb, var(--w-col, var(--cnd-gold)) 8%, var(--cnd-bg-panel));
+		border: 1px solid color-mix(in srgb, var(--w-col, var(--cnd-border)) 24%, var(--cnd-border-subtle));
+	}
+
+	.cnd-j-wonder-cat {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 11px;
+		font-weight: 700;
 		text-transform: uppercase;
-		font-size: 10px;
-		font-weight: 500;
+		letter-spacing: 0.05em;
 		color: var(--cnd-text-dim);
-		letter-spacing: 0.1em;
+		flex-shrink: 0;
+	}
+
+	.cnd-j-wonder-dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 999px;
+		background: var(--w-col, var(--cnd-gold));
+	}
+
+	.cnd-j-wonder-name {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--cnd-text);
+		text-align: right;
+	}
+
+	.cnd-j-wonder-verb {
+		color: var(--cnd-gold-bright);
+		margin-right: 3px;
+		font-weight: 700;
+	}
+
+	.cnd-j-head :global(.cnd-j-ico-gold) {
+		color: var(--cnd-gold-bright);
+	}
+
+	.cnd-j-combat-line :global(.cnd-j-ico-win) {
+		color: var(--cnd-success);
+		flex-shrink: 0;
+	}
+
+	.cnd-j-combat-line :global(.cnd-j-ico-loss) {
+		color: var(--cnd-danger);
+		flex-shrink: 0;
 	}
 
 	.cnd-dial-barb-box {
@@ -1556,27 +1992,6 @@
 
 	.cnd-dial-barb-meta strong {
 		color: var(--cnd-gold-bright);
-	}
-
-	.cnd-log-text {
-		color: var(--cnd-text-muted);
-		line-height: 1.55;
-	}
-
-	.cnd-log-replay-btn {
-		margin-top: 6px;
-		padding: 2px 7px;
-		border-radius: 4px;
-		border: 1px solid var(--cnd-border);
-		background: var(--cnd-bg-subtle);
-		color: var(--cnd-accent-sea-bright);
-		font-size: 11px;
-		font-weight: 600;
-	}
-
-	.cnd-log-replay-btn:hover {
-		background: var(--cnd-bg-subtle-hover);
-		border-color: var(--cnd-accent-sea-bright);
 	}
 
 	.cnd-dim {

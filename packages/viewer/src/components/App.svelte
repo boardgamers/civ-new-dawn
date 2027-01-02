@@ -55,6 +55,7 @@
 	import HexInspector from "./HexInspector.svelte";
 	import HexMap, { type ExplorePreviewHex } from "./HexMap.svelte";
 	import HexMap3D from "./HexMap3D.svelte";
+	import MapEventDial from "./MapEventDial.svelte";
 	import PlayerRoster from "./PlayerRoster.svelte";
 	import PromptModal from "./PromptModal.svelte";
 	import RecapBar from "./RecapBar.svelte";
@@ -246,6 +247,15 @@
 		}
 		return viewerSeat !== undefined && expectedSeat === viewerSeat;
 	});
+
+	// Reserve the right corner for the dial only when no larger panel needs it.
+	// The root marker lets TopBar retain its compact fallback in those contexts.
+	const showMapEventDial = $derived(
+		activeDrawer === null &&
+			!barbarianOverlay &&
+			!(canPlayFocusCard && draft.selectedFocus !== null) &&
+			(store.replayActive || store.recapActive || promptMinimized || (gameState?.pending === null && !gameState?.ended))
+	);
 
 	// Focus the camera smoothly on changed hexes while stepping through the recap.
 	$effect(() => {
@@ -732,6 +742,7 @@
 	class="cnd-root"
 	data-theme={store.darkTheme ? "dark" : "light"}
 	data-color-blind={store.colorBlind ? "true" : undefined}
+	data-map-event-dial={showMapEventDial ? "available" : undefined}
 >
 	{#if gameState && viewedPlayer}
 		<TopBar
@@ -889,6 +900,10 @@
 
 			<LiveFeedback {feedback} players={gameState.players} preferences={store.preferences} />
 
+			{#if showMapEventDial}
+				<MapEventDial section={gameState.eventDial} onOpen={() => restoreDrawer("eventDial")} />
+			{/if}
+
 			<!-- Shared Floating Hex Inspector: Hover Preview & Click-to-Pin Detail Card (bottom-left — 3D & 2D) -->
 			{#if activeInspectSpace}
 				<HexInspector
@@ -999,6 +1014,10 @@
 									}
 								: undefined
 						}
+						onFocusCoord={(coord) => {
+							focusSeq += 1;
+							focusCoord = { coord, seq: focusSeq };
+						}}
 					/>
 				{/if}
 			{/each}
