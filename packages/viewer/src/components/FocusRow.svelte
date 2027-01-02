@@ -21,6 +21,8 @@
 		Sun,
 		Trees,
 	} from "lucide-svelte";
+	import { onMount, tick } from "svelte";
+	import { FOCUS_ROW_SLIDE_MS, FocusRowMotionGate, type FocusRowMotion } from "../lib/focus-row-motion.js";
 	import type { FocusHoverPreview } from "../lib/action-draft.svelte.js";
 	import type { TradeTokenPicker } from "../lib/trade-token-picker.js";
 	import { FOCUS_META, getFocusCardPreview, SLOT_TERRAIN_LABELS, TIER_ROMAN } from "../lib/ui-helpers.js";
@@ -39,6 +41,7 @@
 		onHoverFocus?: (focus: FocusType | null) => void;
 		tokenPicker?: TradeTokenPicker | null;
 		onPickTradeToken?: (focus: FocusType) => void;
+		animateChanges?: boolean;
 	}
 
 	let {
@@ -53,7 +56,124 @@
 		onHoverFocus,
 		tokenPicker = null,
 		onPickTradeToken,
+		animateChanges = true,
 	}: Props = $props();
+
+	let gridEl = $state<HTMLDivElement | null>(null);
+	let reducedMotion = $state(true);
+	const motionGate = new FocusRowMotionGate();
+	let lastMotion: FocusRowMotion | null = null;
+	let motionVersion = 0;
+	let motionRaf = 0;
+	let movingNodes: HTMLElement[] = [];
+	let slidingScroller: HTMLElement | null = null;
+	let previousSnap = "";
+
+	function settleSlide(): void {
+		motionVersion += 1;
+		cancelAnimationFrame(motionRaf);
+		motionRaf = 0;
+		for (const node of movingNodes) {
+			node.style.removeProperty("transform");
+			node.style.removeProperty("z-index");
+			node.style.removeProperty("will-change");
+		}
+		movingNodes = [];
+		if (slidingScroller) {
+			slidingScroller.style.scrollSnapType = previousSnap;
+			slidingScroller = null;
+		}
+	}
+
+	onMount(() => {
+		const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const sync = () => { reducedMotion = media.matches; };
+		const hide = () => { if (document.hidden) { settleSlide(); } };
+		sync();
+		media.addEventListener("change", sync);
+		document.addEventListener("visibilitychange", hide);
+		const scroller = gridEl?.parentElement;
+		// Direct scrolling wins over the brief automatic follow.
+		scroller?.addEventListener("wheel", settleSlide, { passive: true });
+		scroller?.addEventListener("touchmove", settleSlide, { passive: true });
+		window.addEventListener("resize", settleSlide);
+		return () => {
+			media.removeEventListener("change", sync);
+			document.removeEventListener("visibilitychange", hide);
+			scroller?.removeEventListener("wheel", settleSlide);
+			scroller?.removeEventListener("touchmove", settleSlide);
+			window.removeEventListener("resize", settleSlide);
+			settleSlide();
+		};
+	});
+
+	// Capture the original cards before Svelte moves the keyed nodes. Own the
+	// short RAF ourselves: navigation can cancel even before the next DOM tick.
+	$effect.pre(() => {
+		const motion = motionGate.observe(gameState, player.seat, animateChanges && !reducedMotion);
+		const grid = gridEl;
+		if (!motion) {
+			lastMotion = null;
+			settleSlide();
+			return;
+		}
+		if (!grid || motion === lastMotion) {
+			return;
+		}
+		lastMotion = motion;
+		const scroller = grid.parentElement!;
+		const scrollFrom = scroller.scrollLeft;
+		const origin = grid.getBoundingClientRect().left;
+		const from = new Map([...grid.querySelectorAll<HTMLElement>("[data-focus-slot]")]
+			.map((node) => [node, node.getBoundingClientRect().left - origin]));
+		settleSlide();
+		const version = motionVersion;
+		slidingScroller = scroller;
+		previousSnap = scroller.style.scrollSnapType;
+		// A snapped card changes slots: don't let the browser teleport the viewport.
+		scroller.style.scrollSnapType = "none";
+		void tick().then(() => {
+			if (version !== motionVersion || !grid.isConnected) {
+				return;
+			}
+			scroller.scrollLeft = scrollFrom;
+			const targetOrigin = grid.getBoundingClientRect().left;
+			const offsets = [...from].map(([node, x]) => ({ node, dx: x - (node.getBoundingClientRect().left - targetOrigin) }))
+				.filter(({ dx }) => Math.abs(dx) > 0.5);
+			movingNodes = offsets.map(({ node }) => node);
+			for (const node of movingNodes) {
+				node.style.willChange = "transform";
+				node.style.zIndex = node.dataset.focusSlot === motion.played ? "2" : "1";
+			}
+			for (const { node, dx } of offsets) {
+				node.style.transform = `translateX(${dx}px)`;
+			}
+			let started: number | null = null;
+			const frame = (now: number) => {
+				if (version !== motionVersion) { return; }
+				started ??= now;
+				const t = Math.min(1, (now - started) / FOCUS_ROW_SLIDE_MS);
+				const remaining = (1 - t) ** 3;
+				// On narrow screens follow the reset smoothly, rather than snapping to it.
+				scroller.scrollLeft = scrollFrom * remaining;
+				for (const { node, dx } of offsets) {
+					node.style.transform = `translateX(${dx * remaining}px)`;
+				}
+				if (t < 1 && !document.hidden) {
+					motionRaf = requestAnimationFrame(frame);
+				} else {
+					settleSlide();
+				}
+			};
+			// Paint the inverted positions/layers before starting the clock; expensive
+			// board updates must not consume the entire visible card-slide duration.
+			motionRaf = requestAnimationFrame(() => {
+				if (version === motionVersion) {
+					motionRaf = requestAnimationFrame(frame);
+				}
+			});
+		});
+	});
 
 	const rewardPicker = $derived(tokenPicker?.player === player.seat ? tokenPicker : null);
 	const pickingTokens = $derived(rewardPicker !== null);
@@ -108,7 +228,7 @@
 <section class="cnd-focus-dock" class:token-picking={pickingTokens} data-token-picker={pickingTokens || undefined} data-tutorial="focus-row" aria-label={pickingTokens ? "Choose Trade Token recipients in the Focus Row" : "6-Slot Focus Row"}>
 
 	<div class="cnd-focus-scroll cnd-scroll">
-		<div class="cnd-focus-grid">
+		<div class="cnd-focus-grid" bind:this={gridEl}>
 			{#each player.focusRow as slot, idx (slot.focusType)}
 				{@const rawSlotVal = FOCUS_BAR_SLOT_VALUES[idx] ?? 1}
 				{@const cardPreview = getFocusCardPreview(gameState, player, slot, pickingTokens ? null : selectedFocus, pickingTokens ? 0 : spendTokens)}
@@ -124,6 +244,7 @@
 				{@const hasGov = activeGov?.focusType === slot.focusType}
 				{@const conqueredCs = conqueredCityStatesByFocus[slot.focusType]}
 				{@const descSegments = cardPreview.segments}
+				<div class="cnd-focus-slot" data-focus-slot={slot.focusType}>
 				<button
 					type="button"
 					class="cnd-focus-card cnd-atlas-frame"
@@ -324,6 +445,7 @@
 						</div>
 					{/if}
 				</button>
+				</div>
 			{/each}
 		</div>
 	</div>
@@ -355,7 +477,17 @@
 		min-width: 0;
 	}
 
+	.cnd-focus-slot {
+		position: relative;
+		display: flex;
+		min-width: 0;
+		/* JS owns these transforms. The global reduced-motion duration must not
+		   create an implicit `all` transition when a running slide is cancelled. */
+		transition-property: none;
+	}
+
 	.cnd-focus-card {
+		width: 100%;
 		/* Ivory stock stays ivory in both table themes. */
 		--cnd-text: #263c36;
 		--cnd-icon-cutout: #f3efe3;
@@ -708,6 +840,7 @@
 		.cnd-focus-scroll {
 			padding: 10px 12px 14px;
 			scroll-snap-type: x proximity;
+			scroll-padding-inline: 12px;
 		}
 
 		.cnd-focus-grid {

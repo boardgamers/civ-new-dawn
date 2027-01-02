@@ -86,7 +86,10 @@ try {
 		);
 		await noMoves();
 		assert.match(await focusCard("economy").innerText(), /2\/3[\s\S]*Chosen[\s\S]*\+1 → 3\/3/);
-		assert.match(await focusCard("military").innerText(), /Auto \+1 → 1\/3/);
+		assert.equal(await confirm().isDisabled(), true, "The second Hub token needs an explicit recipient");
+		assert.doesNotMatch(await focusCard("military").innerText(), /Auto \+1/);
+		await focusCard("military").click();
+		assert.match(await focusCard("military").innerText(), /Chosen[\s\S]*\+1 → 1\/3/);
 		await focusCard("science").hover();
 		assert.equal(
 			await page.locator("[data-hover-impact], .cnd-focus-card.will-shift, .cnd-focus-card.hovered").count(),
@@ -106,13 +109,15 @@ try {
 		await page.keyboard.press("Enter");
 		await page.waitForFunction(() => window.tokenMoves.length === 1);
 		assert.deepEqual(await page.evaluate(() => window.tokenMoves), [
-			{ type: "resolveDistrict", targetFocus: "economy" },
+			{ type: "resolveDistrict", targetFocus: "economy", targetFocuses: ["economy", "military"] },
 		]);
 		assert.equal(await focusCard("economy").isDisabled(), true, "movePending guards the row");
 		assert.equal(await confirm().isDisabled(), true, "movePending guards confirmation");
 	}
 
 	await launch(fixture("commercialHub", true));
+	await focusCard("science").click();
+	assert.equal(await confirm().isDisabled(), true);
 	await focusCard("science").click();
 	assert.match(await confirm().innerText(), /0 gained, 2 lost/);
 	assert.equal(await confirm().isDisabled(), false);
@@ -178,7 +183,7 @@ try {
 	}
 	assert.deepEqual(errors, []);
 	console.log(
-		"Trade Token picking verified at 390/820/1600px: keyboard selection/confirmation, no action/hover, cap/spill/loss, no moves before confirm, pending/seat/replay guards, draft resets, and Capitalism undo/reset in 2D and 3D."
+		"Trade Token picking verified at 390/820/1600px: keyboard selection/confirmation, no action/hover, explicit two-token allocation and cap/loss, no moves before confirm, pending/seat/replay guards, draft resets, and Capitalism undo/reset in 2D and 3D."
 	);
 } finally {
 	await browser.close();

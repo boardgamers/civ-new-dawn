@@ -1082,6 +1082,7 @@
 			onSelectFocus={handleSelectFocus}
 			{tokenPicker}
 			onPickTradeToken={handlePickTradeToken}
+			animateChanges={!store.replayActive && (!store.recapActive || store.recapLiveAuto) && !store.isAnalysis}
 			onHoverFocus={(focus) => {
 				if (focus !== null && focus !== hoveredFocus && canPlayFocusCard && draft.selectedFocus === null) {
 					soundEngine.play("hover");
